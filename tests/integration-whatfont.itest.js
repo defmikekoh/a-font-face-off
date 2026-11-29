@@ -54,7 +54,8 @@ async function clickWhatFontToolbarButtonOnce() {
 async function waitForWhatFontOverlay() {
     await driver.wait(async () => {
         return driver.executeScript(`
-            return !!document.querySelector('.__whatfont_control');
+            const host = document.getElementById('__whatfont_shadow_host');
+            return !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control'));
         `);
     }, 5000, 'WhatFont control should appear after one toolbar click');
 }
@@ -126,16 +127,20 @@ describe('WhatFont toolbar integration', () => {
         await waitForWhatFontOverlay();
 
         const overlayState = await driver.executeScript(`
+            const host = document.getElementById('__whatfont_shadow_host');
             return {
-                hasControl: !!document.querySelector('.__whatfont_control'),
-                hasTip: !!document.querySelector('.__whatfont_tip'),
-                whatfontClassCount: document.querySelectorAll('[class*="__whatfont_"]').length,
-                guardedControl: !!document.querySelector('.__whatfont_control[data-affo-guard]'),
-                guardedTip: !!document.querySelector('.__whatfont_tip[data-affo-guard]')
+                hasHost: !!host,
+                shadowRoot: !!(host && host.shadowRoot),
+                hasControl: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control')),
+                hasTip: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_tip')),
+                whatfontClassCount: host && host.shadowRoot ? host.shadowRoot.querySelectorAll('[class*="__whatfont_"]').length : 0,
+                guardedControl: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control[data-affo-guard]')),
+                guardedTip: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_tip[data-affo-guard]'))
             };
         `);
 
         assert.equal(overlayState.hasControl, true, 'WhatFont control should be visible after one toolbar click');
+        assert.equal(overlayState.shadowRoot, true, 'WhatFont UI should be isolated in a shadow root');
         assert.equal(overlayState.hasTip, true, 'WhatFont tooltip should be initialized after one toolbar click');
         assert.ok(overlayState.whatfontClassCount >= 2, 'WhatFont should add its overlay elements to the page');
         assert.equal(overlayState.guardedControl, true, 'WhatFont control should be excluded from AFFO font application');
@@ -148,22 +153,25 @@ describe('WhatFont toolbar integration', () => {
             target.click();
         `);
         await driver.wait(async () => {
-            return driver.executeScript('return !!document.querySelector(".__whatfont_faceoff_compare");');
+            return driver.executeScript('const host = document.getElementById("__whatfont_shadow_host"); return !!(host && host.shadowRoot && host.shadowRoot.querySelector(".__whatfont_faceoff_compare"));');
         }, 5000, 'Pinned WhatFont card should expose a Face-off action');
 
         const action = await driver.executeScript(`
-            const link = document.querySelector('.__whatfont_faceoff_compare');
+            const host = document.getElementById('__whatfont_shadow_host');
+            const link = host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_faceoff_compare');
             const panel = link && link.closest('.__whatfont_panel');
             return link ? {
                 text: link.textContent.trim(),
                 title: link.title,
-                guardedPanel: !!(panel && panel.hasAttribute('data-affo-guard'))
+                guardedPanel: !!(panel && panel.hasAttribute('data-affo-guard')),
+                shadowPanel: !!(host && host.shadowRoot && host.shadowRoot.contains(panel))
             } : null;
         `);
         assert.deepEqual(action, {
             text: 'Face-off',
             title: 'Compare this page font in Face-off',
-            guardedPanel: true
+            guardedPanel: true,
+            shadowPanel: true
         });
     });
 
@@ -173,14 +181,16 @@ describe('WhatFont toolbar integration', () => {
         `);
         await driver.wait(async () => {
             return driver.executeScript(`
-                return Array.from(document.querySelectorAll('.__whatfont_panel')).some(panel =>
+                const host = document.getElementById('__whatfont_shadow_host');
+                return !!(host && host.shadowRoot && Array.from(host.shadowRoot.querySelectorAll('.__whatfont_panel')).some(panel =>
                     panel.textContent.includes('AFFO Capture Probe')
-                );
+                ));
             `);
         }, 5000, 'WhatFont should identify the dynamically constructed font family');
 
         await driver.executeScript(`
-            const panel = Array.from(document.querySelectorAll('.__whatfont_panel')).find(candidate =>
+            const host = document.getElementById('__whatfont_shadow_host');
+            const panel = Array.from(host.shadowRoot.querySelectorAll('.__whatfont_panel')).find(candidate =>
                 candidate.textContent.includes('AFFO Capture Probe')
             );
             panel.querySelector('.__whatfont_faceoff_compare').click();
@@ -188,7 +198,8 @@ describe('WhatFont toolbar integration', () => {
 
         const actionText = await driver.wait(async () => {
             return driver.executeScript(`
-                const panel = Array.from(document.querySelectorAll('.__whatfont_panel')).find(candidate =>
+                const host = document.getElementById('__whatfont_shadow_host');
+                const panel = Array.from(host.shadowRoot.querySelectorAll('.__whatfont_panel')).find(candidate =>
                     candidate.textContent.includes('AFFO Capture Probe')
                 );
                 const text = panel && panel.querySelector('.__whatfont_faceoff_compare').textContent.trim();

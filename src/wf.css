@@ -93,6 +93,7 @@
 }
 
 .__whatfont_elem {
+  pointer-events: auto;
   background: rgba(0, 0, 0, 0.9);
   background: -moz-linear-gradient(top, rgba(30, 30, 30, 0.95), rgba(0, 0, 0, 0.9));
   background: -webkit-gradient(linear, 0 0, 0 100%, from(rgba(30, 30, 30, 0.95)), to(rgba(0, 0, 0, 0.9)));

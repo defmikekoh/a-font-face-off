@@ -2946,7 +2946,10 @@ async function handleAffoRuntimeMessage(msg, sender) {
         }
         const existingResults = await AFFOMessaging.executeScript(browser, {
           target,
-          func: () => window._WHATFONT === true && !!document.querySelector('.__whatfont_control')
+          func: () => {
+            const host = document.getElementById('__whatfont_shadow_host');
+            return window._WHATFONT === true && !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control'));
+          }
         });
         if (existingResults && existingResults[0]) {
           return { success: true };
@@ -2957,7 +2960,8 @@ async function handleAffoRuntimeMessage(msg, sender) {
           target,
           func: (cssUrl) => {
             try {
-              if (window._WHATFONT === true && document.querySelector('.__whatfont_control')) {
+              var host = document.getElementById('__whatfont_shadow_host');
+              if (window._WHATFONT === true && host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control')) {
                 return { success: true, alreadyActive: true };
               }
 
@@ -2985,9 +2989,9 @@ async function handleAffoRuntimeMessage(msg, sender) {
               window.WhatFont.init();
 
               return {
-                success: window._WHATFONT === true && !!document.querySelector('.__whatfont_control'),
+                success: window._WHATFONT === true && !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control')),
                 active: window._WHATFONT === true,
-                hasControl: !!document.querySelector('.__whatfont_control')
+                hasControl: !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control'))
               };
             } catch (e) {
               return { success: false, error: e && e.message ? e.message : String(e) };

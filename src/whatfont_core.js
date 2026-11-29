@@ -19,7 +19,7 @@ function _whatFont() {
         SCREENSHOT_WIDTH = 480,
         SCREENSHOT_HEIGHT = 320,
 
-        $, h2c, apiURL, css, toolbar, panel, ctrl, fs, _wf, TestCanvas, TypeInfo, Tip, tip, defaultFont, typeInfoCache = [];
+        $, h2c, apiURL, css, toolbar, panel, ctrl, fs, _wf, TestCanvas, TypeInfo, Tip, tip, defaultFont, typeInfoCache = [], shadowHost, shadowRoot;
 
 
     // Test Canvas
@@ -362,7 +362,7 @@ function _whatFont() {
                 css.$el = $("<link>").attr({
                     'rel': 'stylesheet',
                     'href': css.CSS_URL
-                }).appendTo("head");
+                }).appendTo(shadowRoot);
             }
         },
 
@@ -550,7 +550,7 @@ function _whatFont() {
         init: function() {
             var that = this;
 
-            this.$el.appendTo('body');
+            this.$el.appendTo(shadowRoot);
 
             // TODO use delegation on body so dynamic elements are supported
             $('body :visible').on('mousemove.wf', function(e) {
@@ -1107,7 +1107,7 @@ function _whatFont() {
             $(p).click(function() {
                 $(this).find('*').css('-webkit-animation', 'none');
                 $(this).detach();
-                $(this).appendTo('html');
+                $(this).appendTo(shadowRoot);
             });
 
             return p;
@@ -1141,7 +1141,7 @@ function _whatFont() {
             $(p).css({
                 'top': e.pageY + 12,
                 'left': e.pageX - 13
-            }).appendTo("html");
+            }).appendTo(shadowRoot);
 
             panel.panels = panel.panels.add(p);
         },
@@ -1178,7 +1178,7 @@ function _whatFont() {
         init: function() {
             var exit = $.wfElem('div', "exit", "Exit WhatFont");
 
-            toolbar.TOOLBAR = $("<div>").attr('data-affo-guard', '').addClass(css.getClassName(["elem", "control"])).append(exit).appendTo('body');
+            toolbar.TOOLBAR = $("<div>").attr('data-affo-guard', '').addClass(css.getClassName(["elem", "control"])).append(exit).appendTo(shadowRoot);
 
             $(exit).click(function() {
                 ctrl.restore();
@@ -1225,6 +1225,9 @@ function _whatFont() {
             tip.remove();
             panel.restore();
             css.restore();
+            if (shadowHost && shadowHost.parentNode) shadowHost.parentNode.removeChild(shadowHost);
+            shadowHost = null;
+            shadowRoot = null;
 
             $("body").unbind("keydown", ctrl.shortcut);
             $(window).unbind('resize.whatfont');
@@ -1248,6 +1251,14 @@ function _whatFont() {
             }
 
             window._WHATFONT = true;
+
+            // Keep WhatFont UI and its stylesheet out of the page's style tree.
+            shadowHost = document.createElement('div');
+            shadowHost.id = '__whatfont_shadow_host';
+            shadowHost.setAttribute('data-affo-guard', '');
+            shadowHost.style.cssText = 'all: initial !important; position: absolute !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; z-index: 2147483647 !important; pointer-events: none !important;';
+            document.documentElement.appendChild(shadowHost);
+            shadowRoot = shadowHost.attachShadow({ mode: 'open' });
 
             $.wfElem = function(tag, className, content, attr) {
                 // Shortcut for generating DOM element
