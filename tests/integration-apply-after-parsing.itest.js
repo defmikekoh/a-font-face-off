@@ -9,6 +9,9 @@ let server;
 let url;
 const host = '127.0.0.1';
 
+// A shared browser and local HTTP server are used, but each startup case calls
+// seed() before navigation. The options case clears and then writes its own
+// settings, so tests do not depend on prior storage values.
 describe('Apply After Parsing saved-font startup', { concurrency: false }, () => {
     before(async () => {
         server = http.createServer((req, res) => {

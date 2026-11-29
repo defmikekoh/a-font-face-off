@@ -204,7 +204,11 @@ async function clickFaceoffButton() {
     }
 }
 
-describe('Quick-pick favorites feature', { concurrency: false }, () => {
+// These tests share one Firefox session. The first test checks the fresh
+// profile's empty-state baseline and must precede tests that seed storage.
+// Later tests seed/clear their own toolbar state with ensureQuickPickAvailable
+// or the explicit storage helpers; menu tests open and close their own menu.
+describe('Quick-pick favorites feature (shared browser session)', { concurrency: false }, () => {
     before(async () => {
         const ctx = await setup();
         driver = ctx.driver;

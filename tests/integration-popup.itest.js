@@ -7,7 +7,12 @@ const { readLineChangeLayout, assertLineChangeLayout } = require('./line-change-
 let driver;
 let profileDir;
 
-describe('Integration tests', () => {
+// Ordered workflow: every test shares one Firefox session, and the popup stays
+// open between most tests. In particular, the compact-preview test needs the
+// popup opened by "popup loads with mode tabs"; the Face-off and TMI checks
+// continue through the selected mode; and the Body Contact checks continue
+// from that same popup state. Run this file as a whole when testing those flows.
+describe('Integration tests (ordered shared popup state)', () => {
     before(async () => {
         const ctx = await setup();
         driver = ctx.driver;
@@ -37,6 +42,7 @@ describe('Integration tests', () => {
     // -- Popup UI tests (real toolbar popup on the current page) --
 
     it('popup loads with mode tabs', async () => {
+        // Opens the popup used by the following popup UI checks.
         await openPopup(driver);
 
         const tabCount = await popupExec(driver,
@@ -52,6 +58,7 @@ describe('Integration tests', () => {
     });
 
     it('shows a compact Preview above the applied substitutions in the native popup', async () => {
+        // Requires the popup opened by the preceding test to remain open.
         await driver.wait(() => popupExec(driver, "return document.querySelectorAll('#line-source .line-source-option').length > 0 && !document.querySelector('#line-apply').disabled"), 15000);
         assertLineChangeLayout(assert, await popupExec(driver, `return (${readLineChangeLayout})();`));
     });
@@ -164,6 +171,7 @@ describe('Integration tests', () => {
     });
 
     it('keeps the newest Face-off font when an older load finishes later', async () => {
+        // Requires the Face-off mode selected by the preceding test.
         const result = await popupExec(driver, `
             return (async () => {
                 const originalGetOrCreate = getOrCreateFontDefinition;
@@ -241,6 +249,7 @@ describe('Integration tests', () => {
     });
 
     it('offers Sroulette pools in the mono panel favorites picker', async () => {
+        // Requires the popup left open in Third Man In by the preceding test.
         await popupExec(driver, `
             browser.storage.local.set({
                 affoSubstackRoulette: true,
@@ -282,6 +291,7 @@ describe('Integration tests', () => {
     });
 
     it('switches to body-contact mode', async () => {
+        // Continues the shared popup workflow from Third Man In.
         await popupExec(driver, "document.querySelector('#shared-mode-tab').dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', shiftKey:true }))");
         await driver.sleep(500);
 
@@ -292,7 +302,8 @@ describe('Integration tests', () => {
     });
 
     it('body panel is visible in body-contact mode', async () => {
-        // Close and reopen popup for a fresh state
+        // Uses the Body Contact mode persisted by the preceding test, then
+        // closes and reopens the popup to verify that mode's restored panel.
         await closePopup(driver);
         await driver.sleep(300);
         await openPopup(driver);
@@ -310,6 +321,7 @@ describe('Integration tests', () => {
     });
 
     it('sroulette selection resets controls and marker clears the body panel', async () => {
+        // Requires the Body Contact panel opened by the preceding test.
         await popupExec(driver, 'document.querySelector(\'[data-mode="body-contact"]\').click()');
         await driver.sleep(300);
 

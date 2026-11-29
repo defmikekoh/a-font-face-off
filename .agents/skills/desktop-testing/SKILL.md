@@ -90,6 +90,10 @@ runs the complete integration glob, so for a focused run build first and invoke
 within one file: some integration tests depend on popup or browser state set up
 by earlier tests in that file, so skipping those prerequisites can create
 misleading failures. Run the whole file when its tests share state.
+The dependency notes are next to the suites: `integration-popup.itest.js` is
+an ordered shared-popup workflow, while the quick-pick suite has a fresh-profile
+baseline that must run before its storage-seeding cases. Read those notes before
+using `--test-name-pattern` on either file.
 
 ### Desktop Chrome for Testing
 
