@@ -2987,6 +2987,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
               }
               window.WhatFont.setCSSURL(cssUrl);
               window.WhatFont.init();
+              host = document.getElementById('__whatfont_shadow_host');
 
               return {
                 success: window._WHATFONT === true && !!(host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_control')),

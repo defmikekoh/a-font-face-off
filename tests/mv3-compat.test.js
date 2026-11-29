@@ -282,7 +282,9 @@ test('Body and TMI Apply save configurations only after successful preparation a
 test('WhatFont activation uses packaged functions in the sender frame', async () => {
     const { context, page, calls, chrome } = createHarness();
     const script = chrome.scripting.executeScript;
-    page.document.querySelector = () => page.window._WHATFONT ? {} : null;
+    page.document.getElementById = id => id === '__whatfont_shadow_host' && page.window._WHATFONT ? {
+        shadowRoot: { querySelector: selector => selector === '.__whatfont_control' ? {} : null }
+    } : null;
     page.window._whatFont = () => ({
         setJQuery() {},
         setCSSURL(url) { assert.equal(url, 'chrome-extension://test/wf.css'); },
