@@ -76,9 +76,20 @@ npm run test:integration
 npm run build:latest
 node --test tests/integration-popup.itest.js
 
+# Run only matching test names in one integration file
+node --test --test-name-pattern='WhatFont' tests/integration-whatfont.itest.js
+
 # Build Chromium and run desktop Chrome for Testing smoke
 npm run test:chrome
 ```
+
+Node's test runner uses `--test-name-pattern` for name filtering; it does not
+support Mocha's `--grep` option. `npm run test:integration` builds the XPI and
+runs the complete integration glob, so for a focused run build first and invoke
+`node --test --test-name-pattern='<pattern>' <file>` directly. Prefer filtering
+within one file: some integration tests depend on popup or browser state set up
+by earlier tests in that file, so skipping those prerequisites can create
+misleading failures. Run the whole file when its tests share state.
 
 ### Desktop Chrome for Testing
 
