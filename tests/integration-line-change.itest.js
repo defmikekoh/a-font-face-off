@@ -156,7 +156,7 @@ test('parameter-only Line Change follows visible text through page edits and res
         `);
         await driver.wait(() => driver.executeScript("return getComputedStyle(document.querySelector('#added')).fontSize === '30px'"), 10000);
         assert.deepEqual(await sizes(), ['30px', '20px', '20px', '24px']);
-        await popup("document.querySelector('#line-rules button').click()");
+        await popup("document.querySelector('#line-rules .delete-favorite-btn').click()");
         await driver.wait(async () => (await sizes())[0] === '20px', 10000);
         assert.deepEqual(await sizes(), ['20px', '20px', '20px', '16px']);
         assert.equal(await driver.executeScript("return document.querySelector('#story').style.getPropertyPriority('font-size')"), 'important');

@@ -52,7 +52,7 @@ describe('Integration tests', () => {
     });
 
     it('shows a compact Preview above the applied substitutions in the native popup', async () => {
-        await driver.wait(() => popupExec(driver, "return document.querySelector('#line-source').options.length > 0 && !document.querySelector('#line-apply').disabled"), 15000);
+        await driver.wait(() => popupExec(driver, "return document.querySelectorAll('#line-source .line-source-option').length > 0 && !document.querySelector('#line-apply').disabled"), 15000);
         assertLineChangeLayout(assert, await popupExec(driver, `return (${readLineChangeLayout})();`));
     });
 
@@ -297,7 +297,7 @@ describe('Integration tests', () => {
         await driver.sleep(300);
         await openPopup(driver);
 
-        await driver.wait(() => popupExec(driver, "return !!document.querySelector('#line-source option') && !document.querySelector('#line-source').disabled"), 15000);
+        await driver.wait(() => popupExec(driver, "return !!document.querySelector('#line-source .line-source-option') && document.querySelector('#line-source').getAttribute('aria-disabled') !== 'true'"), 15000);
         await popupExec(driver, "document.querySelector('#shared-mode-tab').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }))");
         await driver.wait(() => popupExec(driver, "return document.body.classList.contains('view-body-contact') && document.querySelector('#body-font-controls').classList.contains('visible')"), 5000);
 
