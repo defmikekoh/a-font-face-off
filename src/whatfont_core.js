@@ -1137,10 +1137,17 @@ function _whatFont() {
         },
 
         showPanel: function(e, p) {
-            //setEventPosOffset(panel, e, -13, 12);
+            var panelWidth = Math.min(p.offsetWidth || 260, window.innerWidth - 20);
+            var left = e.pageX - 13;
+            var minLeft = window.pageXOffset + 10;
+            var maxLeft = window.pageXOffset + window.innerWidth - panelWidth - 10;
+
+            // Keep the card by the clicked text, clamping only when it would
+            // otherwise extend beyond the visible viewport.
+            left = Math.max(minLeft, Math.min(left, maxLeft));
             $(p).css({
                 'top': e.pageY + 12,
-                'left': e.pageX - 13
+                'left': left
             }).appendTo(shadowRoot);
 
             panel.panels = panel.panels.add(p);
@@ -1256,7 +1263,9 @@ function _whatFont() {
             shadowHost = document.createElement('div');
             shadowHost.id = '__whatfont_shadow_host';
             shadowHost.setAttribute('data-affo-guard', '');
-            shadowHost.style.cssText = 'all: initial !important; position: absolute !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; z-index: 2147483647 !important; pointer-events: none !important;';
+            // Keep a viewport-sized positioning box so click-positioned panels
+            // and controls can use viewport-relative horizontal constraints.
+            shadowHost.style.cssText = 'all: initial !important; position: absolute !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 0 !important; overflow: visible !important; z-index: 2147483647 !important; pointer-events: none !important;';
             document.documentElement.appendChild(shadowHost);
             shadowRoot = shadowHost.attachShadow({ mode: 'open' });
 

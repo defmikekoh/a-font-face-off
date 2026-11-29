@@ -160,19 +160,23 @@ describe('WhatFont toolbar integration', () => {
             const host = document.getElementById('__whatfont_shadow_host');
             const link = host && host.shadowRoot && host.shadowRoot.querySelector('.__whatfont_faceoff_compare');
             const panel = link && link.closest('.__whatfont_panel');
+            const rect = panel && panel.getBoundingClientRect();
             return link ? {
                 text: link.textContent.trim(),
                 title: link.title,
                 guardedPanel: !!(panel && panel.hasAttribute('data-affo-guard')),
-                shadowPanel: !!(host && host.shadowRoot && host.shadowRoot.contains(panel))
+                shadowPanel: !!(host && host.shadowRoot && host.shadowRoot.contains(panel)),
+                panelLeft: rect && rect.left,
+                panelRight: rect && rect.right,
+                viewportWidth: window.innerWidth
             } : null;
         `);
-        assert.deepEqual(action, {
-            text: 'Face-off',
-            title: 'Compare this page font in Face-off',
-            guardedPanel: true,
-            shadowPanel: true
-        });
+        assert.equal(action.text, 'Face-off');
+        assert.equal(action.title, 'Compare this page font in Face-off');
+        assert.equal(action.guardedPanel, true);
+        assert.equal(action.shadowPanel, true);
+        assert.ok(action.panelLeft >= 0, 'Pinned WhatFont panel should be inside the viewport');
+        assert.ok(action.panelRight <= action.viewportWidth, 'Pinned WhatFont panel should not extend past the viewport');
     });
 
     it('hands a captured dynamic FontFace to Face-off', async () => {
