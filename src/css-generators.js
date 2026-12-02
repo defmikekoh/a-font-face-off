@@ -35,6 +35,8 @@ const DROP_CAP_EXCLUDE = `:not(${PROTECTED_DROP_CAP_SELECTOR}):not(${PROTECTED_D
 const HEADING_SELECTOR = ':is(h1, h2, h3, h4, h5, h6)';
 const HEADING_TREE_EXCLUDE = `:not(${HEADING_SELECTOR}):not(${HEADING_SELECTOR} *)`;
 const UI_SUBTREE_EXCLUDE = ':not(nav):not(nav *):not(footer):not(footer *):not(aside):not(aside *):not(form):not(form *):not([role="navigation"]):not([role="navigation"] *):not([role="banner"]):not([role="banner"] *):not([role="contentinfo"]):not([role="contentinfo"] *):not([role="complementary"]):not([role="complementary"] *)';
+const SUBSTACK_BUTTON_EXCLUDE_SELECTOR = 'p.button-wrapper[data-attrs*="Share"], p.button-wrapper[data-attrs*="action=share"], p.button-wrapper[data-attrs*="Give a gift subscription"], p.button-wrapper[data-attrs*="gift=true"]';
+const SUBSTACK_BUTTON_EXCLUDE = `:not(:is(${SUBSTACK_BUTTON_EXCLUDE_SELECTOR})):not(:is(${SUBSTACK_BUTTON_EXCLUDE_SELECTOR}) *)`;
 const BODY_CODE_EXCLUDE = ':not(pre):not(pre *):not(code):not(code *):not(kbd):not(kbd *):not(samp):not(samp *):not(tt):not(tt *)';
 const CHATGPT_CONTENT_SELECTOR = 'body :is(main, [role="main"])';
 const CHATGPT_UI_SELECTOR = 'header, [role="toolbar"], [role="button"], [contenteditable]:not([contenteditable="false"]), [role="textbox"], input, select, textarea, label, [role="dialog"], [aria-modal="true"]';
@@ -235,7 +237,7 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
     // Body Contact CSS selector (broad selector targeting all body text, including bold elements for font-family)
     const commentExclude = getIgnoreCommentsExclude(ignoreComments);
     const articleDeckExclude = getArticleDeckExclude();
-    const bodyExclude = ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(button):not(button *):not(input):not(select):not(textarea):not(header):not(label):not(.code):not(.hljs):not(.token):not(.monospace):not(.mono):not(.terminal):not([class^="language-"]):not([class*=" language-"]):not(.prettyprint):not(.prettyprinted):not(.sourceCode):not(.wp-block-code):not(.wp-block-preformatted):not(.small-caps):not(.smallcaps):not(.smcp):not(.sc):not(.site-header):not(.sidebar):not(.toc):not([class*="byline"]):not([class*="author"]):not([class*="widget"]):not([class*="whatfont"]):not([id*="whatfont"])' + BODY_CODE_EXCLUDE + UI_SUBTREE_EXCLUDE + POST_HEADER_EXCLUDE + commentExclude + articleDeckExclude + DROP_CAP_EXCLUDE + GUARD_EXCLUDE;
+    const bodyExclude = ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(button):not(button *):not(input):not(select):not(textarea):not(header):not(label):not(.code):not(.hljs):not(.token):not(.monospace):not(.mono):not(.terminal):not([class^="language-"]):not([class*=" language-"]):not(.prettyprint):not(.prettyprinted):not(.sourceCode):not(.wp-block-code):not(.wp-block-preformatted):not(.small-caps):not(.smallcaps):not(.smcp):not(.sc):not(.site-header):not(.sidebar):not(.toc):not([class*="byline"]):not([class*="author"]):not([class*="widget"]):not([class*="whatfont"]):not([id*="whatfont"])' + BODY_CODE_EXCLUDE + UI_SUBTREE_EXCLUDE + SUBSTACK_BUTTON_EXCLUDE + POST_HEADER_EXCLUDE + commentExclude + articleDeckExclude + DROP_CAP_EXCLUDE + GUARD_EXCLUDE;
     const bodySelectorBase = buildBodyScopedSelector(bodyExclude, hostname);
     const sel = buildBodyGeneralSelector(bodySelectorBase, hostname);
     const colorSel = buildBodyScopedSelector(bodyExclude + ':not(a):not(a *):not(:has(a))', hostname);
@@ -325,7 +327,7 @@ function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
 
     const commentExclude = getIgnoreCommentsExclude(ignoreComments);
     const articleDeckExclude = getArticleDeckExclude();
-    const bodyContactExclude = ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.no-affo):not([class*="byline"]):not([class*="subtitle"]):not([role="dialog"]):not([role="dialog"] *):not(button):not(button *)' + BODY_CODE_EXCLUDE + UI_SUBTREE_EXCLUDE + POST_HEADER_EXCLUDE + commentExclude + articleDeckExclude + DROP_CAP_EXCLUDE + GUARD_EXCLUDE;
+    const bodyContactExclude = ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.no-affo):not([class*="byline"]):not([class*="subtitle"]):not([role="dialog"]):not([role="dialog"] *):not(button):not(button *)' + BODY_CODE_EXCLUDE + UI_SUBTREE_EXCLUDE + SUBSTACK_BUTTON_EXCLUDE + POST_HEADER_EXCLUDE + commentExclude + articleDeckExclude + DROP_CAP_EXCLUDE + GUARD_EXCLUDE;
     const bodyContactSelectorBase = buildBodyScopedSelector(bodyContactExclude, hostname);
     const selector = buildBodyGeneralSelector(bodyContactSelectorBase, hostname);
     const colorSelector = buildBodyScopedSelector(bodyContactExclude + ':not(a):not(a *):not(:has(a))', hostname);

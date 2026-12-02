@@ -810,7 +810,8 @@
   // Article footers can contain reading content such as comment threads.
   // Continue pruning page-level footers, while letting the walker descend
   // through an article footer to classify its eligible prose descendants.
-  var TMI_PRUNED_SUBTREE_SELECTOR = 'nav, footer:not(article footer), aside, form, button, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], .no-affo, [data-affo-guard], .post-header, .main-menu, [class*="topBar"]';
+  var SUBSTACK_BUTTON_EXCLUDE_SELECTOR = 'p.button-wrapper[data-attrs*="Share"], p.button-wrapper[data-attrs*="action=share"], p.button-wrapper[data-attrs*="Give a gift subscription"], p.button-wrapper[data-attrs*="gift=true"]';
+  var TMI_PRUNED_SUBTREE_SELECTOR = 'nav, footer:not(article footer), aside, form, button, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], .no-affo, [data-affo-guard], .post-header, .main-menu, [class*="topBar"], ' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR;
   var TMI_CHATGPT_PRUNED_SUBTREE_SELECTOR = TMI_PRUNED_SUBTREE_SELECTOR.replace('footer:not(article footer)', 'footer');
 
   function getTmiPrunedSubtreeSelector() {
@@ -1010,6 +1011,15 @@
     if (!link || !linkHasDirectSpanChild(link) || !link.contains(element)) return false;
     if (element === link) return true;
     return isInsideDirectSpanChild(element, link);
+  }
+
+  function isSubstackShareOrGiftButton(element) {
+    if (!getIsSubstack() || !element || !element.closest) return false;
+    var wrapper = element.matches && element.matches('p.button-wrapper') ? element : element.closest('p.button-wrapper');
+    if (!wrapper) return false;
+    var attrs = String(wrapper.getAttribute('data-attrs') || '').toLowerCase();
+    return attrs.indexOf('share') !== -1 || attrs.indexOf('action=share') !== -1 ||
+      attrs.indexOf('give a gift subscription') !== -1 || attrs.indexOf('gift=true') !== -1;
   }
 
   function getLowerClassTokens(className) {
@@ -1331,7 +1341,7 @@
   var CHATGPT_CONTENT_ROOT_SELECTOR = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
   var CHATGPT_UI_SELECTOR = 'header, [role="toolbar"], [role="button"], [contenteditable]:not([contenteditable="false"]), [role="textbox"], input, select, textarea, label, [role="dialog"], [aria-modal="true"]';
   var CHATGPT_UI_EXCLUDE = ':not(:is(' + CHATGPT_UI_SELECTOR + ')):not(:is(' + CHATGPT_UI_SELECTOR + ') *)';
-  var BODY_UI_SUBTREE_EXCLUDE = ':not(nav):not(nav *):not(footer):not(footer *):not(aside):not(aside *):not(form):not(form *):not([role="navigation"]):not([role="navigation"] *):not([role="banner"]):not([role="banner"] *):not([role="contentinfo"]):not([role="contentinfo"] *):not([role="complementary"]):not([role="complementary"] *)';
+  var BODY_UI_SUBTREE_EXCLUDE = ':not(nav):not(nav *):not(footer):not(footer *):not(aside):not(aside *):not(form):not(form *):not([role="navigation"]):not([role="navigation"] *):not([role="banner"]):not([role="banner"] *):not([role="contentinfo"]):not([role="contentinfo"] *):not([role="complementary"]):not([role="complementary"] *):not(:is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ')):not(:is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ') *)';
   var BODY_CODE_EXCLUDE = ':not(pre):not(pre *):not(code):not(code *):not(kbd):not(kbd *):not(samp):not(samp *):not(tt):not(tt *)';
   function usesHybridInlineTmiSelectors() {
     return isXCom && shouldUseInlineApply();
@@ -4788,7 +4798,7 @@
 
     if (isInsideDropCap(element)) return null;
 
-    if (isSubstackPrimaryButtonWrapperText(element)) return null;
+    if (isSubstackShareOrGiftButton(element) || isSubstackPrimaryButtonWrapperText(element)) return null;
 
     if (isInsideArticleDeck(element)) {
       clearAffoProtection(element);

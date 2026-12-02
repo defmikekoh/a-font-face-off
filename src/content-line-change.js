@@ -42,7 +42,7 @@
 
     function isExcluded(el) {
         if (el.closest('script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay')) return true;
-        if (isSubstack && isSubstackPrimaryButtonText(el)) return true;
+        if (isSubstackShareOrGiftButton(el) || (isSubstack && isSubstackPrimaryButtonText(el))) return true;
         if (el.closest('h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"],.post-header,.main-menu,[class*="topBar"]')) return true;
         if (ignoreCommentsDomains.includes(location.hostname) && el.closest('.comments-page')) return true;
         const codeContainer = el.closest('[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]');
@@ -69,6 +69,14 @@
         const link = Array.from(wrapper.children).find(child => child.tagName === 'A' && child.classList.contains('button') && child.classList.contains('primary'));
         if (!link || !Array.from(link.children).some(child => child.tagName === 'SPAN')) return false;
         return el === link || link.contains(el) || el === wrapper;
+    }
+
+    function isSubstackShareOrGiftButton(el) {
+        const wrapper = el.matches('p.button-wrapper') ? el : el.closest('p.button-wrapper');
+        if (!wrapper) return false;
+        const attrs = (wrapper.getAttribute('data-attrs') || '').toLowerCase();
+        return attrs.includes('share') || attrs.includes('action=share') ||
+            attrs.includes('give a gift subscription') || attrs.includes('gift=true');
     }
 
     function containsChatGptRoot(node) {
@@ -207,7 +215,7 @@
             // changed text owner must retain its original size, color, and axes.
             for (const [el, props] of [...changes]) {
                 for (const child of el.children) {
-                    if (!child.style) continue;
+                    if (!child.style || isExcluded(child)) continue;
                     const own = changes.get(child) || {};
                     const css = getComputedStyle(child);
                     for (const prop of Object.keys(props)) {

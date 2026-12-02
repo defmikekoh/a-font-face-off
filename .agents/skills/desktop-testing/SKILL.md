@@ -97,6 +97,8 @@ using `--test-name-pattern` on either file.
 
 ### Desktop Chrome for Testing
 
+When inspecting a user's existing Chrome tab, preserve its exact URL before navigating away. Chrome's address bar can hide `https://` and `www`, so do not reconstruct an explicit URL by adding a scheme to the displayed text. Select the address and copy the full URL, or read the tab's full URL through the browser interface. Prefer opening `chrome://extensions` in a separate tab, or use Back to return to the original page. After an error, check the exact hostname before attributing it to DNS or connectivity. For example, the displayed `robkhenderson.com/...` may represent `https://www.robkhenderson.com/...`; explicitly entering `https://robkhenderson.com/...` can fail even though the original page works.
+
 Use `npm run test:chrome` as the repeatable desktop Chromium extension check.
 The runner (`scripts/test-desktop-chromium.js`) uses the existing Selenium
 dependency, automatically loads the generated unpacked extension into a fresh
