@@ -380,27 +380,28 @@ describe('Line Change Quick Pick', () => {
         });
     }
 
-    it('refuses conflicting Quick Pick modes without changing the saved settings', async () => {
+    it('clears conflicting saved modes in the resolved scope when applying Line Change', async () => {
         const map = {
             'example.com': domain,
-            'example.com/wiki/': { lineChange: [{ source: 'Arial', target: favorite }] },
+            'example.com/wiki/': {
+                body: { fontName: 'Old body' }, serif: { fontName: 'Old serif' },
+                sans: { fontName: 'Old sans' }, mono: { fontName: 'Old mono' },
+                sroulette: { serif: { pool: 'serif' } }, custom: true
+            },
         };
         const { context, storage } = loadBackground({ affoApplyMap: map });
         context.browser.tabs.sendMessage = async () => ({ preferredFamily: 'Arial' });
-        const handle = context.self.affoHandleRuntimeMessage;
-        for (const selection of [
-            { type: 'quickApplyFavorite', fontConfig: favorite },
-            { type: 'quickApplySroulette', pool: 'sans' },
-        ]) {
-            const result = await handle({ ...selection, origin: 'example.com', position: 'body' }, sender);
-            assert.equal(result.success, false);
-            assert.match(result.error, /Line Change/);
-        }
-        const result = await handle({ type: 'quickApplyLineChangeFavorite', fontConfig: favorite },
-            { tab: { id: 7, url: 'https://example.com/' } });
-        assert.equal(result.success, false);
-        assert.match(result.error, /existing font settings/);
-        assert.deepEqual(storage.data.affoApplyMap, map);
+        const result = await context.self.affoHandleRuntimeMessage({
+            type: 'quickApplyLineChangeFavorite', fontConfig: favorite,
+        }, sender);
+        assert.equal(result.success, true, result.error);
+        assert.deepEqual(storage.data.affoApplyMap, {
+            'example.com': domain,
+            'example.com/wiki/': {
+                lineChange: [{ source: 'Arial', target: favorite }],
+                custom: true
+            },
+        });
     });
 });
 

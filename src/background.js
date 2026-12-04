@@ -3249,9 +3249,14 @@ async function handleAffoRuntimeMessage(msg, sender) {
         const applyMap = result[APPLY_MAP_KEY] || {};
         const origin = globalThis.AFFOScopeUtils.resolveKey(applyMap, tab.url);
         const entry = applyMap[origin] || {};
-        if (entry.body || entry.serif || entry.sans || entry.mono || entry.sroulette) {
-          return { success: false, error: 'Switch modes in the popup to clear existing font settings first.' };
-        }
+        // Line Change is mutually exclusive with the other application modes.
+        // Quick Pick owns this transition for the resolved scope, so users do
+        // not need to open the popup and clear those settings first.
+        delete entry.body;
+        delete entry.serif;
+        delete entry.sans;
+        delete entry.mono;
+        delete entry.sroulette;
 
         let target;
         if (srouletteTarget) {
