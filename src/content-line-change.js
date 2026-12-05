@@ -11,6 +11,8 @@
     let markVisible = false;
     let clearButton;
     let pendingFrame;
+    let initialScan;
+    const scanBudgetMs = 8;
     const android = /Android/i.test(navigator.userAgent);
     const scrollQuietMs = 150;
     let lastScroll = -Infinity;
@@ -31,6 +33,18 @@
             if (el?.closest(toolbarSelector)) continue;
             if (isChatGpt && !affectsChatGptContent(record)) continue;
             const paragraph = el?.closest('p');
+            // When an article section appends content, its new children are the
+            // scan roots. Paragraph edits still include the paragraph's line box.
+            if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'childList' &&
+                !record.removedNodes.length && document.body?.contains(el) &&
+                !painted.has(el) && !hasPaintedAncestor(el)) {
+                const added = Array.from(record.addedNodes);
+                if (added.every(node => node.nodeType === 1 &&
+                    !node.matches('style,link') && !node.querySelector('style,link'))) {
+                    for (const node of added) schedule(node);
+                    continue;
+                }
+            }
             // A painted ancestor can supply a replacement family to the paragraph.
             // Restore the entire inheritance chain in that case.
             if (!paragraph || highlightFamily || isChatGpt ||
@@ -131,7 +145,15 @@
 
     function schedule(root) {
         if (!root) pendingRoots = null;
-        else pendingRoots?.add(root);
+        else if (pendingRoots) {
+            for (let ancestor = root; ancestor; ancestor = ancestor.parentElement) {
+                if (pendingRoots.has(ancestor)) return;
+            }
+            for (const existing of pendingRoots) {
+                if (root.contains(existing)) pendingRoots.delete(existing);
+            }
+            pendingRoots.add(root);
+        }
         if (android && document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', queueFrame, { once: true });
             return;
@@ -151,7 +173,28 @@
                 }, remaining);
                 return;
             }
-            scan(false, pendingRoots);
+            if (!initialScan && android && pendingRoots === null && rules.length &&
+                !painted.size && !highlightFamily && document.body) {
+                initialScan = scanInitialPage();
+                pendingRoots = new Set();
+            }
+            if (initialScan) {
+                // Observe page mutations between frames, but exclude our own writes.
+                observer.disconnect();
+                const deadline = performance.now() + scanBudgetMs;
+                let step;
+                do {
+                    step = initialScan.next();
+                } while (!step.done && performance.now() < deadline);
+                if (step.done) initialScan = null;
+                else observePage();
+                if (initialScan || pendingRoots === null || pendingRoots.size) queueFrame();
+            } else {
+                // An ancestor may have been painted after the insertion was queued.
+                const roots = pendingRoots && [...pendingRoots].some(hasPaintedAncestor)
+                    ? null : pendingRoots;
+                scan(false, roots);
+            }
         });
     }
 
@@ -164,6 +207,9 @@
     function applyConfiguredRules() {
         // Coalesce startup storage and runtime callbacks. Clearing rules still
         // restores original styles immediately, even on a background page.
+        initialScan = null;
+        if (android && rules.length && !painted.size && !highlightFamily &&
+            (!runtime || !resolvedRules.length)) return;
         if (android && rules.length) schedule();
         else scan();
     }
@@ -215,6 +261,7 @@
     }
 
     function scan(list = false, roots = null) {
+        initialScan = null;
         pendingRoots = new Set();
         document.removeEventListener('DOMContentLoaded', queueFrame);
         clearTimeout(scrollTimer);
@@ -222,7 +269,39 @@
         cancelAnimationFrame(pendingFrame);
         pendingFrame = 0;
         observer.disconnect();
-        restoreStyles(roots);
+        return scanSteps(list, roots, false).next().value;
+    }
+
+    // Synchronous callers drain this in one step. The initial Android pass
+    // pauses at element boundaries and finishes source reads before any writes.
+    function* scanInitialPage() {
+        const firstParagraphs = new Set();
+        if (!isChatGpt) {
+            // Hit testing bounds the discovery cost even on very long articles.
+            for (const x of [0.3, 0.7]) {
+                for (const y of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+                    const paragraph = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)?.closest('p');
+                    if (!paragraph || firstParagraphs.has(paragraph)) continue;
+                    // A text-owning ancestor could itself be replaced. Classify
+                    // that inheritance chain together in the normal page pass.
+                    let independent = true;
+                    for (let el = paragraph.parentElement; el; el = el.parentElement) {
+                        if (el.tagName === 'P' || Array.from(el.childNodes).some(node =>
+                            node.nodeType === 3 && node.data.trim())) {
+                            independent = false;
+                            break;
+                        }
+                    }
+                    if (independent) firstParagraphs.add(paragraph);
+                }
+            }
+        }
+        if (firstParagraphs.size) yield* scanSteps(false, firstParagraphs, true, null, true);
+        yield* scanSteps(false, null, true, firstParagraphs);
+    }
+
+    function* scanSteps(list, roots, chunked, alreadyScanned = null, firstBatch = false) {
+        if (!alreadyScanned) restoreStyles(roots);
         const families = new Map();
         const familyCoverage = new Map();
         const active = !!(rules.length || highlightFamily);
@@ -236,7 +315,9 @@
                 const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
                 let node;
                 while ((node = walker.nextNode())) {
+                    if (chunked) yield;
                     const el = node.parentElement;
+                    if (alreadyScanned?.size && alreadyScanned.has(el?.closest('p'))) continue;
                     if (!node.data.trim() || !el?.style || isExcluded(el, ancestorCache)) continue;
                     if (!groups.has(el)) groups.set(el, []);
                     groups.get(el).push(node);
@@ -246,6 +327,7 @@
             const changes = new Map();
             // Finish all computed-style reads before changing an inherited family.
             for (const [el, nodes] of groups) {
+                if (chunked) yield;
                 const css = getComputedStyle(el);
                 if (css.visibility !== 'visible') continue;
                 if (!el.getClientRects().length) {
@@ -287,6 +369,7 @@
             // family has a rule, even though it owns no direct text node.
             const paragraphs = new Set([...changes.keys()].map(el => el.closest('p')).filter(Boolean));
             for (const paragraph of paragraphs) {
+                if (chunked) yield;
                 if (changes.has(paragraph) || isExcluded(paragraph, ancestorCache)) continue;
                 const css = getComputedStyle(paragraph);
                 const first = css.fontFamily.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
@@ -305,6 +388,7 @@
             // changed text owner must retain its original size, color, and axes.
             for (const [el, props] of [...changes]) {
                 for (const child of el.children) {
+                    if (chunked) yield;
                     if (!child.style || isExcluded(child, ancestorCache)) continue;
                     const own = changes.get(child) || {};
                     const css = getComputedStyle(child);
@@ -315,6 +399,8 @@
                 }
             }
             for (const [el, props] of changes) {
+                if (chunked) yield;
+                if (!el.isConnected) continue;
                 const originals = new Map();
                 for (const [prop, value] of Object.entries(props)) {
                     const original = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
@@ -331,19 +417,22 @@
                 markVisible = true;
             }
         }
+        if (firstBatch) return;
         if (!highlightFamily && markVisible) {
             globalThis.CSS.highlights.delete(highlightName);
             markVisible = false;
         }
         updateClearControl();
-        if (active) {
-            const attributeFilter = ['class', 'style', 'hidden'];
-            if (isChatGpt) attributeFilter.push('role');
-            observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter });
-        }
+        if (active) observePage();
         const preferredFamily = [...familyCoverage.values()]
             .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name))[0]?.name || '';
         return { families: [...families.values()].sort(), preferredFamily, highlightFamily, rules, scope };
+    }
+
+    function observePage() {
+        const attributeFilter = ['class', 'style', 'hidden'];
+        if (isChatGpt) attributeFilter.push('role');
+        observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter });
     }
 
     function configure(map, forceRefresh = false) {

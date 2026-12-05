@@ -168,6 +168,12 @@ Arial matches `Arial, sans-serif` and skips `Georgia, Arial, serif`. Each scan
 restores previous Line Change styles before measuring, so replacing Arial with
 Georgia does not make that text eligible for a Georgia rule.
 
+On Android, the initial apply samples viewport points for visible paragraphs and
+processes those paragraphs first. Paragraphs with a text-owning ancestor stay in
+the main pass so inherited styles are measured together. The main pass skips the
+paragraphs already processed. Both phases share the 8 ms per-frame budget and
+pause during scrolling. ChatGPT uses its existing content roots for the full pass.
+
 The Advanced Options setting **Substack Roulette Line Change** supplies a
 global source/replacement rule list on Substack pages with no saved domain font
 entry. When enabled, it replaces native serif/sans roulette sampling; targets

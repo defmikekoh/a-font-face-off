@@ -5323,7 +5323,9 @@
       ];
       var entry = globalThis.AFFOScopeUtils.getEntry(map, location);
       activePathScope = globalThis.AFFOScopeUtils.resolveKey(map, location);
-      configureActiveLineChange(map, true);
+      // Line Change can already have loaded this scope from its startup read.
+      // Reuse that mapping, including any pending roulette selection.
+      configureActiveLineChange(map);
       if (!entry) {
         lastReappliedEntry = null;
         requestSrouletteCssRemoval();
