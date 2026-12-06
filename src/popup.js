@@ -4047,11 +4047,15 @@ function setupFaceoffGripHandlers() {
         bottomFontGrip.addEventListener('pointerdown', throttled(() => togglePanel('bottom')), { passive: false });
     }
 
-    // Close panels when clicking overlay
-    panelOverlay.addEventListener('click', () => {
+    // A tap dismisses the Face-off editors; a swipe scrolls the sample.
+    function closeFaceoffPanels() {
         if (topPanelOpen) togglePanel('top');
         if (bottomPanelOpen) togglePanel('bottom');
-    });
+    }
+    panelOverlay.addEventListener('click', closeFaceoffPanels);
+    for (const position of ['top', 'bottom']) {
+        document.getElementById(`${position}-font-section`).addEventListener('click', closeFaceoffPanels);
+    }
 
     // Enforce single-panel mode on narrow screens when resizing
     window.addEventListener('resize', () => {

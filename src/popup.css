@@ -2472,6 +2472,11 @@ body.view-faceoff .favorites-container {
     pointer-events: auto;
 }
 
+/* Let Face-off samples receive native scroll gestures while editors are open. */
+body.view-faceoff .panel-overlay.visible {
+    pointer-events: none;
+}
+
 /* Favorites UI - separate sections in bottom strip */
 .favorite-name-input {
     flex: 1;
