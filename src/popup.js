@@ -14,6 +14,7 @@ let suppressUiStateSave = false;
 // Panel state tracking across mode switches
 // On mobile (narrow screens), faceoff panels should start hidden
 const isMobile = window.innerWidth <= 599;
+const FACEOFF_DEFAULTS = { top: 'ABeeZee', bottom: 'Zilla Slab Highlight' };
 const panelStates = {
     'faceoff': { top: !isMobile, bottom: !isMobile },
     'body-contact': { body: true },
@@ -146,8 +147,8 @@ function applyViewMode(forceView) {
                     if (heading) heading.textContent = name;
                 }
             };
-            fixFamily('top', 'Roboto Flex');
-            fixFamily('bottom', 'Rubik');
+            fixFamily('top', FACEOFF_DEFAULTS.top);
+            fixFamily('bottom', FACEOFF_DEFAULTS.bottom);
         } else if (currentViewMode === 'third-man-in') {
             try { syncThirdManInButtons(); } catch (_) {}
         }
@@ -387,8 +388,8 @@ async function loadModeSettings(options = {}) {
             // Initialize both halves together so a slow first font cannot leave
             // the other preview showing the reset placeholder on mobile.
             await Promise.all([
-                loadFaceoffPosition('top', 'topFont', 'ABeeZee'),
-                loadFaceoffPosition('bottom', 'bottomFont', 'Zilla Slab Highlight')
+                loadFaceoffPosition('top', 'topFont', FACEOFF_DEFAULTS.top),
+                loadFaceoffPosition('bottom', 'bottomFont', FACEOFF_DEFAULTS.bottom)
             ]);
         } finally {
             suppressUiStateSave = priorSuppressUiStateSave;
@@ -2989,12 +2990,6 @@ function applyFont(position, { saveState = true } = {}) {
 // enableFavoritesReorder, getDragAfterElement, persistFavoritesOrder,
 // generateFavoritePreview, generateDetailedFavoritePreview) are now in favorites.js
 
-// Font control functionality
-
-// Panel state variables (used across different functions)
-let topPanelOpen = false;
-let bottomPanelOpen = false;
-
 // Inject custom font @font-face rules into the popup's head.
 async function injectCustomFonts() {
     await ensureCustomFontsLoaded();
@@ -3636,7 +3631,7 @@ async function initializePopup() {
         console.error('Font selection initialization failed:', error);
     });
 
-    setupFaceoffGripHandlers();
+    setupGripEventListeners();
 
     favorites.setupEventListeners();
 
@@ -3843,8 +3838,8 @@ function initializeFontDisplays() {
     // Initialize font family displays with default values
     const topDisp = document.getElementById('top-font-display');
     const botDisp = document.getElementById('bottom-font-display');
-    if (topDisp && !topDisp.textContent) topDisp.textContent = 'ABeeZee';
-    if (botDisp && !botDisp.textContent) botDisp.textContent = 'Zilla Slab Highlight';
+    if (topDisp && !topDisp.textContent) topDisp.textContent = FACEOFF_DEFAULTS.top;
+    if (botDisp && !botDisp.textContent) botDisp.textContent = FACEOFF_DEFAULTS.bottom;
 
     // Initialize Third Man In mode font family displays to "Default"
     const serifDisp = document.getElementById('serif-font-display');
@@ -4024,50 +4019,6 @@ function setupControlResetListeners() {
     });
 }
 
-function setupFaceoffGripHandlers() {
-    const panelOverlay = document.getElementById('panel-overlay');
-    const topFontGrip = document.getElementById('top-font-grip');
-    const bottomFontGrip = document.getElementById('bottom-font-grip');
-    // Grip handlers (throttled to avoid double-fire on touch/click)
-    let lastToggleTs = 0;
-    function throttled(fn) {
-        return (e) => {
-            const now = Date.now();
-            if (now - lastToggleTs < 250) { try { e && e.preventDefault && e.preventDefault(); } catch(_){} return; }
-            lastToggleTs = now;
-            try { e && e.preventDefault && e.preventDefault(); } catch(_){}
-            fn();
-        };
-    }
-    // Click for desktop, pointerdown for touch-capable (no separate touchstart to avoid double fire)
-    topFontGrip.addEventListener('click', throttled(() => togglePanel('top')));
-    bottomFontGrip.addEventListener('click', throttled(() => togglePanel('bottom')));
-    if (window && 'PointerEvent' in window) {
-        topFontGrip.addEventListener('pointerdown', throttled(() => togglePanel('top')), { passive: false });
-        bottomFontGrip.addEventListener('pointerdown', throttled(() => togglePanel('bottom')), { passive: false });
-    }
-
-    // A tap dismisses the Face-off editors; a swipe scrolls the sample.
-    function closeFaceoffPanels() {
-        if (topPanelOpen) togglePanel('top');
-        if (bottomPanelOpen) togglePanel('bottom');
-    }
-    panelOverlay.addEventListener('click', closeFaceoffPanels);
-    for (const position of ['top', 'bottom']) {
-        document.getElementById(`${position}-font-section`).addEventListener('click', closeFaceoffPanels);
-    }
-
-    // Enforce single-panel mode on narrow screens when resizing
-    window.addEventListener('resize', () => {
-        if (window.innerWidth <= 599 && topPanelOpen && bottomPanelOpen) {
-            togglePanel('bottom');
-        }
-    });
-
-    // Control panels are positioned by CSS relative to #preview-region
-    // (top:0/bottom:0), so no JS bottom-offset adjustment is needed.
-}
-
 async function restoreInitialFonts() {
     const currentModeState = extensionState ? extensionState[currentViewMode] : null;
     // Don't restore fonts if currentViewMode is not set yet
@@ -4096,7 +4047,7 @@ async function restoreInitialFonts() {
             await applyFontConfig('top', currentModeState.topFont);
         } else {
             // Use default top font (suppress save during initialization)
-            await loadFont('top', 'ABeeZee', { suppressImmediateSave: true });
+            await loadFont('top', FACEOFF_DEFAULTS.top, { suppressImmediateSave: true });
         }
 
         if (currentModeState && currentModeState.bottomFont && currentModeState.bottomFont.fontName) {
@@ -4104,7 +4055,7 @@ async function restoreInitialFonts() {
             await applyFontConfig('bottom', currentModeState.bottomFont);
         } else {
             // Use default bottom font (suppress save during initialization)
-            await loadFont('bottom', 'Zilla Slab Highlight', { suppressImmediateSave: true });
+            await loadFont('bottom', FACEOFF_DEFAULTS.bottom, { suppressImmediateSave: true });
         }
     }
 
@@ -4682,17 +4633,6 @@ async function performModeSwitch(newMode, options = {}) {
 
     document.body.classList.add('mode-switching');
     try {
-        // Save current mode panel states before switching (but only if we're actually switching between different modes)
-        if (currentViewMode !== newMode && currentViewMode) {
-            const oldConfig = MODE_CONFIG[currentViewMode];
-            if (oldConfig) {
-                for (const position of oldConfig.positions) {
-                    const el = document.getElementById(`${position}-font-controls`);
-                    if (el) panelStates[currentViewMode][position] = el.classList.contains('visible');
-                }
-            }
-        }
-
         // Hide current mode content
         affoDebugLog(`🔄 performModeSwitch: Removing active class from all .mode-content elements`);
         document.querySelectorAll('.mode-content').forEach(content => {
@@ -4705,13 +4645,14 @@ async function performModeSwitch(newMode, options = {}) {
             tab.classList.remove('active');
         });
 
+        if (currentViewMode === 'line-change') globalThis.AFFOLineChangePopup.closePanels();
+
         // Hide all panels
         affoDebugLog(`🔄 performModeSwitch: Removing visible class from all .controls-panel elements`);
         document.querySelectorAll('.controls-panel').forEach(panel => {
             panel.classList.remove('visible');
         });
 
-        document.getElementById('panel-overlay').classList.remove('visible');
 
         // Show new mode content
         const newModeContent = document.querySelector(`.${newMode}-content`);
@@ -4748,50 +4689,8 @@ async function performModeSwitch(newMode, options = {}) {
         // Load settings for the new mode
         await loadModeSettings(options);
 
-        // Restore panel states for the new mode
-        if (newMode === 'faceoff') {
-            if (panelStates.faceoff.top) {
-                document.getElementById('top-font-controls').classList.add('visible');
-                topPanelOpen = true;
-            }
-            if (panelStates.faceoff.bottom) {
-                document.getElementById('bottom-font-controls').classList.add('visible');
-                bottomPanelOpen = true;
-            }
-            if (topPanelOpen || bottomPanelOpen) {
-                document.getElementById('panel-overlay').classList.add('visible');
-            }
-            updateFontComparisonLayout();
-        } else if (newMode === 'body-contact') {
-            if (panelStates['body-contact'].body) {
-                document.getElementById('body-font-controls').classList.add('visible');
-                document.getElementById('panel-overlay').classList.add('visible');
-                updateFontComparisonLayoutForBody();
-            } else {
-                affoDebugLog('❌ Body panel state is false, not showing panel');
-            }
-            // Update domain display when switching to body mode
-            updateDomainDisplay();
-        } else if (newMode === 'third-man-in') {
-            let anyPanelOpen = false;
-            if (panelStates['third-man-in'].serif) {
-                document.getElementById('serif-font-controls').classList.add('visible');
-                anyPanelOpen = true;
-            }
-            if (panelStates['third-man-in'].sans) {
-                document.getElementById('sans-font-controls').classList.add('visible');
-                anyPanelOpen = true;
-            }
-            if (panelStates['third-man-in'].mono) {
-                document.getElementById('mono-font-controls').classList.add('visible');
-                anyPanelOpen = true;
-            }
-            if (anyPanelOpen) {
-                document.getElementById('panel-overlay').classList.add('visible');
-            }
-            updateFontComparisonLayoutForThirdManIn();
-            updateDomainDisplay();
-        }
+        renderPanelStates();
+        if (newMode === 'body-contact' || newMode === 'third-man-in') updateDomainDisplay();
 
         // Initialize Apply/Reset button states for new modes
         if (['body-contact', 'third-man-in'].includes(newMode)) {
@@ -4952,9 +4851,6 @@ function initializeModeInterface() {
         // Ensure body class is set on initial load
         document.body.className = `view-${currentViewMode}`;
 
-        // Set up grip event listeners for all modes
-        setupGripEventListeners();
-
         // Set up Apply/Reset button event listeners for new modes
         setupApplyResetEventListeners();
 
@@ -4973,27 +4869,23 @@ function initializeModeInterface() {
 }
 
 function setupGripEventListeners() {
-    // Body Contact mode
-    const bodyGrip = document.getElementById('body-font-grip');
-    if (bodyGrip) {
-        bodyGrip.addEventListener('click', () => togglePanel('body'));
+    for (const grip of document.querySelectorAll('.grip-area[data-panel]')) {
+        grip.addEventListener('click', () => togglePanel(grip.dataset.panel));
     }
-
-    // Third Man In mode
-    const serifGrip = document.getElementById('serif-font-grip');
-    if (serifGrip) {
-        serifGrip.addEventListener('click', () => togglePanel('serif'));
-    }
-
-    const monoGrip = document.getElementById('mono-font-grip');
-    if (monoGrip) {
-        monoGrip.addEventListener('click', () => togglePanel('mono'));
-    }
-
-    const sansGrip = document.getElementById('sans-font-grip');
-    if (sansGrip) {
-        sansGrip.addEventListener('click', () => togglePanel('sans'));
-    }
+    document.getElementById('font-preview-rink').addEventListener('click', event => {
+        if (event.target.closest('.controls-panel, button, input, select, textarea, a')) return;
+        if (currentViewMode === 'line-change') {
+            globalThis.AFFOLineChangePopup.closePanels();
+            return;
+        }
+        const state = panelStates[currentViewMode];
+        if (!state || !Object.values(state).some(Boolean)) return;
+        for (const position of Object.keys(state)) state[position] = false;
+        renderPanelStates();
+    });
+    window.addEventListener('resize', () => {
+        if (currentViewMode === 'faceoff') renderPanelStates();
+    });
 }
 
 function setupApplyResetEventListeners() {
@@ -5377,111 +5269,33 @@ function setupControlChangeListeners(panelId) {
 }
 
 function togglePanel(panelId) {
-    const panel = document.getElementById(`${panelId}-font-controls`);
-    if (!panel) return;
-
-    const isVisible = panel.classList.contains('visible');
-
-    if (panelId === 'top' || panelId === 'bottom') {
-        // Face-off panels: manage open state, grip active/aria, overlay, narrow-screen enforcement
-        const overlay = document.getElementById('panel-overlay');
-        const grip = document.getElementById(`${panelId}-font-grip`);
-        const otherPanelId = panelId === 'top' ? 'bottom' : 'top';
-        const otherGrip = document.getElementById(`${otherPanelId}-font-grip`);
-
-        if (isVisible) {
-            // Hide this panel
-            panel.classList.remove('visible');
-            if (panelId === 'top') topPanelOpen = false;
-            else bottomPanelOpen = false;
-            if (grip) { grip.classList.remove('active'); grip.setAttribute('aria-pressed', 'false'); }
-            // Hide overlay only if no panels are open
-            if (!topPanelOpen && !bottomPanelOpen && overlay) {
-                overlay.classList.remove('visible');
-            }
-        } else {
-            // On narrow screens, enforce single-panel mode
-            if (window.innerWidth <= 599) {
-                const otherPanel = document.getElementById(`${otherPanelId}-font-controls`);
-                if (otherPanel && otherPanel.classList.contains('visible')) {
-                    togglePanel(otherPanelId); // recursively close the other
-                }
-            }
-            // Show this panel
-            panel.classList.add('visible');
-            if (overlay) overlay.classList.add('visible');
-            if (panelId === 'top') topPanelOpen = true;
-            else bottomPanelOpen = true;
-            if (grip) { grip.classList.add('active'); grip.setAttribute('aria-pressed', 'true'); }
-            if (otherGrip) { otherGrip.classList.remove('active'); otherGrip.setAttribute('aria-pressed', 'false'); }
-        }
-        updateFontComparisonLayout();
-    } else {
-        // Body / TMI panels: simple toggle
-        if (isVisible) {
-            panel.classList.remove('visible');
-        } else {
-            panel.classList.add('visible');
-        }
-
-        if (panelId === 'body') {
-            updateFontComparisonLayoutForBody();
-        } else if (['serif', 'sans', 'mono'].includes(panelId)) {
-            updateFontComparisonLayoutForThirdManIn();
-        }
+    const state = panelStates[currentViewMode];
+    if (!state || !Object.hasOwn(state, panelId)) return;
+    state[panelId] = !state[panelId];
+    if (currentViewMode === 'faceoff' && state[panelId] && window.innerWidth <= 599) {
+        state[panelId === 'top' ? 'bottom' : 'top'] = false;
     }
+    renderPanelStates();
 }
 
-function updateFontComparisonLayout() {
-    const fontComparison = document.getElementById('font-comparison');
-    if (!fontComparison) return;
-
-    // Remove all layout classes
-    fontComparison.classList.remove('top-panel-open', 'bottom-panel-open', 'both-panels-open');
-
-    // Add appropriate class based on which panels are open
-    if (topPanelOpen && bottomPanelOpen) {
-        fontComparison.classList.add('both-panels-open');
-    } else if (topPanelOpen) {
-        fontComparison.classList.add('top-panel-open');
-    } else if (bottomPanelOpen) {
-        fontComparison.classList.add('bottom-panel-open');
+function renderPanelStates() {
+    const comparison = document.getElementById('font-comparison');
+    const faceoff = panelStates.faceoff;
+    if (currentViewMode === 'faceoff' && window.innerWidth <= 599 && faceoff.top && faceoff.bottom) {
+        faceoff.bottom = false;
     }
-}
-
-function updateFontComparisonLayoutForBody() {
-    const fontComparison = document.getElementById('font-comparison');
-    const bodyPanel = document.getElementById('body-font-controls');
-
-    if (!fontComparison || !bodyPanel) return;
-
-    // Remove existing body panel class
-    fontComparison.classList.remove('body-panel-open');
-
-    // Add class if body panel is visible
-    if (bodyPanel.classList.contains('visible')) {
-        fontComparison.classList.add('body-panel-open');
+    const both = currentViewMode === 'faceoff' && faceoff.top && faceoff.bottom;
+    comparison.classList.toggle('both-panels-open', both);
+    for (const [mode, state] of Object.entries(panelStates)) {
+        for (const [position, remembered] of Object.entries(state)) {
+            const open = mode === currentViewMode && remembered;
+            document.getElementById(position + '-font-controls').classList.toggle('visible', open);
+            const grip = document.getElementById(position + '-font-grip');
+            grip.classList.toggle('active', open);
+            grip.setAttribute('aria-expanded', String(open));
+            if (position !== 'mono') comparison.classList.toggle(position + '-panel-open', open && !both);
+        }
     }
-}
-
-function updateFontComparisonLayoutForThirdManIn() {
-    const fontComparison = document.getElementById('font-comparison');
-    if (!fontComparison) return;
-
-    const serifPanel = document.getElementById('serif-font-controls');
-    const sansPanel = document.getElementById('sans-font-controls');
-
-    // Remove all Third Man In panel layout classes (mono doesn't affect layout)
-    fontComparison.classList.remove('serif-panel-open', 'sans-panel-open');
-
-    // Add appropriate classes for panels that affect font preview layout
-    if (serifPanel && serifPanel.classList.contains('visible')) {
-        fontComparison.classList.add('serif-panel-open');
-    }
-    if (sansPanel && sansPanel.classList.contains('visible')) {
-        fontComparison.classList.add('sans-panel-open');
-    }
-    // Mono panel overlays without affecting font preview layout - no class needed
 }
 
 // Track last changed panel for Third Man In mode button visibility

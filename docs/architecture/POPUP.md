@@ -134,7 +134,7 @@ Clones the `body-font-controls` template to create control panels for top, botto
 Basic display defaults are 17px size, 1.5 line height, 0em letter spacing, and weight 400. Reset controls remain unset, so these display defaults are not stored as explicit configuration.
 
 ### `togglePanel(panelId)`
-Unified panel toggle for all modes. For face-off panels (top/bottom): manages grip active/aria state, overlay visibility, and narrow-screen single-panel enforcement. For body/TMI panels: simple classList toggle.
+Face-off, Body Contact, and Third Man In remember their open editors in `panelStates`. `renderPanelStates()` applies visibility, grip highlighting, `aria-expanded`, and preview widths together. Face-off allows one editor at widths up to 599px. Line Change owns its mutually exclusive Sub in and Sub out editors. Tapping the exposed preview closes the current editors in each mode.
 
 ## Shell Layout (popup.css / popup-context.js)
 

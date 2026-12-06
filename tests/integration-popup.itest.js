@@ -414,8 +414,7 @@ describe('Integration tests (ordered shared popup state)', () => {
 
         // Close picker
         await popupExec(driver, `
-            const overlay = document.getElementById('panel-overlay');
-            if (overlay) overlay.click();
+            document.getElementById('font-picker-close').click();
         `);
         await driver.sleep(300);
     });

@@ -13,9 +13,6 @@
 
 </head>
 <body>
-    <!-- Panel overlay -->
-    <div id="panel-overlay" class="panel-overlay"></div>
-
     <!-- Save Modal -->
     <div id="save-modal" class="save-modal">
         <div class="save-modal-content">
@@ -137,27 +134,27 @@
                     <button id="edit-favorites-body" class="favorite-btn edit-btn" title="Edit favorites">✏️</button>
                 </div>
             </div>
-            <div class="grip-area" id="body-font-grip" data-panel="body">
-                <div class="grip-handle">≡</div>
+            <button type="button" class="grip-area" id="body-font-grip" data-panel="body" aria-expanded="false" aria-controls="body-font-controls">
+                <span class="grip-handle" aria-hidden="true">≡</span>
                 <span class="grip-label">Body</span>
-            </div>
+            </button>
         </div>
 
         <!-- Face-off mode: existing two grips -->
         <div class="mode-content faceoff-content">
-            <div class="grip-area" id="top-font-grip" data-panel="top">
-                <div class="grip-handle">≡</div>
+            <button type="button" class="grip-area" id="top-font-grip" data-panel="top" aria-expanded="false" aria-controls="top-font-controls">
+                <span class="grip-handle" aria-hidden="true">≡</span>
                 <span class="grip-label">Top Font</span>
-            </div>
+            </button>
             <div class="favorites-container">
                 <div class="favorites-edit-section">
                     <button id="edit-favorites" class="favorite-btn edit-btn" title="Edit favorites">✏️</button>
                 </div>
             </div>
-            <div class="grip-area" id="bottom-font-grip" data-panel="bottom">
-                <div class="grip-handle">≡</div>
+            <button type="button" class="grip-area" id="bottom-font-grip" data-panel="bottom" aria-expanded="false" aria-controls="bottom-font-controls">
+                <span class="grip-handle" aria-hidden="true">≡</span>
                 <span class="grip-label">Bottom Font</span>
-            </div>
+            </button>
         </div>
 
         <div class="mode-content line-change-content">
@@ -174,21 +171,21 @@
 
         <!-- Third Man In mode: serif, centered mono, sans, edit fav -->
         <div class="mode-content third-man-in-content">
-            <div class="grip-area" id="serif-font-grip" data-panel="serif">
-                <div class="grip-handle">≡</div>
+            <button type="button" class="grip-area" id="serif-font-grip" data-panel="serif" aria-expanded="false" aria-controls="serif-font-controls">
+                <span class="grip-handle" aria-hidden="true">≡</span>
                 <span class="grip-label">Serif</span>
-            </div>
+            </button>
             <div class="third-man-in-center-stack">
                 <button id="edit-favorites-tmi" class="favorite-btn edit-btn" title="Edit favorites">✏️</button>
-                <div class="grip-area centered-grip" id="mono-font-grip" data-panel="mono">
-                    <div class="grip-handle">≡</div>
+                <button type="button" class="grip-area centered-grip" id="mono-font-grip" data-panel="mono" aria-expanded="false" aria-controls="mono-font-controls">
+                    <span class="grip-handle" aria-hidden="true">≡</span>
                     <span class="grip-label">Mono</span>
-                </div>
+                </button>
             </div>
-            <div class="grip-area" id="sans-font-grip" data-panel="sans">
-                <div class="grip-handle">≡</div>
+            <button type="button" class="grip-area" id="sans-font-grip" data-panel="sans" aria-expanded="false" aria-controls="sans-font-controls">
+                <span class="grip-handle" aria-hidden="true">≡</span>
                 <span class="grip-label">Sans</span>
-            </div>
+            </button>
         </div>
     </div>
 
@@ -226,8 +223,8 @@
         </section>
         <!-- Top section -->
         <div class="font-section" id="top-font-section">
-            <h3 id="top-font-name">Roboto Flex</h3>
-            <p id="top-font-text" style="font-family: 'Roboto Flex', serif; font-weight: 400;">There is a game called hockey, and there is no finer game. For though some call it knockey, we love it all the same. This is played in His Dominion, well played both near and far, and there is only one opinion how 'tis played in Ottawa. Then give three cheers for Russell, the captain of the boys. However tough the tussle, his position he enjoys. And then for all the others, let us shout as loud we may: O-T-T-A-W-A. The quick brown fox jumps over the lazy dog.</p>
+            <h3 id="top-font-name"></h3>
+            <p id="top-font-text" style="font-weight: 400;">There is a game called hockey, and there is no finer game. For though some call it knockey, we love it all the same. This is played in His Dominion, well played both near and far, and there is only one opinion how 'tis played in Ottawa. Then give three cheers for Russell, the captain of the boys. However tough the tussle, his position he enjoys. And then for all the others, let us shout as loud we may: O-T-T-A-W-A. The quick brown fox jumps over the lazy dog.</p>
         </div>
 
         <!-- Horizontal center-line separator (faceoff only) -->
@@ -235,8 +232,8 @@
 
         <!-- Bottom section -->
         <div class="font-section" id="bottom-font-section">
-            <h3 id="bottom-font-name">Rubik</h3>
-            <p id="bottom-font-text" style="font-family: 'Rubik', serif; font-weight: 700;">There is a game called hockey, and there is no finer game. For though some call it knockey, we love it all the same. This is played in His Dominion, well played both near and far, and there is only one opinion how 'tis played in Ottawa. Then give three cheers for Russell, the captain of the boys. However tough the tussle, his position he enjoys. And then for all the others, let us shout as loud we may: O-T-T-A-W-A. The quick brown fox jumps over the lazy dog.</p>
+            <h3 id="bottom-font-name"></h3>
+            <p id="bottom-font-text" style="font-weight: 700;">There is a game called hockey, and there is no finer game. For though some call it knockey, we love it all the same. This is played in His Dominion, well played both near and far, and there is only one opinion how 'tis played in Ottawa. Then give three cheers for Russell, the captain of the boys. However tough the tussle, his position he enjoys. And then for all the others, let us shout as loud we may: O-T-T-A-W-A. The quick brown fox jumps over the lazy dog.</p>
         </div>
 
         <!-- Body section (Body Contact mode) -->

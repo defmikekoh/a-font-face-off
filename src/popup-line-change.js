@@ -263,7 +263,7 @@
         });
     }
 
-    globalThis.AFFOLineChangePopup = { setSharedMode, bind, selectPool, clearPool, selectFont, updateButtons, open: () => run(async () => {
+    globalThis.AFFOLineChangePopup = { setSharedMode, bind, closePanels: () => setPanel(null), selectPool, clearPool, selectFont, updateButtons, open: () => run(async () => {
         scope = null;
         mappings = [];
         setPanel(null);

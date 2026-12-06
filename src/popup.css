@@ -2452,31 +2452,6 @@ body.view-faceoff .favorites-container {
     background: #c82333;
 }
 
-/* Panel overlay when open - now invisible */
-.panel-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100vh;
-    background: transparent;
-    z-index: 800;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-}
-
-.panel-overlay.visible {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-}
-
-/* Let Face-off samples receive native scroll gestures while editors are open. */
-body.view-faceoff .panel-overlay.visible {
-    pointer-events: none;
-}
-
 /* Favorites UI - separate sections in bottom strip */
 .favorite-name-input {
     flex: 1;
