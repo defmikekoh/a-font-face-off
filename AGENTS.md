@@ -33,10 +33,11 @@ Standing approval for disposable AFFO testing covers these device and browser co
 | Samsung Galaxy Note10 `RF8M81WSL1V` | Firefox Nightly, Vivaldi Snapshot, Edge Canary |
 | Android 16 AVD `AFFO_Pixel_API36` on `emulator-5554` | Firefox Nightly, Vivaldi Snapshot, Edge Canary |
 | TCL NxtPaper 11 Plus `A06B4A57AA34353` | Firefox Nightly, Vivaldi Snapshot, Edge Canary |
+| Daylight tablet `JM8S00083` (Android 13) | Firefox Nightly, Vivaldi Snapshot, Edge Canary |
 
 Use the exact package ID: Firefox Nightly `org.mozilla.fenix`, Vivaldi Snapshot `com.vivaldi.browser.snapshot`, or Edge Canary `com.microsoft.emmx.canary`. Verify the AVD name before a reset because another emulator can reuse the serial.
 
-Approved operations include app/profile resets, force-stop/relaunch, and local extension installation, reload, and removal. Browser developer settings needed for extension testing are also approved for all three browsers on the emulator and TCL, and for Snapshot and Canary on the Note10. Other device, package, or Android user/work-profile combinations require explicit approval for destructive testing.
+Approved operations include app/profile resets, force-stop/relaunch, and local extension installation, reload, and removal. Browser developer settings needed for extension testing are also approved for all three browsers on the emulator, TCL, and Daylight tablet, and for Snapshot and Canary on the Note10. Other device, package, or Android user/work-profile combinations require explicit approval for destructive testing.
 
 Android Selenium/geckodriver clears the selected Firefox package data when creating a session. Preserve the live session for ordinary inspection. See the [project testing skill](.agents/skills/desktop-testing/SKILL.md) for the Firefox and Chromium procedures.
 

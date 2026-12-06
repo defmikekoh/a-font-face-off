@@ -257,6 +257,8 @@ Use `--dismiss` for a close control in the page and `--dismiss-frame '<iframe se
 
 Check the [AFFO device and package permissions](../../../AGENTS.md#android-test-targets) before a reset or Android WebDriver session. For the emulator, verify that `adb -s emulator-5554 emu avd name` reports `AFFO_Pixel_API36`.
 
+The Daylight tablet is an approved AFFO test target on Android 13, attached as ADB serial `JM8S00083`. Its approved browsers and operations are listed in [AGENTS.md](../../../AGENTS.md#android-test-targets). Use the same device/package and primary-user checks as for the other physical Android targets.
+
 The emulator does not have Google Play Store installed. When Firefox Nightly,
 Vivaldi Snapshot, or Edge Canary is missing or needs updating there, copy the
 installed app from the attached Note10 over ADB instead of trying to use a
