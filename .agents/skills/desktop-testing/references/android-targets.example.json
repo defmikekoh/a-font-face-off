@@ -1,0 +1,20 @@
+{
+  "targets": {
+    "my-android-device": {
+      "serial": "ADB_SERIAL",
+      "androidVersion": "13",
+      "avdName": null,
+      "browsers": {
+        "firefoxNightly": "org.mozilla.fenix",
+        "vivaldiSnapshot": "com.vivaldi.browser.snapshot",
+        "edgeCanary": "com.microsoft.emmx.canary"
+      },
+      "approvedOperations": [
+        "firefox-profile-reset",
+        "force-stop-relaunch",
+        "extension-install-reload-removal",
+        "browser-developer-settings"
+      ]
+    }
+  }
+}

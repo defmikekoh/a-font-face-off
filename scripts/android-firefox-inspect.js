@@ -13,6 +13,7 @@ const {
     loadBookmarkList,
     parseUiNodes,
 } = require('./android-firefox-bookmarks');
+const { loadTargets, resolveTarget, isApprovedFirefoxReset } = require('./android-test-targets');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_URL = 'https://en.wikipedia.org/wiki/Typography';
@@ -46,6 +47,7 @@ Inspect real DOM and computed CSS in Firefox for Android via geckodriver.
 Options:
   --url <url>              URL to inspect (default: ${DEFAULT_URL})
   --serial <id>            ADB device serial (default: single connected device)
+  --target <alias>         Resolve a device alias from ztemp/android-targets.json
   --package <name>         Android Firefox package to launch (required)
   --activity <name>        Android activity to launch (default: geckodriver default)
   --allow-clear-package-data
@@ -83,7 +85,7 @@ Options:
 
 Examples:
   npm run build:latest
-  npm run inspect:android-firefox -- --serial DEVICE_ID --package TEST_ONLY_FIREFOX_PACKAGE --allow-clear-package-data --url https://example.com --expect-affo
+  npm run inspect:android-firefox -- --target my-device --package org.mozilla.fenix --allow-clear-package-data --url https://example.com --expect-affo
   npm run inspect:android-firefox -- --serial DEVICE_ID --package TEST_ONLY_FIREFOX_PACKAGE --allow-clear-package-data --url https://scottsumner.substack.com/p/the-odd-disappearance-of-the-business --expect-affo --settle 15000 --selector html --selector p
 `);
 }
@@ -92,6 +94,7 @@ function parseArgs(argv) {
     const args = {
         url: process.env.AFFO_ANDROID_URL || DEFAULT_URL,
         serial: process.env.AFFO_ANDROID_SERIAL || '',
+        targetAlias: '',
         packageName: process.env.AFFO_ANDROID_PACKAGE || '',
         activityName: process.env.AFFO_ANDROID_ACTIVITY || '',
         allowClearPackageData: process.env.AFFO_ANDROID_ALLOW_CLEAR_PACKAGE_DATA === '1',
@@ -127,6 +130,8 @@ function parseArgs(argv) {
             args.url = requireValue(argv, ++i, arg);
         } else if (arg === '--serial') {
             args.serial = requireValue(argv, ++i, arg);
+        } else if (arg === '--target') {
+            args.targetAlias = requireValue(argv, ++i, arg);
         } else if (arg === '--package') {
             args.packageName = requireValue(argv, ++i, arg);
         } else if (arg === '--activity') {
@@ -323,9 +328,8 @@ function collectDevicePreflight(args) {
         ? runAdb(args.serial, ['emu', 'avd', 'name']).split(/\r?\n/)[0].trim()
         : null;
     const androidVersion = runAdb(args.serial, ['shell', 'getprop', 'ro.build.version.release']);
-    const approvedDevice = ['RF8M81WSL1V', 'A06B4A57AA34353'].includes(args.serial) ||
-        (args.serial === 'emulator-5554' && avdName === 'AFFO_Pixel_API36' && androidVersion === '16');
-    if (!(approvedDevice && args.packageName === 'org.mozilla.fenix' && userId === '0') && !args.allowUnapprovedTarget) {
+    const approved = isApprovedFirefoxReset(args.approvedTarget, args.packageName, userId, avdName, androidVersion);
+    if (!approved && !args.allowUnapprovedTarget) {
         throw new Error('Target outside standing approval: ' + JSON.stringify({
             serial: args.serial, package: args.packageName, userId, avdName, androidVersion
         }) + '. Use --allow-unapproved-target only with explicit approval for this target.');
@@ -851,8 +855,17 @@ async function main() {
     }
 
     if (!args.serial) {
-        args.serial = detectSingleDeviceSerial();
+        if (args.targetAlias) {
+            const { targets } = loadTargets();
+            const resolved = resolveTarget(targets, { alias: args.targetAlias });
+            args.serial = resolved.target.serial;
+        } else {
+            args.serial = detectSingleDeviceSerial();
+        }
     }
+    const { targets } = loadTargets();
+    const resolved = resolveTarget(targets, { alias: args.targetAlias, serial: args.serial });
+    args.approvedTarget = resolved?.target || null;
 
     const report = {
         inspectedAt: new Date().toISOString(),
@@ -882,9 +895,15 @@ async function main() {
     let driver;
     let geckodriverLogFd;
     let sessionCreated = false;
+    let stayAwakeEnabled = false;
     let fixture;
     try {
         report.devicePreflight = collectDevicePreflight(args);
+        if (!args.preflightOnly) {
+            runAdb(args.serial, ['shell', 'svc', 'power', 'stayon', 'true', 'usb']);
+            stayAwakeEnabled = true;
+            report.devicePreflight.stayAwakeEnabled = true;
+        }
         if (args.preflightOnly) {
             report.preflightOnly = true;
         } else if (args.restoreNormalProfileOnly) {
@@ -949,6 +968,18 @@ async function main() {
                     report.stack = error.stack;
                 }
                 process.exitCode = 1;
+            }
+        }
+        if (stayAwakeEnabled) {
+            try {
+                runAdb(args.serial, ['shell', 'svc', 'power', 'stayon', 'false', 'usb']);
+                report.devicePreflight.stayAwakeDisabledDuringCleanup = true;
+            } catch (error) {
+                report.devicePreflight.stayAwakeCleanupError = error.message;
+                if (!report.error) {
+                    report.error = `Could not disable USB stay-awake during cleanup: ${error.message}`;
+                    process.exitCode = 1;
+                }
             }
         }
     }

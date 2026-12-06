@@ -2,7 +2,7 @@
 
 ## Device setup
 
-Check the [AFFO device and package permissions](../../../../AGENTS.md#android-test-targets) before a reset. Keep Snapshot signed out of browser Sync. Reset for clean-install tests and retain the session for iterative debugging.
+Before a reset, confirm the target alias and approved operations in the local `ztemp/android-targets.json`. Keep Snapshot signed out of browser Sync. Reset for clean-install tests and retain the session for iterative debugging.
 
 Do not use the Firefox geckodriver harness for Vivaldi. Use ADB for native UI and CDP for page/extension code. Verify visible popup layout with a screenshot as well as DOM measurements.
 

@@ -6,7 +6,7 @@ and verifying Edge-specific mobile layout or extension behavior.
 
 ## Device setup
 
-Check the [AFFO device and package permissions](../../../../AGENTS.md#android-test-targets) before a reset. Keep the disposable Canary profile signed out of browser Sync.
+Before a reset, confirm the target alias and `extension-install-reload-removal` scope in the local `ztemp/android-targets.json`. Keep the disposable Canary profile signed out of browser Sync.
 
 Prefer preserving the current session for ordinary iteration. Clear the
 profile only when clean-install or clean-state behavior matters; a reset loses

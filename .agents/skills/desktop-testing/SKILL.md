@@ -24,9 +24,14 @@ This repo skill is canonical for AFFO-specific commands, selectors, storage seed
 
 Unless the user states otherwise, treat AFFO behavior questions and reported problems as occurring in Firefox Nightly on Android. Desktop Firefox Developer Edition is often a faster initial testing area for shared extension logic, deterministic regression tests, and site CSS investigation. When mobile layout, touch behavior, Firefox Android behavior, or final user-visible verification matters, confirm the result on Android Firefox Nightly rather than treating a desktop result as conclusive.
 
-For automated Android Firefox verification, use one of the Firefox Nightly targets in [AGENTS.md](../../../AGENTS.md#android-test-targets) unless the user explicitly authorizes a different target.
+For automated Android Firefox verification, use a configured target alias from
+`ztemp/android-targets.json` unless the user explicitly authorizes another
+target. See [Android target configuration](references/android-targets.example.json).
 
-Consider `AFFO_Pixel_API36` for repeatable Android smoke tests and visual experiments when a specific physical device is not required. It runs actual Android browsers, rather than desktop mobile emulation. Firefox has the opt-in emulator smoke lane below; Vivaldi Snapshot uses the [emulator ADB/CDP workflow](references/vivaldi-snapshot.md#android-16-emulator). Emulator speed versus the Note10 has not been benchmarked; keep device-specific reproduction on the relevant phone.
+Consider a configured Android emulator for repeatable smoke tests and visual
+experiments when a specific physical device is not required. It runs actual
+Android browsers, rather than desktop mobile emulation. The repository's
+maintained emulator lanes and device observations are documented below.
 
 ## Prerequisites
 
@@ -255,9 +260,13 @@ Use `--dismiss` for a close control in the page and `--dismiss-frame '<iframe se
 
 #### Android test target selection
 
-Check the [AFFO device and package permissions](../../../AGENTS.md#android-test-targets) before a reset or Android WebDriver session. For the emulator, verify that `adb -s emulator-5554 emu avd name` reports `AFFO_Pixel_API36`.
-
-The Daylight tablet is an approved AFFO test target on Android 13, attached as ADB serial `JM8S00083`. Its approved browsers and operations are listed in [AGENTS.md](../../../AGENTS.md#android-test-targets). Use the same device/package and primary-user checks as for the other physical Android targets.
+Use `--target <alias>` to select a configured device, for example
+`npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix --allow-clear-package-data`.
+The inspector verifies that the selected serial is connected, the package is
+installed for the primary user, and the device/OS identity matches the local
+target entry. Personal device identities and destructive-testing approvals
+are kept in ignored `ztemp/android-targets.json`; see the
+[example configuration](android-targets.example.json).
 
 The emulator does not have Google Play Store installed. When Firefox Nightly,
 Vivaldi Snapshot, or Edge Canary is missing or needs updating there, copy the
@@ -272,11 +281,15 @@ known split requirements.
 
 #### TCL NxtPaper 11 Plus — Firefox Nightly
 
-Use `--serial A06B4A57AA34353 --package org.mozilla.fenix --allow-clear-package-data`. The inspector checks the device, package and active primary user before session creation. For the approved emulator it also checks the AVD name and Android version. The dedicated emulator command enforces its fixed target. Use the general inspector for a separately authorized target.
+Use the alias configured for this tablet with `--target my-android-device --package org.mozilla.fenix --allow-clear-package-data`. The inspector checks the device, package and active primary user before session creation. Configured emulators also have their AVD name and Android version checked. The dedicated emulator command enforces its fixed target.
 
-#### Keep Note10 awake throughout testing
+#### Android stay-awake during inspector runs
 
-Follow the [whole-session power procedure](/Users/mike/.agents/skills/android-use/SKILL.md#keep-note10-awake-during-testing) through cleanup. Turn USB stay-awake off (`0`) at the end of every run, including failed runs. The inspector wakes the screen once during preflight.
+For every configured Android target, the Firefox inspector enables USB
+stay-awake for the run and disables it during cleanup, including after a failed
+inspection or profile restoration. `--preflight-only` does not change the
+setting. The inspector also wakes the screen during preflight; this does not
+dismiss a secure keyguard.
 
 #### Approval-compatible Note10 ADB
 
@@ -335,12 +348,12 @@ Use WebDriver for fresh, reproducible tests. For testing against the live Androi
 
 Do not enable **Remote debugging via USB** through the Firefox UI as routine setup or restoration after a profile reset. It is possible, but the user considers the UI workflow too slow; use it only when an unusual debugging need specifically requires DevTools/RDP and no suitable existing connection is available. Ordinary WebDriver testing does not require this toggle. On 2026-11-23, a Note10 reset followed by Settings search for `remote` and UI enablement took 59 seconds through verification, including agent/tool overhead; the final toggle was verified 2.9 seconds after the tap. This is a deliberate workflow choice, not a claim that UI enablement is unsupported.
 
-For fresh Android Firefox DOM and computed-style inspection on the approved target, use:
+For fresh Android Firefox DOM and computed-style inspection on a configured target, use:
 
 ```bash
 geckodriver --version  # require 0.37.1 or later for Android
 npm run build:latest
-npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix --allow-clear-package-data --expect-affo --out ztemp/android-firefox-inspect.json
+npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix --allow-clear-package-data --expect-affo --out ztemp/android-firefox-inspect.json
 ```
 
 Before interpreting Android toolbar visibility, scrolling, or click failures, read
@@ -364,7 +377,7 @@ before starting the smoke lane.
 
 This builds the XPI and verifies the approved AVD identity before geckodriver starts. The smoke runner requests `--wait-complete` for DeepView and checks the page reply, article, and visible toolbar. It then exercises Line Change on the local font fixture. The general inspector accepts `interactive` or `complete` by default.
 
-Important: Unlike the `web-ext run` workflow, the Selenium/geckodriver harness clears package data when creating an Android session. The script requires `--allow-clear-package-data` as an explicit acknowledgement; check the device/package pair in [AGENTS.md](../../../AGENTS.md#android-test-targets).
+Important: Unlike the `web-ext run` workflow, the Selenium/geckodriver harness clears package data when creating an Android session. The script requires `--allow-clear-package-data` as an explicit acknowledgement and a matching locally configured target/package approval.
 
 WebDriver inspections are unseeded by default. Only when a test explicitly passes `--seed-substack-roulette`, the temporary profile is seeded with favorite **Charis** (font family Charis SIL) in the Sroulette Serif pool and **Andika** in the Sroulette Sans pool. It also seeds Substack Roulette Line Change enabled with the default `Spectral -> Sroulette Serif` rule. Use `--skip-substack-roulette-seed` when a clean extension-storage state is specifically needed; `--seed-serif` and `--seed-sans` still allow one-run overrides.
 
@@ -375,7 +388,7 @@ The usual post-reset favorite/pool defaults belong in the normal Fenix profile u
 Use `--skip-normal-profile-seed` for a reset that intentionally leaves normal-profile extension storage empty, or `--skip-addon` for no-addon tests (which also skips restoration). `--skip-substack-roulette-seed` affects only the temporary test session. To restore the normal-profile defaults without another reset:
 
 ```bash
-npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix --restore-normal-profile-only --out ztemp/normal-fenix-restored.json
+npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix --restore-normal-profile-only --out ztemp/normal-fenix-restored.json
 ```
 
 Check `normalProfileSeed.success`, `profile`, `confirmedValues`, and `afterRestart` in the report. Unlike `storageSeed`, these describe the normal Fenix profile. A restoration failure makes the command fail; do not report successful persistent setup based only on the temporary session.
@@ -387,7 +400,7 @@ After the reset and WebDriver inspection, the harness automatically restores the
 Run the same checks without clearing Firefox data:
 
 ```bash
-npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix \
+npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix \
   --preflight-only --out ztemp/android-firefox-preflight.json
 ```
 
@@ -396,7 +409,7 @@ Every run writes a timestamped trace log under `ztemp/geckodriver-android-*.log`
 For toolbar visibility or page-overlay investigations, explicitly select the toolbar iframe and any suspected blocking overlay. The report includes `display`, `visibility`, `opacity`, positioning, z-index, size, bounding rectangle, and inline style, so it can distinguish a hidden toolbar from a visible toolbar covered by unrelated page UI:
 
 ```bash
-npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix --allow-clear-package-data \
+npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix --allow-clear-package-data \
   --url https://www.usatoday.com/story/... \
   --expect-affo --settle 5000 \
   --selector '#affo-left-toolbar-iframe' \

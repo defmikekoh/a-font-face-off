@@ -1,12 +1,12 @@
 # Live Android Firefox inspection and Apply timing
 
-Use this workflow for an intermittent failure in an existing Nightly session, an unexpectedly installed AFFO copy, or slow Apply behavior. Prefer the WebDriver harness when the test requires a fresh reproducible profile; roulette seeding in its temporary profile is opt-in. Check the [AFFO device and package permissions](../../../../AGENTS.md#android-test-targets).
+Use this workflow for an intermittent failure in an existing Nightly session, an unexpectedly installed AFFO copy, or slow Apply behavior. Prefer the WebDriver harness when the test requires a fresh reproducible profile; roulette seeding in its temporary profile is opt-in. For destructive actions, check the target's local approval scope in `ztemp/android-targets.json`.
 
 ## Establish the actual session
 
 - Check current repository status and any running `web-ext`/geckodriver process. The user may commit, rebuild, or restart tooling between messages; do not carry forward an assumption that the phone still has the old build.
 - Read `adb -s RF8M81WSL1V forward --list` and reuse the matching Nightly debugger endpoint. Ports and actor IDs are session-specific. Do not start another browser/test session just to inspect the current one.
-- ADB transport health is separate from device awake state, foreground UI, and internet health. Keep Note10 awake throughout testing using the [parent skill procedure](../SKILL.md#keep-note10-awake-throughout-testing), restoring the original setting afterward. Wake/dismiss a non-secure keyguard within existing authorization, then inspect the current UI before navigating. Refresh the UI tree after a delay before using tap coordinates. Exclude any sleep-interrupted run from timing comparisons.
+- ADB transport health is separate from device awake state, foreground UI, and internet health. The Firefox Android inspector keeps the target awake during its run and disables USB stay-awake in cleanup. Wake/dismiss a non-secure keyguard within existing authorization, then inspect the current UI before navigating. Refresh the UI tree after a delay before using tap coordinates. Exclude any sleep-interrupted run from timing comparisons.
 - On this Note10, the user has observed broken internet after extended sleep, recovered by toggling Wi-Fi. Treat that as a device-specific possibility, not a diagnosis for every slow Apply. Check the actual font request/status on the phone. A successful Mac `curl` does not prove phone connectivity, and an error face alone does not prove CSP blocking. Preserve failing state before any network reset.
 - `listAddons` can distinguish `temporarilyInstalled` and the installed source URL. Both `web-ext` and `driver.installAddon(xpi, true)` can install temporary copies; do not infer who installed one without evidence. Build output timestamps do not identify the active extension.
 

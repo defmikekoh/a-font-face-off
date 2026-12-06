@@ -33,7 +33,6 @@ async function restoreNormalProfile(args, report, runAdb) {
     }
     const previousDebugApp = adb('shell', 'settings', 'get', 'global', 'debug_app');
     const previousWait = adb('shell', 'settings', 'get', 'global', 'wait_for_debugger');
-    const previousPower = adb('shell', 'settings', 'get', 'global', 'stay_on_while_plugged_in');
     const outputDir = path.join(__dirname, '..', 'ztemp');
     fs.mkdirSync(outputDir, { recursive: true });
     const localConfig = path.join(outputDir, `normal-fenix-${Date.now()}.yaml`);
@@ -51,7 +50,6 @@ async function restoreNormalProfile(args, report, runAdb) {
     const cleanupErrors = [];
     const clean = (fn) => { try { fn(); } catch (error) { cleanupErrors.push(error.message); } };
     try {
-        if (args.serial === 'RF8M81WSL1V') adb('shell', 'svc', 'power', 'stayon', 'usb');
         adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
         adb('shell', 'wm', 'dismiss-keyguard');
         adb('push', localConfig, configPath);
@@ -133,10 +131,6 @@ async function restoreNormalProfile(args, report, runAdb) {
             else adb('shell', 'am', 'set-debug-app', ...(previousWait === '1' ? ['-w'] : []), '--persistent', previousDebugApp);
         });
         if (forwardedPort) clean(() => adb('forward', '--remove', `tcp:${forwardedPort}`));
-        if (args.serial === 'RF8M81WSL1V') clean(() => {
-            if (previousPower === 'null') adb('shell', 'settings', 'delete', 'global', 'stay_on_while_plugged_in');
-            else adb('shell', 'settings', 'put', 'global', 'stay_on_while_plugged_in', previousPower);
-        });
         if (cleanupErrors.length) {
             result.success = false;
             result.cleanupErrors = cleanupErrors;
