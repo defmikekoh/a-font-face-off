@@ -418,8 +418,9 @@
   ];
   var pendingDimmingTimer = null;
   var dimmingGeneration = 0;
+  var domainSettingsReady = Promise.resolve();
   try {
-    browser.storage.local.get(['affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoAggressiveDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains']).then(function (data) {
+    domainSettingsReady = browser.storage.local.get(['affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoAggressiveDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains']).then(function (data) {
       if (Array.isArray(data.affoFontFaceOnlyDomains)) {
         fontFaceOnlyDomains = data.affoFontFaceOnlyDomains;
         debugLog(`[AFFO Content] FontFace-only domains:`, fontFaceOnlyDomains);
@@ -3160,10 +3161,10 @@
       return fontsCurrentlyLoading[fontName];
     }
 
-    debugLog(`[AFFO Content] Loading font ${fontName} for ${fontType}, FontFace-only:`, shouldUseFontFaceOnly());
-
     // Create the loading promise and track it
-    var loadingPromise = ensureCustomFontsLoaded().then(function () {
+    // Line Change can request fonts before the startup storage reads finish.
+    var loadingPromise = Promise.all([domainSettingsReady, ensureCustomFontsLoaded()]).then(function () {
+      debugLog(`[AFFO Content] Loading font ${fontName} for ${fontType}, FontFace-only:`, shouldUseFontFaceOnly());
       // Look up fontFaceRule from parsed custom font definitions
       var fontFaceRule = getFontFaceRule(fontName);
 
