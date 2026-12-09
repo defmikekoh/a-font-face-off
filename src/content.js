@@ -689,7 +689,20 @@
   }
 
   function isSubstackRouletteBeigeDisabled() {
-    return substackRouletteBeigeDisabledDomains.indexOf(currentOrigin) !== -1;
+    return substackRouletteBeigeDisabledDomains.indexOf(currentOrigin) !== -1 || isEInkDisplay();
+  }
+
+  function isEInkDisplay() {
+    // BOOX and Daylight expose their device name in some browser user agents.
+    // The monochrome media feature also catches other monochrome e-ink readers
+    // without tying this behavior to a particular manufacturer.
+    var userAgent = String(navigator.userAgent || '');
+    if (/\b(?:boox|daylight)\b/i.test(userAgent)) return true;
+    try {
+      return !!(window.matchMedia && window.matchMedia('(monochrome)').matches);
+    } catch (_) {
+      return false;
+    }
   }
 
   function removeSubstackRouletteBeige() {
