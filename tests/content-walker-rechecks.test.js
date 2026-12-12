@@ -7,7 +7,7 @@ const source = fs.readFileSync(require.resolve('../src/content.js'), 'utf8');
 const scheduler = source.slice(source.indexOf('  function scheduleElementWalkerRechecks('),
     source.indexOf('  // Unified element walker —'));
 
-function createHarness({ isChatGpt = false, elements = 69, fontsLoading = true } = {}) {
+function createHarness({ isChatGpt = false, elements = 69, workMs = 10, fontsLoading = true } = {}) {
     const timers = [];
     const scans = [];
     let resolveFonts;
@@ -18,6 +18,7 @@ function createHarness({ isChatGpt = false, elements = 69, fontsLoading = true }
         currentOrigin: 'www.thedeepview.com',
         lastWalkElementCount: elements,
         LARGE_PAGE_ELEMENT_THRESHOLD: 5000,
+        WALKER_RECHECK_BUDGET_MS: 100,
         elementWalkerRechecksScheduled: {},
         elementWalkerCompleted: { serif: true, sans: true },
         setTimeout(callback, delay) { timers.push({ callback, delay }); },
@@ -31,7 +32,7 @@ function createHarness({ isChatGpt = false, elements = 69, fontsLoading = true }
     vm.runInContext(scheduler, context);
     return {
         context, timers, scans,
-        schedule: types => context.scheduleElementWalkerRechecks(types),
+        schedule: types => context.scheduleElementWalkerRechecks(types, workMs),
         async fontsReady() {
             context.document.fonts.status = 'loaded';
             resolveFonts();
@@ -65,7 +66,7 @@ describe('TMI walker rechecks', () => {
         assert.deepEqual(h.scans, [['sans'], ['sans']]);
     });
 
-    for (const options of [{ isChatGpt: true }, { elements: 5000 }]) {
+    for (const options of [{ isChatGpt: true }, { elements: 5000 }, { elements: 4300, workMs: 100 }]) {
         it(`retains font-ready coverage without a timed pass: ${JSON.stringify(options)}`, async () => {
             const h = createHarness(options);
             h.schedule(['serif']);

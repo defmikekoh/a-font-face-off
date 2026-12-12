@@ -24,6 +24,7 @@ function createWalker(roots = [[0, 1, 2]]) {
             },
         },
         NodeFilter: { SHOW_ELEMENT: 1 },
+        currentOrigin: 'example.com',
         console,
         performance: { now: () => now },
         getAffoNow: () => { now += 10; return now; },
@@ -147,4 +148,51 @@ describe('popup TMI walker bridge', () => {
         assert.deepEqual(harness.marked, [0, 1, 2]);
         assert.equal(harness.timers.size, 0);
     });
+});
+
+describe('Minerva startup', () => {
+    for (const collapses of [true, false]) {
+        it('styles the lead before waiting and resumes on ' + (collapses ? 'collapse' : 'timeout'), async () => {
+            const h = createWalker();
+            const c = h.context;
+            let ready = false;
+            let now = 0;
+            let measured;
+            c.currentOrigin = 'en.wikipedia.org';
+            c.document.body.matches = () => true;
+            c.document.querySelector = () => ready;
+            c.getAffoNow = () => now;
+            c.scheduleElementWalkerRechecks = (_, ms) => { measured = ms; };
+            c.document.createTreeWalker = (_, _mask, filter) => {
+                const nodes = [
+                    { tagName: 'P', index: 0 },
+                    { tagName: 'H2', index: 1, closest: () => true },
+                    { tagName: 'P', index: 2, pruned: ready }
+                ];
+                return { nextNode() {
+                    while (nodes.length) {
+                        const node = nodes.shift();
+                        if (filter.acceptNode(node) === 1) return node;
+                    }
+                    return null;
+                } };
+            };
+            c.NodeFilter.FILTER_ACCEPT = 1;
+            c.NodeFilter.FILTER_REJECT = 2;
+            c.isTmiPrunedSubtreeRoot = node => node.pruned;
+            const completion = c.runElementWalkerAll(['sans']);
+            assert.deepEqual(h.marked, [0]);
+            now = 100;
+            h.dispatch('affo-continue-walker', 'sans');
+            assert.deepEqual(h.marked, [0]);
+            ready = collapses;
+            now = collapses ? 200 : 1500;
+            h.dispatch('affo-continue-walker', 'sans');
+            assert.equal((await completion).sans, collapses ? 2 : 3);
+            assert.equal(measured, 0, 'Ignore time waiting for the page');
+            assert.equal(h.timers.size, 0);
+            await c.runElementWalkerAll(['serif']);
+            assert.equal(h.timers.size, 0, 'Wait at most once per document');
+        });
+    }
 });

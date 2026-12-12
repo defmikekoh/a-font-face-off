@@ -785,10 +785,36 @@
     return isChatGpt ? TMI_CHATGPT_PRUNED_SUBTREE_SELECTOR + ', ' + CHATGPT_UI_SELECTOR : TMI_PRUNED_SUBTREE_SELECTOR;
   }
 
+  // Only defer work when the shared observer can catch a reveal. A popup
+  // preflight can run before storage has activated any mutation consumers.
+  var deferredTmiRoots = new WeakSet();
+
+  function deferCollapsedTmiNode(node) {
+    if (!sharedDomObserver) return false;
+    var parent = node.parentElement;
+    if (parent && parent.tagName === 'DETAILS' && !parent.open && !node.matches('summary:first-of-type')) {
+      deferredTmiRoots.add(parent);
+      return true;
+    }
+    if (!node.hasAttribute('hidden')) return false;
+    // Pages can override hidden in CSS. until-found can still have a box.
+    var style = window.getComputedStyle(node);
+    if (style.display !== 'none' && style.contentVisibility !== 'hidden') return false;
+    deferredTmiRoots.add(node);
+    return true;
+  }
+
+  function insideCollapsedTmiRoot(node) {
+    for (var el = node; el; el = el.parentElement) {
+      if (deferCollapsedTmiNode(el)) return true;
+    }
+    return false;
+  }
+
   function isTmiPrunedSubtreeRoot(node) {
     return isInteractiveSubtreeRoot(node) ||
       elementMatchesSelector(node, getTmiPrunedSubtreeSelector()) ||
-      isDropCapElement(node);
+      isDropCapElement(node) || deferCollapsedTmiNode(node);
   }
 
   function isInsideTmiPrunedSubtree(node) {
@@ -1748,10 +1774,22 @@
 
       // Single pass over the batch: collect meaningful added subtree roots.
       var newRoots = null;
+      var revealed = null;
       var hybridSelector = getHybridMutationSelector();
       for (var i = 0; i < muts.length; i++) {
         var m = muts[i];
         if (isInsideInteractiveSubtree(m.target)) continue;
+        if (m.type === 'attributes') {
+          var target = m.target;
+          if (deferredTmiRoots.has(target) &&
+              (m.attributeName === 'hidden' || (target.tagName === 'DETAILS' && target.open)) &&
+              !insideCollapsedTmiRoot(target)) {
+            deferredTmiRoots.delete(target);
+            if (!revealed) revealed = [];
+            revealed.push(target);
+          }
+          continue;
+        }
         if (m.type === 'characterData') {
           var textRoot = getInlineMutationRoot(m.target, hybridSelector);
           if (textRoot) {
@@ -1773,6 +1811,8 @@
           } catch (_) { }
         }
       }
+      // A disclosure is already on screen. Bypass the insertion debounce.
+      if (revealed) dispatchMeaningfulMutations(revealed);
       if (!newRoots) return;
 
       // Inline-apply consumer also tracks activity and keeps polling alive.
@@ -1789,7 +1829,13 @@
         if (isChatGpt || usesHybridInlineTmiSelectors() || (startBeforeParsing && document.readyState === 'loading')) return;
         clearTimeout(sharedDomDebounceTimer);
       }
-      sharedDomDebounceTimer = setTimeout(function () {
+      sharedDomDebounceTimer = setTimeout(function flushAddedRoots() {
+        // Parser insertions can otherwise walk the same uncollapsed article
+        // while the main walker is waiting for Minerva to wrap its sections.
+        if (minervaWaitUntil && getAffoNow() < minervaWaitUntil) {
+          sharedDomDebounceTimer = setTimeout(flushAddedRoots, 100);
+          return;
+        }
         sharedDomDebounceTimer = null;
         var roots = Array.from(pendingMeaningfulRoots);
         pendingMeaningfulRoots.clear();
@@ -1797,7 +1843,8 @@
       }, INLINE_REAPPLY_DEBOUNCE_MS);
     });
     sharedDomObserver.observe(document.documentElement || document, {
-      childList: true, subtree: true, characterData: isChatGpt || usesHybridInlineTmiSelectors()
+      childList: true, subtree: true, characterData: isChatGpt || usesHybridInlineTmiSelectors(),
+      attributeFilter: ['hidden', 'open']
     });
     debugLog('[AFFO Content] Created unified DOM mutation observer');
   }
@@ -1807,6 +1854,7 @@
     if (sharedDomObserver) {
       try { sharedDomObserver.disconnect(); } catch (_) { }
       sharedDomObserver = null;
+      deferredTmiRoots = new WeakSet();
       debugLog('[AFFO Content] Disconnected unified DOM mutation observer');
     }
     if (sharedDomDebounceTimer) {
@@ -4690,7 +4738,7 @@
               element = root;
             }
             if (!root || (root !== checkedRoot && (root.nodeType !== 1 || !document.contains(root) ||
-                isTmiPrunedSubtreeRoot(root) || isInsideTmiPrunedSubtree(root) ||
+                isTmiPrunedSubtreeRoot(root) || isInsideTmiPrunedSubtree(root) || insideCollapsedTmiRoot(root) ||
                 !isInOrContainsChatGptContent(root)))) {
               root = null;
             } else {
@@ -4897,14 +4945,18 @@
   var lastWalkElementCount = 0;
   // Threshold above which we skip timed rechecks (only keep document.fonts.ready)
   var LARGE_PAGE_ELEMENT_THRESHOLD = 5000;
+  // Count time spent scanning, excluding timer delays and suspended tabs.
+  var WALKER_RECHECK_BUDGET_MS = 100;
   // Yield after a short wall-clock budget rather than allowing thousands of
   // synchronous getComputedStyle calls in one task on long, dynamic pages.
   var WALKER_YIELD_BUDGET_MS = 8;
   // Popup polling can advance a yielded walk when Firefox suspends timers in
   // the source tab. Each continuation is shared by all types in that pass.
   var pendingElementWalkerChunks = {};
+  var waitedForMinervaSections = false;
+  var minervaWaitUntil = 0;
 
-  function scheduleElementWalkerChunk(fontTypes, callback) {
+  function scheduleElementWalkerChunk(fontTypes, callback, delay) {
     var pending = true;
     var timerId;
     function resume() {
@@ -4917,7 +4969,7 @@
       callback();
     }
     fontTypes.forEach(function (ft) { pendingElementWalkerChunks[ft] = resume; });
-    timerId = setTimeout(resume, 0);
+    timerId = setTimeout(resume, delay || 0);
   }
 
   function getElementWalkerRoots() {
@@ -4926,7 +4978,7 @@
 
   // Schedule delayed rechecks after initial walker completes
   // Catches lazy-loaded content and elements that appear after fonts finish loading
-  function scheduleElementWalkerRechecks(fontTypes) {
+  function scheduleElementWalkerRechecks(fontTypes, workMs) {
     // Filter to types not already scheduled
     var toSchedule = fontTypes.filter(function (ft) {
       return !elementWalkerRechecksScheduled[ft];
@@ -4942,7 +4994,7 @@
     var timedRecheckPending = false;
     // ChatGPT's scoped mutation observer covers streamed/lazy turns. Other
     // small pages retain one delayed safety pass instead of two full rescans.
-    if (!isChatGpt && lastWalkElementCount < LARGE_PAGE_ELEMENT_THRESHOLD) {
+    if (!isChatGpt && lastWalkElementCount < LARGE_PAGE_ELEMENT_THRESHOLD && workMs < WALKER_RECHECK_BUDGET_MS) {
       timedRecheckPending = true;
       setTimeout(function () {
         timedRecheckPending = false;
@@ -4995,6 +5047,14 @@
 
         debugLog('[AFFO Content] Starting unified element walker for: ' + typesToWalk.join(', '));
         var startTime = performance.now();
+        var workMs = 0;
+        // Minerva wraps and collapses article sections asynchronously. Style
+        // the lead immediately, then pause once at the first article heading.
+        var waitForSections = !waitedForMinervaSections && currentOrigin.endsWith('.wikipedia.org') &&
+          document.body.matches('.skin-minerva.mf-collapsible-sections') &&
+          !document.querySelector('.mf-collapsible-content');
+        var sectionBoundary = null;
+        if (waitForSections) minervaWaitUntil = getAffoNow() + 1500;
 
         // Don't clear markers upfront — update them incrementally during the walk.
         // This prevents the "revert flash" where markers are cleared synchronously
@@ -5006,6 +5066,10 @@
         var filter = {
           acceptNode: function (node) {
             if (isTmiPrunedSubtreeRoot(node)) return NodeFilter.FILTER_REJECT;
+            if (waitForSections && node.tagName === 'H2' && node.closest('.mw-parser-output')) {
+              sectionBoundary = node;
+              return NodeFilter.FILTER_ACCEPT;
+            }
             return elementMayOwnTmiText(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
           }
         };
@@ -5017,6 +5081,26 @@
         var markedCounts = {};
         typesToWalk.forEach(function (ft) { markedCounts[ft] = 0; });
 
+        function waitForMinervaSections() {
+          waitedForMinervaSections = true;
+          minervaWaitUntil = getAffoNow() + 1500;
+          function resume() {
+            if (getAffoNow() < minervaWaitUntil && !document.querySelector('.mf-collapsible-content')) {
+              scheduleElementWalkerChunk(typesToWalk, resume, 100);
+              return;
+            }
+            minervaWaitUntil = 0;
+            // The heading may have moved or been replaced during setup.
+            walker = null;
+            rootIndex = 0;
+            totalElements = 0;
+            typesToWalk.forEach(function (ft) { markedCounts[ft] = 0; });
+            resetFixedPositionUiCache();
+            processChunk();
+          }
+          scheduleElementWalkerChunk(typesToWalk, resume, 100);
+        }
+
         function processChunk() {
           var chunkStartedAt = getAffoNow();
           while (walker || rootIndex < roots.length) {
@@ -5025,6 +5109,16 @@
             if (!element) {
               walker = null;
               continue;
+            }
+            if (element === sectionBoundary) {
+              waitForSections = false;
+              minervaWaitUntil = 0;
+              sectionBoundary = null;
+              if (!document.querySelector('.mf-collapsible-content')) {
+                workMs += getAffoNow() - chunkStartedAt;
+                waitForMinervaSections();
+                return;
+              }
             }
             // Reject out-of-scope text before reading computed styles.
             if (isInsideChatGptContent(element)) {
@@ -5038,14 +5132,17 @@
               }
             }
             if (getAffoNow() - chunkStartedAt >= WALKER_YIELD_BUDGET_MS) {
+              workMs += getAffoNow() - chunkStartedAt;
               scheduleElementWalkerChunk(typesToWalk, processChunk);
               return;
             }
           }
+          workMs += getAffoNow() - chunkStartedAt;
           finishWalk();
         }
 
         function finishWalk() {
+          if (waitForSections) minervaWaitUntil = 0;
           lastWalkElementCount = totalElements;
           var endTime = performance.now();
           var duration = (endTime - startTime).toFixed(2);
@@ -5059,7 +5156,7 @@
           });
 
           // Schedule delayed rechecks for lazy-loaded content
-          scheduleElementWalkerRechecks(typesToWalk);
+          scheduleElementWalkerRechecks(typesToWalk, workMs);
           reapplyActiveFontSizeScales(typesToWalk);
           resolve(markedCounts);
         }

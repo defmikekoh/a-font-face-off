@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const acorn = require('acorn');
 
 const source = fs.readFileSync(require.resolve('../src/content.js'), 'utf8');
-const names = new Set(['anyMutationConsumerActive', 'getChatGptStreamTextRoot', 'getInlineMutationRoot', 'getHybridMutationSelector', 'ensureSharedDomObserver',
+const names = new Set(['deferCollapsedTmiNode', 'insideCollapsedTmiRoot', 'anyMutationConsumerActive', 'getChatGptStreamTextRoot', 'getInlineMutationRoot', 'getHybridMutationSelector', 'ensureSharedDomObserver',
     'maybeCleanupSharedDomObserver', 'dispatchMeaningfulMutations', 'isMeaningfulInlineAddedNode',
     'elementHasOwnText', 'directTextHasMinNonWhitespace', 'markTypesInRoots',
     'getMutationTmiTypes', 'drainMeaningfulMutations']);
@@ -48,8 +48,8 @@ function harness(chatgpt = true) {
     let now = 0;
     const context = vm.createContext({
         isChatGpt: chatgpt,
-        startBeforeParsing: false,
-        sharedDomObserver: null, sharedDomDebounceTimer: null, pendingMeaningfulRoots: new Set(),
+        startBeforeParsing: false, minervaWaitUntil: 0,
+        deferredTmiRoots: new WeakSet(), sharedDomObserver: null, sharedDomDebounceTimer: null, pendingMeaningfulRoots: new Set(),
         dynamicMutationJob: null, fontSizeScaleConfigs: {},
         usesHybridInlineTmiSelectors: () => false,
         WALKER_YIELD_BUDGET_MS: 8, clockStep: 0,
@@ -67,7 +67,7 @@ function harness(chatgpt = true) {
             classified.push(node);
             node.attrs.set('data-affo-font-type', Object.keys(types)[0]);
         },
-        window: { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
+        window: { getComputedStyle: node => node.style || ({ display: 'block', visibility: 'visible' }) },
         document: {
             documentElement: {}, contains: node => node.connected,
             createTreeWalker(root) {
@@ -167,7 +167,7 @@ test('ignores composer/sidebar, pruned UI, whitespace and detached text owners',
     assert.deepEqual(h.classified, []);
 });
 
-test('non-ChatGPT pages retain child-list-only observation and their existing debounce', () => {
+test('non-ChatGPT pages retain child-list debounce without characterData observation', () => {
     const h = harness(false);
     assert.equal(h.observed.characterData, false);
     const p = paragraph();
@@ -311,4 +311,74 @@ test('an X mutation burst resolves each active selector once and checks each add
     assert.deepEqual(selectors, ['serif', 'sans']);
     assert.equal(checks, 100);
     assert.deepEqual([...ctx.pendingMeaningfulRoots], [root]);
+});
+
+test('TMI marks an until-found subtree on reveal and reuses it on reopening', async () => {
+    const h = harness(false);
+    assert.deepEqual(Array.from(h.observed.attributeFilter), ['hidden', 'open']);
+    const section = paragraph();
+    const child = paragraph();
+    child.parentElement = section;
+    section.children.push(child);
+    text(child, 'A hidden article paragraph');
+    section.attrs.set('hidden', 'until-found');
+    section.style = { display: 'block', contentVisibility: 'hidden' };
+    await h.context.dispatchMeaningfulMutations([child]);
+    assert.deepEqual(h.walked, []);
+    const toggle = () => h.mutate([{ type: 'attributes', target: section, attributeName: 'hidden' }]);
+    section.attrs.delete('hidden');
+    toggle();
+    await h.context.dynamicMutationJob.promise;
+    assert.deepEqual(h.classified, [child]);
+    section.attrs.set('hidden', 'until-found');
+    toggle();
+    section.attrs.delete('hidden');
+    toggle();
+    assert.deepEqual(h.walked, [section]);
+    assert.equal(h.context.dynamicMutationJob, null);
+});
+
+test('TMI respects CSS overrides and waits for the outer disclosure to open', () => {
+    const h = harness(false);
+    const details = paragraph();
+    details.tagName = 'DETAILS';
+    const summary = paragraph();
+    summary.parentElement = details;
+    summary.matches = selector => selector === 'summary:first-of-type';
+    assert.equal(h.context.deferCollapsedTmiNode(summary), false);
+    const inner = paragraph();
+    inner.attrs.set('hidden', '');
+    assert.equal(h.context.deferCollapsedTmiNode(inner), false);
+    inner.style = { display: 'none' };
+    assert.equal(h.context.deferCollapsedTmiNode(inner), true);
+    inner.parentElement = details;
+    inner.matches = () => false;
+    inner.attrs.delete('hidden');
+    h.mutate([{ type: 'attributes', target: inner, attributeName: 'hidden' }]);
+    assert.deepEqual(h.walked, []);
+    details.open = true;
+    h.mutate([{ type: 'attributes', target: details, attributeName: 'open' }]);
+    assert.deepEqual(h.walked, [details]);
+});
+
+test('parser insertions wait for Minerva and recheck live ancestors before scanning', async () => {
+    const h = harness(false);
+    const section = paragraph();
+    const child = paragraph();
+    child.parentElement = section;
+    section.children.push(child);
+    text(child, 'The page is still building this section');
+    h.context.minervaWaitUntil = 1500;
+    h.mutate([{ type: 'childList', target: section, addedNodes: [child] }]);
+    h.flush();
+    assert.deepEqual(h.walked, []);
+    assert.equal(h.timers.size, 1);
+    section.attrs.set('hidden', 'until-found');
+    section.style = { contentVisibility: 'hidden' };
+    h.context.minervaWaitUntil = 0;
+    h.flush();
+    await h.context.dynamicMutationJob.promise;
+    assert.deepEqual(h.classified, []);
+    assert.equal(h.context.deferredTmiRoots.has(section), true);
+    assert.equal(h.timers.size, 0);
 });
