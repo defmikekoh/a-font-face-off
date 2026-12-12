@@ -4661,35 +4661,31 @@
   // In-flight promise cache — prevents concurrent walkers for the same types
   var elementWalkerInFlight = {}; // fontType → Promise
 
-  // Apply/update AFFO type markers on a single element using a precomputed
-  // style. Shared by the full-document walker and the scoped (mutation-driven)
-  // walker so marking behavior stays identical between them.
-  function markElementForTypes(element, cs, typeSet, markedCounts) {
-    var detectedType = getElementFontType(element, cs);
+  // Snapshot live computed styles before any marker in this chunk can
+  // activate replacement CSS or change the inherited font of a descendant.
+  function markElementForTypes(element, cs, typeSet, markedCounts, writes, scoped) {
+    var detectedType = getElementFontType(element, cs, scoped);
     var currentMarker = element.getAttribute('data-affo-font-type');
-
-    // Update marker: set if type detected and in requested set, remove if not
     if (detectedType && typeSet[detectedType]) {
-      if (currentMarker !== detectedType) {
-        element.setAttribute('data-affo-font-type', detectedType);
-      }
-      if (!element.getAttribute('data-affo-original-font-type')) {
-        element.setAttribute('data-affo-original-font-type', detectedType);
-      }
-      if (isBoldFontWeightValue(cs.fontWeight)) {
-        element.setAttribute('data-affo-was-bold', 'true');
-      } else {
-        element.removeAttribute('data-affo-was-bold');
+      var bold = isBoldFontWeightValue(cs.fontWeight);
+      var needsOriginal = !element.getAttribute('data-affo-original-font-type');
+      var oldBold = element.getAttribute('data-affo-was-bold');
+      if (currentMarker !== detectedType || needsOriginal || oldBold !== (bold ? 'true' : null)) {
+        writes.push(function () {
+          if (currentMarker !== detectedType) element.setAttribute('data-affo-font-type', detectedType);
+          if (needsOriginal) element.setAttribute('data-affo-original-font-type', detectedType);
+          if (bold) element.setAttribute('data-affo-was-bold', 'true');
+          else if (oldBold !== null) element.removeAttribute('data-affo-was-bold');
+        });
       }
       if (markedCounts) markedCounts[detectedType]++;
-      return detectedType;
     } else if (currentMarker && typeSet[currentMarker]) {
-      // Element had a marker for one of the types we're walking, but shouldn't anymore
-      element.removeAttribute('data-affo-font-type');
-      element.removeAttribute('data-affo-original-font-type');
-      element.removeAttribute('data-affo-was-bold');
+      writes.push(function () {
+        element.removeAttribute('data-affo-font-type');
+        element.removeAttribute('data-affo-original-font-type');
+        element.removeAttribute('data-affo-was-bold');
+      });
     }
-    return null;
   }
 
   // Scoped marker for mutation-driven updates: walks only the given added-node
@@ -4724,6 +4720,7 @@
           resetFixedPositionUiCache();
           var startedAt = getAffoNow();
           var checkedRoot = null;
+          var writes = [];
           // A page can move the saved cursor into a dialog or remove it while
           // we yield. Restart at the live root so traversal rechecks pruning
           // and still reaches the remaining siblings.
@@ -4755,17 +4752,19 @@
               if (element && root.contains(element) && elementMayOwnTmiText(element) && isInsideChatGptContent(element)) {
                 var cs = window.getComputedStyle(element);
                 if (cs.display !== 'none' && cs.visibility !== 'hidden') {
-                  markElementForTypes(element, cs, typeSet, null);
+                  markElementForTypes(element, cs, typeSet, null, writes, true);
                 }
               }
               element = walker.nextNode();
               if (!element) root = null;
             }
             if (getAffoNow() - startedAt >= WALKER_YIELD_BUDGET_MS) {
+              writes.forEach(function (write) { write(); });
               timer = setTimeout(processScopedChunk, 0);
               return;
             }
           }
+          writes.forEach(function (write) { write(); });
           finish();
         } catch (error) {
           finish(error);
@@ -4777,7 +4776,7 @@
 
   // Element type detection logic (module-scope so both single and unified walker can use it)
   // computedStyle is passed from the walker to avoid a second getComputedStyle call
-  function getElementFontType(element, computedStyle) {
+  function getElementFontType(element, computedStyle, scoped) {
     var tagName = element.tagName.toLowerCase();
     var className = element.className || '';
     var style = element.style.fontFamily || '';
@@ -4792,23 +4791,16 @@
     // Exclude headings, UI elements, and form controls
     if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'nav', 'header', 'footer', 'aside', 'form', 'figcaption', 'button', 'input', 'select', 'textarea', 'label'].indexOf(tagName) !== -1) return null;
 
-    // Exclude descendants of headings and non-body containers: figcaptions,
-    // buttons, guards, post headers, top-bar chrome, and optionally Substack
-    // comments on configured domains. Folded into a single .closest() call —
-    // both checks just return null, so combining the selectors avoids a second
-    // O(depth) ancestor walk on every element. Article decks/standfirsts inside
-    // article headers are handled separately by isInsideArticleDeck().
-    // Interactive subtrees (dialogs/modals) are intentionally NOT listed here:
-    // both the full and scoped walkers prune them via FILTER_REJECT / root
-    // guards before any element inside one reaches this function, so a .closest()
-    // check for them would be dead weight on every element.
+    // Scoped walks validate the root and cursor on every resume and prune
+    // excluded subtrees as they descend. Full walks can start inside one.
     if (element.closest) {
-      var closestSelector = 'h1, h2, h3, h4, h5, h6, figcaption, ' + getTmiPrunedSubtreeSelector();
+      var closestSelector = 'h1, h2, h3, h4, h5, h6, figcaption';
+      if (!scoped) closestSelector += ', ' + getTmiPrunedSubtreeSelector();
       if (shouldIgnoreComments()) closestSelector += ', .comments-page';
       if (element.closest(closestSelector)) return null;
     }
 
-    if (isInsideDropCap(element)) return null;
+    if (!scoped && isInsideDropCap(element)) return null;
 
     if (isSubstackShareOrGiftButton(element) || isSubstackPrimaryButtonWrapperText(element)) return null;
 
@@ -4992,8 +4984,16 @@
     }
 
     var timedRecheckPending = false;
-    // ChatGPT's scoped mutation observer covers streamed/lazy turns. Other
-    // small pages retain one delayed safety pass instead of two full rescans.
+    // Once Minerva has wrapped its sections, the shared observer handles
+    // reveals and insertions. Keep the safety pass for unobserved preflights.
+    // Loading a face does not change the computed family list. Only skip
+    // both passes for CSS targets without size measurements.
+    if (currentOrigin.endsWith('.wikipedia.org') && sharedDomObserver &&
+        document.body.matches('.skin-minerva.mf-collapsible-sections') &&
+        document.querySelector('.mf-collapsible-content') &&
+        toSchedule.every(function (ft) {
+          return observedTmiCssTypes[ft] && !hasFontSizeScale(lastReappliedEntry && lastReappliedEntry[ft]);
+        })) return;
     if (!isChatGpt && lastWalkElementCount < LARGE_PAGE_ELEMENT_THRESHOLD && workMs < WALKER_RECHECK_BUDGET_MS) {
       timedRecheckPending = true;
       setTimeout(function () {
@@ -5103,6 +5103,7 @@
 
         function processChunk() {
           var chunkStartedAt = getAffoNow();
+          var writes = [];
           while (walker || rootIndex < roots.length) {
             if (!walker) walker = document.createTreeWalker(roots[rootIndex++], NodeFilter.SHOW_ELEMENT, filter);
             var element = walker.nextNode();
@@ -5115,6 +5116,7 @@
               minervaWaitUntil = 0;
               sectionBoundary = null;
               if (!document.querySelector('.mf-collapsible-content')) {
+                writes.forEach(function (write) { write(); });
                 workMs += getAffoNow() - chunkStartedAt;
                 waitForMinervaSections();
                 return;
@@ -5128,15 +5130,17 @@
               } catch (_) { cs = null; }
               if (cs && (element.tagName === 'BODY' || (cs.display !== 'none' && cs.visibility !== 'hidden'))) {
                 totalElements++;
-                markElementForTypes(element, cs, typeSet, markedCounts);
+                markElementForTypes(element, cs, typeSet, markedCounts, writes);
               }
             }
             if (getAffoNow() - chunkStartedAt >= WALKER_YIELD_BUDGET_MS) {
+              writes.forEach(function (write) { write(); });
               workMs += getAffoNow() - chunkStartedAt;
               scheduleElementWalkerChunk(typesToWalk, processChunk);
               return;
             }
           }
+          writes.forEach(function (write) { write(); });
           workMs += getAffoNow() - chunkStartedAt;
           finishWalk();
         }

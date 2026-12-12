@@ -39,8 +39,8 @@ function createWalker(roots = [[0, 1, 2]]) {
         isTmiPrunedSubtreeRoot: () => false,
         isInsideChatGptContent: () => true,
         elementMayOwnTmiText: () => true,
-        markElementForTypes(element, style, types, counts) {
-            marked.push(element.index);
+        markElementForTypes(element, style, types, counts, writes) {
+            writes.push(() => marked.push(element.index));
             Object.keys(types).forEach(type => { counts[type]++; });
         },
         scheduleElementWalkerRechecks() {},
@@ -195,4 +195,40 @@ describe('Minerva startup', () => {
             assert.equal(h.timers.size, 0, 'Wait at most once per document');
         });
     }
+});
+
+it('captures original boldness before writes and skips unchanged marker writes', () => {
+    const context = vm.createContext({
+        getElementFontType: node => node.type,
+        isBoldFontWeightValue: weight => Number(weight) >= 700,
+    });
+    vm.runInContext(source.slice(source.indexOf('  function markElementForTypes('),
+        source.indexOf('  // Scoped marker')), context);
+    const attrs = new Map();
+    const node = {
+        type: 'sans',
+        getAttribute: name => attrs.get(name) ?? null,
+        setAttribute: (name, value) => attrs.set(name, value),
+        removeAttribute: name => attrs.delete(name),
+    };
+    const writes = [];
+    const counts = { sans: 0 };
+    const style = { fontWeight: '700' };
+    const classify = () => context.markElementForTypes(node, style, { sans: true }, counts, writes);
+    classify();
+    assert.equal(attrs.size, 0);
+    style.fontWeight = '400';
+    writes.shift()();
+    assert.equal(attrs.get('data-affo-was-bold'), 'true');
+    assert.equal(attrs.get('data-affo-original-font-type'), 'sans');
+    classify();
+    writes.shift()();
+    assert.equal(attrs.has('data-affo-was-bold'), false);
+    classify();
+    assert.equal(writes.length, 0);
+    assert.equal(counts.sans, 3);
+    node.type = null;
+    classify();
+    writes.shift()();
+    assert.equal(attrs.size, 0);
 });

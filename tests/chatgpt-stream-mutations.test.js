@@ -63,9 +63,12 @@ function harness(chatgpt = true) {
         isInOrContainsChatGptContent: node => !chatgpt || node.message,
         resetFixedPositionUiCache() {},
         elementMayOwnTmiText: node => node.childNodes.some(child => /\S/.test(child.nodeValue || '')),
-        markElementForTypes(node, _cs, types) {
-            classified.push(node);
-            node.attrs.set('data-affo-font-type', Object.keys(types)[0]);
+        markElementForTypes(node, _cs, types, _counts, writes, scoped) {
+            assert.equal(scoped, true);
+            writes.push(() => {
+                classified.push(node);
+                node.attrs.set('data-affo-font-type', Object.keys(types)[0]);
+            });
         },
         window: { getComputedStyle: node => node.style || ({ display: 'block', visibility: 'visible' }) },
         document: {

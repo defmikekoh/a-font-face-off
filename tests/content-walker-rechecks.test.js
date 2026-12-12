@@ -95,3 +95,34 @@ describe('TMI walker rechecks', () => {
         assert.deepEqual(h.scans, [['serif', 'sans'], ['serif', 'sans']]);
     });
 });
+
+describe('Minerva rechecks', () => {
+    function minerva({ wrapped = true, observed = ['sans'] } = {}) {
+        const h = createHarness();
+        h.context.currentOrigin = 'en.wikipedia.org';
+        h.context.document.body = { matches: selector => selector === '.skin-minerva.mf-collapsible-sections' };
+        h.context.document.querySelector = selector => wrapped && selector === '.mf-collapsible-content';
+        h.context.sharedDomObserver = {};
+        h.context.observedTmiCssTypes = Object.fromEntries(observed.map(ft => [ft, true]));
+        h.context.lastReappliedEntry = { sans: {} };
+        h.context.hasFontSizeScale = cfg => !!cfg?.fontSizeScale;
+        return h;
+    }
+
+    it('uses scoped reveals once wrapped even when a face loads later', async () => {
+        const h = minerva();
+        h.schedule(['sans']);
+        assert.equal(h.timers.length, 0);
+        await h.fontsReady();
+        assert.deepEqual(h.scans, []);
+    });
+
+    it('keeps the timer for incomplete setup or an unobserved type', () => {
+        const scaled = minerva();
+        scaled.context.lastReappliedEntry.sans.fontSizeScale = 110;
+        for (const h of [scaled, minerva({ wrapped: false }), minerva({ observed: [] })]) {
+            h.schedule(['sans']);
+            assert.equal(h.timers.length, 1);
+        }
+    });
+});
