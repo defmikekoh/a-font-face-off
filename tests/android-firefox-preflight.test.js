@@ -58,3 +58,45 @@ test('the emulator runner refuses target overrides before launching its inspecto
         assert.match(result.stderr, /The emulator suite targets/);
     }
 });
+
+test('default emulator is pinned, with explicit alias and serial taking precedence', t => {
+    fs.mkdirSync(scratch, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(scratch, 'default-avd-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'targets.json');
+    const config = {
+        defaultEmulator: 's23',
+        targets: {
+            s23: { serial: 'emulator-5556', avdName: 'AFFO_S23_Ultra_API36', androidVersion: '16' },
+            pixel: { serial: 'emulator-5554', avdName: 'AFFO_Pixel_API36', androidVersion: '16' },
+            phone: { serial: 'physical', androidVersion: '17' },
+        },
+    };
+    fs.writeFileSync(file, JSON.stringify(config));
+    fs.writeFileSync(path.join(dir, 'adb'), `#!/bin/sh
+case "$*" in
+    *get-state) echo device ;;
+    *get-current-user) echo 0 ;;
+    *'emu avd name') echo Wrong_AVD ;;
+    *ro.build.version.release) echo 16 ;;
+    *) echo "Unexpected ADB command: $*" >&2; exit 2 ;;
+esac
+`, { mode: 0o755 });
+    for (const [args, serial] of [
+        [[], 'emulator-5556'],
+        [['--target', 'pixel'], 'emulator-5554'],
+        [['--serial', 'emulator-5554'], 'emulator-5554'],
+    ]) {
+        const result = spawnSync(process.execPath, [
+            'scripts/android-firefox-inspect.js', '--preflight-only', '--package', 'org.mozilla.fenix', ...args,
+        ], { cwd: root, encoding: 'utf8', env: { PATH: dir, AFFO_ANDROID_TARGETS: file } });
+        const report = JSON.parse(result.stdout);
+        assert.equal(report.requested.serial, serial);
+        assert.match(report.error, /Target outside standing approval/);
+    }
+    const { loadTargets } = require('../scripts/android-test-targets');
+    for (const defaultEmulator of ['phone', 'missing']) {
+        fs.writeFileSync(file, JSON.stringify({ ...config, defaultEmulator }));
+        assert.throws(() => loadTargets(file), /Invalid defaultEmulator/);
+    }
+});

@@ -4,11 +4,19 @@ const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadTargets } = require('./android-test-targets');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const serial = process.env.AFFO_ANDROID_EMULATOR_SERIAL || 'emulator-5554';
+const { targets, defaultEmulator } = loadTargets();
+const avd = process.argv.includes('--pixel') || !defaultEmulator
+    ? 'AFFO_Pixel_API36' : targets[defaultEmulator].avdName;
+const serial = { AFFO_Pixel_API36: 'emulator-5554', AFFO_S23_Ultra_API36: 'emulator-5556' }[avd];
+assert.ok(serial, 'The emulator suite targets only the AFFO Pixel and S23 API 36 AVDs');
+assert.equal(process.env.AFFO_ANDROID_EMULATOR_SERIAL || serial, serial, `The emulator suite targets ${avd} on ${serial}`);
+const target = Object.values(targets).find(item => item.serial === serial);
+assert.equal(target?.avdName, avd, 'The emulator suite targets the configured AVD only');
+assert.equal(target.androidVersion, '16', 'The emulator suite targets Android 16 only');
 const packageName = process.env.AFFO_ANDROID_EMULATOR_PACKAGE || 'org.mozilla.fenix';
-assert.equal(serial, 'emulator-5554', 'The emulator suite targets AFFO_Pixel_API36 on emulator-5554');
 assert.equal(packageName, 'org.mozilla.fenix', 'The emulator suite targets Firefox Nightly');
 const reportPath = path.join(ROOT_DIR, 'ztemp', 'android-emulator-smoke.json');
 const url = 'https://www.thedeepview.com/articles/for-ai-builders-pixel-11-pro-fold-is-the-phone-to-beat';

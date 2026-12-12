@@ -46,7 +46,7 @@ Inspect real DOM and computed CSS in Firefox for Android via geckodriver.
 
 Options:
   --url <url>              URL to inspect (default: ${DEFAULT_URL})
-  --serial <id>            ADB device serial (default: single connected device)
+  --serial <id>            ADB device serial (default: configured emulator or single device)
   --target <alias>         Resolve a device alias from ztemp/android-targets.json
   --package <name>         Android Firefox package to launch (required)
   --activity <name>        Android activity to launch (default: geckodriver default)
@@ -745,6 +745,7 @@ async function collectDomAndCss(driver, selectors) {
             url: location.href,
             readyState: document.readyState,
             userAgent: navigator.userAgent,
+            viewport: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio },
             affo: {
                 markedElementCount: document.querySelectorAll('[data-affo-font-type]').length,
                 protectedElementCount: document.querySelectorAll('[data-affo-protected]').length,
@@ -850,17 +851,13 @@ async function main() {
         return;
     }
 
-    if (!args.serial) {
-        if (args.targetAlias) {
-            const { targets } = loadTargets();
-            const resolved = resolveTarget(targets, { alias: args.targetAlias });
-            args.serial = resolved.target.serial;
-        } else {
-            args.serial = detectSingleDeviceSerial();
-        }
+    const { targets, defaultEmulator } = loadTargets();
+    if (!args.serial && !args.targetAlias) {
+        if (defaultEmulator) args.targetAlias = defaultEmulator;
+        else args.serial = detectSingleDeviceSerial();
     }
-    const { targets } = loadTargets();
     const resolved = resolveTarget(targets, { alias: args.targetAlias, serial: args.serial });
+    if (!args.serial) args.serial = resolved.target.serial;
     args.approvedTarget = resolved?.target || null;
 
     const report = {

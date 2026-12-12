@@ -1,5 +1,13 @@
 {
+  "defaultEmulator": "s23-avd",
   "targets": {
+    "s23-avd": {
+      "serial": "emulator-5556",
+      "androidVersion": "16",
+      "avdName": "AFFO_S23_Ultra_API36",
+      "browsers": { "firefoxNightly": "org.mozilla.fenix" },
+      "approvedOperations": []
+    },
     "my-android-device": {
       "serial": "ADB_SERIAL",
       "androidVersion": "13",

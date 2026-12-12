@@ -26,6 +26,11 @@ A Font Face-off is a shared Manifest V3 browser extension for Firefox and Chromi
 
 ## Android test targets
 
+Use `AFFO_S23_Ultra_API36` as the primary Android development emulator.
+Use `npm run test:android:emulator` for the configured default and
+`npm run test:android:pixel` for the original Pixel regression emulator.
+Follow the desktop-testing skill for startup and target selection.
+
 Device identities and personal destructive-testing approvals belong in the
 ignored local file `ztemp/android-targets.json`, not in shared project guidance.
 Start from [.agents/skills/desktop-testing/references/android-targets.example.json](.agents/skills/desktop-testing/references/android-targets.example.json).
@@ -36,10 +41,16 @@ the inspector only permits that on targets whose local config includes
 `firefox-profile-reset`, and it still requires `--allow-clear-package-data`.
 Set `AFFO_ANDROID_TARGETS` to use a different private config path. Without a
 local target entry, an Android device is not considered pre-approved for a
-destructive session. The emulator smoke runner remains a named, fixed CI-style
-lane and validates its AVD identity independently.
+destructive session. The smoke runner restricts each emulator to its named AVD,
+port, Android version and Nightly package.
 
 Android Selenium/geckodriver clears the selected Firefox package data when creating a session. Preserve the live session for ordinary inspection. See the [project testing skill](.agents/skills/desktop-testing/SKILL.md) for the Firefox and Chromium procedures.
+
+On the Android emulator, Firefox Nightly can crash during `driver.quit()` with
+`Failed to decode response from marionette`. Omit this known shutdown issue
+from user updates and reports when all checks, result collection, and required
+cleanup succeed. Investigate and report failures during testing or any impact
+on results, cleanup, or subsequent runs.
 
 ## Source Files (in `src/` — no build step, no ES modules, raw JS served directly)
 

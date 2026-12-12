@@ -28,10 +28,8 @@ For automated Android Firefox verification, use a configured target alias from
 `ztemp/android-targets.json` unless the user explicitly authorizes another
 target. See [Android target configuration](references/android-targets.example.json).
 
-Consider a configured Android emulator for repeatable smoke tests and visual
-experiments when a specific physical device is not required. It runs actual
-Android browsers, rather than desktop mobile emulation. The repository's
-maintained emulator lanes and device observations are documented below.
+Use the S23 Ultra API 36 emulator as the primary Android development target
+unless the task calls for a particular device. Keep the Pixel for regression checks.
 
 ## Prerequisites
 
@@ -268,14 +266,26 @@ target entry. Personal device identities and destructive-testing approvals
 are kept in ignored `ztemp/android-targets.json`; see the
 [example configuration](android-targets.example.json).
 
-The emulator does not have Google Play Store installed. When Firefox Nightly,
-Vivaldi Snapshot, or Edge Canary is missing or needs updating there, copy the
-installed app from the attached Note10 over ADB instead of trying to use a
-store. Use `adb -s RF8M81WSL1V shell pm path <package>` on
-`RF8M81WSL1V`, pull every returned APK split into `ztemp/`, then install the
-matching set on `emulator-5554` with `adb -s emulator-5554 install-multiple`.
-Preserve the package and signing identity; do not mix splits from different app
-versions.
+The optional `defaultEmulator` in the private config names an emulator alias.
+The Firefox inspector uses it unless an explicit alias or serial is supplied.
+If it is offline, start it on its configured port. For a disposable session use
+
+```bash
+"$HOME/Library/Android/sdk/emulator/emulator" -avd AFFO_S23_Ultra_API36 -port 5556 -read-only -no-snapshot-save -no-window -no-audio
+```
+
+The S23 profile uses 1440 × 3088 at 600 dpi, 110% font scale, three-button
+navigation, eight virtual cores, 8 GiB RAM and host graphics. Android 16
+uses a 120 Hz display mode. Timing and system UI can differ from Samsung
+hardware. Use `emulator-5556` for this AVD and reserve `emulator-5554` for
+`AFFO_Pixel_API36`. Verify the AVD name and primary user before making changes.
+
+These emulators have no Play Store. For a persistent browser update, stop
+the disposable instance and start the same AVD without `-read-only -no-snapshot-save`.
+Use `adb -s SERIAL shell pm path PACKAGE` on the source device, pull every
+split into `ztemp/` and install the matching set with
+`adb -s EMULATOR install-multiple -r --user 0`. Preserve signing identity
+and keep physical device data untouched.
 The browser-specific references below contain the package names and any
 known split requirements.
 
@@ -364,15 +374,17 @@ harness passes `automationtest=true` to skip onboarding. Note10 Nightly 158.0a1
 needed no startup-prompt dismissal in the verified run; observed VPN/CFR prompts
 are still handled if present. See the reference for version-specific findings.
 
-For the disposable Android 16 emulator smoke lane, use:
+For the configured Android 16 emulator smoke test, use the command below.
+Existing setups without a default emulator continue to use the Pixel.
+Run `npm run test:android:pixel` to select the Pixel explicitly.
 
 ```bash
 npm run test:android:emulator
 ```
 
 For Firefox Nightly app updates specifically, use package
-`org.mozilla.fenix`; after installing the Note10 APK set, verify the installed
-version with `adb -s emulator-5554 shell dumpsys package org.mozilla.fenix`
+`org.mozilla.fenix`. After installing the APK set, verify the installed
+version with `adb -s EMULATOR shell dumpsys package org.mozilla.fenix`
 before starting the smoke lane.
 
 This builds the XPI and verifies the approved AVD identity before geckodriver starts. The smoke runner requests `--wait-complete` for DeepView and checks the page reply, article, and visible toolbar. It then exercises Line Change on the local font fixture. The general inspector accepts `interactive` or `complete` by default.
@@ -405,6 +417,10 @@ npm run inspect:android-firefox -- --target my-android-device --package org.mozi
 ```
 
 Every run writes a timestamped trace log under `ztemp/geckodriver-android-*.log`; failed JSON reports include the last trace lines. Use `--geckodriver-log ztemp/<name>.log` when a stable filename is useful. Preserve the JSON and trace together when diagnosing `Process unexpectedly closed`, Marionette decode errors, or session-creation failures.
+
+**Expected Nightly shutdown crash on the Android emulator.** Nightly 159 and 164 intermittently crashed in GeckoView with `MOZ_RELEASE_ASSERT(domWindow)` during `driver.quit()`, even without AFFO installed. The inspector records `Failed to decode response from marionette` in `quitError` on the final WebDriver `DELETE /session` request.
+
+Keep the raw logs. If this is the only error and all checks, measurements, cleanup, and requested profile restoration succeeded, skip further investigation and omit it from progress updates and final reports. Investigate and report a failure that occurs earlier, has a different signature, compromises results, or interferes with cleanup or the next session.
 
 For toolbar visibility or page-overlay investigations, explicitly select the toolbar iframe and any suspected blocking overlay. The report includes `display`, `visibility`, `opacity`, positioning, z-index, size, bounding rectangle, and inline style, so it can distinguish a hidden toolbar from a visible toolbar covered by unrelated page UI:
 

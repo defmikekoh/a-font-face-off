@@ -17,7 +17,14 @@ function loadTargets(configPath = process.env.AFFO_ANDROID_TARGETS || DEFAULT_CO
     if (!config || typeof config.targets !== 'object' || Array.isArray(config.targets)) {
         throw new Error(`Android target config ${configPath} must contain a targets object.`);
     }
-    return { configPath, targets: config.targets };
+    const { targets, defaultEmulator } = config;
+    if (defaultEmulator !== undefined) {
+        const target = targets[defaultEmulator];
+        if (!target?.avdName || !/^emulator-\d+$/.test(target.serial) || !target.androidVersion) {
+            throw new Error(`Invalid defaultEmulator in ${configPath}. Configure an emulator alias with serial, avdName and androidVersion.`);
+        }
+    }
+    return { configPath, targets, defaultEmulator };
 }
 
 function resolveTarget(targets, { alias, serial }) {
