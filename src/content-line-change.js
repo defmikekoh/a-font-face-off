@@ -116,10 +116,22 @@
         return true;
     }
 
+    function isGestureOverlay(node) {
+        return node.nodeType === 1 && node.matches('canvas,div.__NoScript_Theme__') &&
+            !node.hasChildNodes() && node.style.position === 'fixed' && node.style.pointerEvents === 'none';
+    }
+
     const observer = new MutationObserver(records => {
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (el?.closest(toolbarSelector)) continue;
+            // NoScript mounts gesture feedback beside <body> on each swipe.
+            // Restoring original fonts for a full scan can shrink the document
+            // long enough for Firefox to clamp the scroll position.
+            if (record.type === 'childList' && el === document.documentElement &&
+                [...record.addedNodes, ...record.removedNodes].every(isGestureOverlay)) continue;
+            if (record.type === 'attributes' && el?.parentElement === document.documentElement &&
+                isGestureOverlay(el)) continue;
             if (isChatGpt && !affectsChatGptContent(record)) continue;
             // Metadata, scripts and our own @font-face declarations do not
             // change the source families of existing text.

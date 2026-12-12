@@ -251,6 +251,26 @@ test('Line Change isolates text and navigation edits while following stylesheet 
         assert.equal(await page('return window.stableWrites'), 0, 'Unrelated paragraphs should not be repainted');
 
         await page(`
+            const theme = document.createElement('div');
+            theme.className = '__NoScript_Theme__';
+            const canvas = document.createElement('canvas');
+            for (const overlay of [theme, canvas]) {
+                overlay.style.cssText = 'position:fixed;pointer-events:none';
+                document.documentElement.append(overlay);
+            }
+            canvas.style.opacity = '0';
+            document.querySelector('#feed').textContent = 'Swipe';
+        `);
+        await driver.wait(() => page("return document.querySelector('#feed').style.fontSize === '30px'"), 10000);
+        await page(`
+            document.querySelector('html > canvas').remove();
+            document.querySelector('html > .__NoScript_Theme__').remove();
+            document.querySelector('#feed').textContent = ' ';
+        `);
+        await driver.wait(() => page("return !document.querySelector('#feed').style.fontSize"), 10000);
+        assert.equal(await page('return window.stableWrites'), 0, 'Gesture overlays should not repaint the article');
+
+        await page(`
             const style = document.createElement('style');
             style.textContent = '#stable { font-family: Arial !important }';
             document.querySelector('nav').append(style);
