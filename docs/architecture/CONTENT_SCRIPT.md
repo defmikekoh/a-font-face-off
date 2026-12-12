@@ -179,11 +179,28 @@ Arial matches `Arial, sans-serif` and skips `Georgia, Arial, serif`. Each scan
 restores previous Line Change styles before measuring, so replacing Arial with
 Georgia does not make that text eligible for a Georgia rule.
 
+Each scan caches parsed family stacks and preserved-font checks by the full
+computed family string. It builds inline properties once per matching rule and
+copies them before applying element-specific scaling and inherited overrides.
+The caches expire at the end of the scan.
+
+Text-only edits outside paragraphs rescan the text owner and its painted
+ancestor chain. Changes inside excluded navigation, buttons, selects and
+textareas skip scans unless they affect a stylesheet. This assumes those UI
+changes do not restyle unrelated text through sibling selectors or `:has()`.
+ChatGPT keeps its main-root checks. Highlight updates rebuild the complete
+range set. Queued roots are deduplicated by walking their ancestors once per
+batch, so sibling insertions do not require pairwise containment tests.
+
 On Android, the initial apply samples viewport points for visible paragraphs and
 processes those paragraphs first. Paragraphs with a text-owning ancestor stay in
 the main pass so inherited styles are measured together. The main pass skips the
 paragraphs already processed. Both phases share the 8 ms per-frame budget and
-pause during scrolling. ChatGPT uses its existing content roots for the full pass.
+pause during scrolling. Fresh subtree insertions use the same budget when
+they can be styled independently. Mutations during a scan queue another pass.
+Existing replacements are restored, measured and repainted in one callback to
+avoid showing original fonts between frames. ChatGPT uses its existing content
+roots for the full pass.
 
 The Advanced Options setting **Substack Roulette Line Change** supplies a
 global source/replacement rule list on Substack pages with no saved domain font

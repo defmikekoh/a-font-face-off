@@ -11,7 +11,7 @@
     let markVisible = false;
     let clearButton;
     let pendingFrame;
-    let initialScan;
+    let pendingScan;
     const scanBudgetMs = 8;
     const android = /Android/i.test(navigator.userAgent);
     const scrollQuietMs = 150;
@@ -27,21 +27,49 @@
     const deckAttrs = ['id', 'class', 'data-testid', 'itemprop', 'name'];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
     let pendingRoots = new Set();
+    let additionsOnly = true;
+
+    function affectsStyles(node) {
+        return node.nodeType === 1 && (node.matches('style,link') || !!node.querySelector('style,link'));
+    }
+
+    function isTextEdit(record) {
+        return record.type === 'characterData' || (record.type === 'childList' &&
+            Array.from(record.addedNodes).every(node => node.nodeType === 3) &&
+            Array.from(record.removedNodes).every(node => node.nodeType === 3));
+    }
+
     const observer = new MutationObserver(records => {
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (el?.closest(toolbarSelector)) continue;
             if (isChatGpt && !affectsChatGptContent(record)) continue;
+            // Static UI subtrees cannot own replacements. Stylesheet changes
+            // inside them can still affect text elsewhere on the page.
+            if (!isChatGpt && el?.closest('nav,button,select,textarea') &&
+                !el.closest('style,link') && !Array.from(record.addedNodes).some(affectsStyles) &&
+                !Array.from(record.removedNodes).some(affectsStyles)) continue;
+
             const paragraph = el?.closest('p');
+            if (!paragraph && !highlightFamily && !isChatGpt && document.body?.contains(el) &&
+                !el.closest('style') && isTextEdit(record)) {
+                // Reclassify the owner together with any painted inheritance
+                // chain. This also handles a formerly blank owner gaining text.
+                let root = el;
+                for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+                    if (painted.has(parent)) root = parent;
+                }
+                schedule(root);
+                continue;
+            }
             // When an article section appends content, its new children are the
             // scan roots. Paragraph edits still include the paragraph's line box.
             if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'childList' &&
                 !record.removedNodes.length && document.body?.contains(el) &&
                 !painted.has(el) && !hasPaintedAncestor(el)) {
                 const added = Array.from(record.addedNodes);
-                if (added.every(node => node.nodeType === 1 &&
-                    !node.matches('style,link') && !node.querySelector('style,link'))) {
-                    for (const node of added) schedule(node);
+                if (added.every(node => node.nodeType === 1 && !affectsStyles(node))) {
+                    for (const node of added) schedule(node, true);
                     continue;
                 }
             }
@@ -83,9 +111,9 @@
     }
 
     function isExcluded(el, ancestorCache) {
-        if (el.closest('script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay')) return true;
-        if (isSubstackShareOrGiftButton(el) || (isSubstack && isSubstackPrimaryButtonText(el))) return true;
-        if (el.closest('h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"],.post-header,.main-menu,[class*="topBar"]')) return true;
+        const wrapper = el.closest('p.button-wrapper');
+        if (wrapper && (isSubstackShareOrGiftButton(wrapper) || (isSubstack && isSubstackPrimaryButtonText(el, wrapper)))) return true;
+        if (el.closest('script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"],.post-header,.main-menu,[class*="topBar"]')) return true;
         if (ignoreCommentsDomains.includes(location.hostname) && el.closest('.comments-page')) return true;
         const codeContainer = el.closest('[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]');
         if (codeContainer && codeContainer !== document.documentElement && codeContainer !== document.body) return true;
@@ -114,17 +142,13 @@
         return excluded;
     }
 
-    function isSubstackPrimaryButtonText(el) {
-        const wrapper = el.closest('p.button-wrapper');
-        if (!wrapper) return false;
+    function isSubstackPrimaryButtonText(el, wrapper) {
         const link = Array.from(wrapper.children).find(child => child.tagName === 'A' && child.classList.contains('button') && child.classList.contains('primary'));
         if (!link || !Array.from(link.children).some(child => child.tagName === 'SPAN')) return false;
         return el === link || link.contains(el) || el === wrapper;
     }
 
-    function isSubstackShareOrGiftButton(el) {
-        const wrapper = el.matches('p.button-wrapper') ? el : el.closest('p.button-wrapper');
-        if (!wrapper) return false;
+    function isSubstackShareOrGiftButton(wrapper) {
         const attrs = (wrapper.getAttribute('data-attrs') || '').toLowerCase();
         return attrs.includes('share') || attrs.includes('action=share') ||
             attrs.includes('give a gift subscription') || attrs.includes('gift=true');
@@ -143,22 +167,33 @@
             Array.from(record.removedNodes).some(node => chatGptScanRoots.some(root => node.contains(root)));
     }
 
-    function schedule(root) {
+    function schedule(root, addition = false) {
         if (!root) pendingRoots = null;
         else if (pendingRoots) {
-            for (let ancestor = root; ancestor; ancestor = ancestor.parentElement) {
-                if (pendingRoots.has(ancestor)) return;
-            }
-            for (const existing of pendingRoots) {
-                if (root.contains(existing)) pendingRoots.delete(existing);
-            }
             pendingRoots.add(root);
+            if (!addition) additionsOnly = false;
         }
         if (android && document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', queueFrame, { once: true });
             return;
         }
         queueFrame();
+    }
+
+    function collapseRoots(roots) {
+        // Collapse nested roots once per batch, avoiding pairwise
+        // comparisons when a feed appends hundreds of siblings.
+        if (roots) {
+            for (const root of roots) {
+                for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+                    if (roots.has(parent)) {
+                        roots.delete(root);
+                        break;
+                    }
+                }
+            }
+        }
+        return roots && [...roots].some(hasPaintedAncestor) ? null : roots;
     }
 
     function queueFrame() {
@@ -173,28 +208,32 @@
                 }, remaining);
                 return;
             }
-            if (!initialScan && android && pendingRoots === null && rules.length &&
-                !painted.size && !highlightFamily && document.body) {
-                initialScan = scanInitialPage();
+            if (!pendingScan) {
+                const scopeRoots = collapseRoots(pendingRoots);
                 pendingRoots = new Set();
+                const inserted = additionsOnly;
+                additionsOnly = true;
+                if (android && rules.length && !highlightFamily && document.body) {
+                    if (!scopeRoots && !painted.size) pendingScan = scanInitialPage();
+                    // Only fresh additions can yield without showing original
+                    // fonts between restoration and repaint of existing text.
+                    else if (scopeRoots && inserted) pendingScan = scanSteps(false, scopeRoots, true);
+                }
+                if (!pendingScan) {
+                    scan(false, scopeRoots);
+                    return;
+                }
             }
-            if (initialScan) {
-                // Observe page mutations between frames, but exclude our own writes.
-                observer.disconnect();
-                const deadline = performance.now() + scanBudgetMs;
-                let step;
-                do {
-                    step = initialScan.next();
-                } while (!step.done && performance.now() < deadline);
-                if (step.done) initialScan = null;
-                else observePage();
-                if (initialScan || pendingRoots === null || pendingRoots.size) queueFrame();
-            } else {
-                // An ancestor may have been painted after the insertion was queued.
-                const roots = pendingRoots && [...pendingRoots].some(hasPaintedAncestor)
-                    ? null : pendingRoots;
-                scan(false, roots);
-            }
+            // Observe page mutations between frames, but exclude our own writes.
+            observer.disconnect();
+            const deadline = performance.now() + scanBudgetMs;
+            let step;
+            do {
+                step = pendingScan.next();
+            } while (!step.done && performance.now() < deadline);
+            if (step.done) pendingScan = null;
+            else observePage();
+            if (pendingScan || pendingRoots === null || pendingRoots.size) queueFrame();
         });
     }
 
@@ -207,7 +246,7 @@
     function applyConfiguredRules() {
         // Coalesce startup storage and runtime callbacks. Clearing rules still
         // restores original styles immediately, even on a background page.
-        initialScan = null;
+        pendingScan = null;
         if (android && rules.length && !painted.size && !highlightFamily &&
             (!runtime || !resolvedRules.length)) return;
         if (android && rules.length) schedule();
@@ -261,8 +300,9 @@
     }
 
     function scan(list = false, roots = null) {
-        initialScan = null;
+        pendingScan = null;
         pendingRoots = new Set();
+        additionsOnly = true;
         document.removeEventListener('DOMContentLoaded', queueFrame);
         clearTimeout(scrollTimer);
         scrollTimer = 0;
@@ -308,6 +348,27 @@
         chatGptScanRoots = [];
         if ((active || list) && document.body) {
             const replacements = new Map(resolvedRules.map(rule => [normalize(rule.source), rule.target]));
+            const stacks = new Map();
+            const properties = new Map();
+            function matchFamily(family) {
+                if (stacks.has(family)) return stacks.get(family);
+                const first = family.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
+                if (!first) return null;
+                const name = (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
+                const key = normalize(name);
+                const stack = family.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
+                const preserved = stack.some(part => preservedFonts.has(part));
+                const config = preserved ? undefined : replacements.get(key);
+                if (config && runtime && !properties.has(config)) {
+                    const props = runtime.buildInlineFontProperties(config);
+                    if (config.fontColor) props.color = config.fontColor;
+                    properties.set(config, props);
+                }
+                const match = { name, key, preserved, config, props: properties.get(config) };
+                stacks.set(family, match);
+                return match;
+            }
+            const highlightKey = normalize(highlightFamily);
             const groups = new Map();
             const ancestorCache = new WeakMap();
             if (isChatGpt) chatGptScanRoots = AFFOSiteDetection.getVisibleChatGptContentRoots(document);
@@ -318,8 +379,11 @@
                     if (chunked) yield;
                     const el = node.parentElement;
                     if (alreadyScanned?.size && alreadyScanned.has(el?.closest('p'))) continue;
-                    if (!node.data.trim() || !el?.style || isExcluded(el, ancestorCache)) continue;
-                    if (!groups.has(el)) groups.set(el, []);
+                    if (!node.data.trim() || !el?.style) continue;
+                    if (!groups.has(el)) {
+                        if (isExcluded(el, ancestorCache)) continue;
+                        groups.set(el, []);
+                    }
                     groups.get(el).push(node);
                 }
             }
@@ -336,10 +400,9 @@
                     range.selectNodeContents(el);
                     if (!range.getClientRects().length) continue;
                 }
-                const first = css.fontFamily.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
-                if (!first) continue;
-                const name = (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
-                const key = normalize(name);
+                const match = matchFamily(css.fontFamily);
+                if (!match) continue;
+                const { name, key, config, props } = match;
                 if (list) {
                     families.set(key, name);
                     const readableCharacters = nodes.reduce((total, text) => total + (text.data.match(/\S/g) || []).length, 0);
@@ -347,16 +410,14 @@
                     coverage.characters += readableCharacters;
                     familyCoverage.set(key, coverage);
                 }
-                const stack = css.fontFamily.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
-                if (stack.some(part => preservedFonts.has(part))) continue;
-                const config = replacements.get(key);
-                if (config && runtime) {
-                    const props = runtime.buildInlineFontProperties(config);
-                    if (config.fontSizeScale != null) props['font-size'] = parseFloat(css.fontSize) * config.fontSizeScale / 100 + 'px';
-                    if (config.fontColor) props.color = config.fontColor;
-                    changes.set(el, props);
+                if (match.preserved) continue;
+                if (props) {
+                    // Scaling and inherited child overrides are per element.
+                    const own = { ...props };
+                    if (config.fontSizeScale != null) own['font-size'] = parseFloat(css.fontSize) * config.fontSizeScale / 100 + 'px';
+                    changes.set(el, own);
                 }
-                if (highlightFamily && key === normalize(highlightFamily)) {
+                if (highlightKey && key === highlightKey) {
                     for (const text of nodes) {
                         const range = document.createRange();
                         range.selectNodeContents(text);
@@ -371,14 +432,8 @@
             for (const paragraph of paragraphs) {
                 if (chunked) yield;
                 if (changes.has(paragraph) || isExcluded(paragraph, ancestorCache)) continue;
-                const css = getComputedStyle(paragraph);
-                const first = css.fontFamily.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
-                if (!first) continue;
-                const name = (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
-                const stack = css.fontFamily.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
-                const config = replacements.get(normalize(name));
-                if (!config || stack.some(part => preservedFonts.has(part))) continue;
-                const props = runtime.buildInlineFontProperties(config);
+                const props = matchFamily(getComputedStyle(paragraph).fontFamily)?.props;
+                if (!props) continue;
                 const lineBoxProps = {};
                 if (props['font-family']) lineBoxProps['font-family'] = props['font-family'];
                 if (props['line-height']) lineBoxProps['line-height'] = props['line-height'];
@@ -389,13 +444,18 @@
             for (const [el, props] of [...changes]) {
                 for (const child of el.children) {
                     if (chunked) yield;
-                    if (!child.style || isExcluded(child, ancestorCache)) continue;
+                    if (!child.style) continue;
                     const own = changes.get(child) || {};
-                    const css = getComputedStyle(child);
-                    for (const prop of Object.keys(props)) {
-                        if (!(prop in own)) own[prop] = css.getPropertyValue(prop);
+                    let css;
+                    for (const prop in props) {
+                        if (prop in own) continue;
+                        if (!css) {
+                            if (isExcluded(child, ancestorCache)) break;
+                            css = getComputedStyle(child);
+                        }
+                        own[prop] = css.getPropertyValue(prop);
                     }
-                    changes.set(child, own);
+                    if (css) changes.set(child, own);
                 }
             }
             for (const [el, props] of changes) {

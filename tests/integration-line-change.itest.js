@@ -212,3 +212,49 @@ test('Substack defaults sample both pools while a saved directory uses its own s
         await teardown(driver, profileDir);
     }
 });
+
+test('Line Change isolates text and navigation edits while following stylesheet and inheritance changes', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    try {
+        await page(`
+            document.body.innerHTML = '<nav>Menu</nav><article style="font:20px Georgia,serif">' +
+                '<p id="stable">Stable paragraph</p>' +
+                '<div id="feed"> </div>' +
+                '<div id="owner">Parent <span id="nested" style="font-size:12px">Child</span></div>' +
+                '</article>';
+        `);
+        await openPopup(driver);
+        await popupExec(driver, `return getActiveOrigin().then(scope => browser.storage.local.set({
+            affoApplyMap: { [scope]: { lineChange: [{ source: 'Georgia', target: { fontSizeScale: 150 } }] } }
+        })).then(() => true);`);
+        await closePopup(driver);
+        await driver.wait(() => page("return document.querySelector('#stable').style.fontSize === '30px'"), 10000);
+        await page(`
+            window.stableWrites = 0;
+            new MutationObserver(records => { window.stableWrites += records.length; })
+                .observe(document.querySelector('#stable'), { attributes: true, attributeFilter: ['style'] });
+            document.querySelector('nav').classList.toggle('open');
+            document.querySelector('#feed').firstChild.data = 'Update';
+        `);
+        await driver.wait(() => page("return document.querySelector('#feed').style.fontSize === '30px'"), 10000);
+        await page(`
+            document.querySelector('#feed').textContent = ' ';
+            document.querySelector('#nested').firstChild.data = 'Updated child';
+        `);
+        await driver.wait(() => page("return !document.querySelector('#feed').style.fontSize"), 10000);
+        assert.equal(await page("return document.querySelector('#nested').style.fontSize"), '18px');
+        assert.equal(await page('return window.stableWrites'), 0, 'Unrelated paragraphs should not be repainted');
+
+        await page(`
+            const style = document.createElement('style');
+            style.textContent = '#stable { font-family: Arial !important }';
+            document.querySelector('nav').append(style);
+        `);
+        await driver.wait(() => page("return !document.querySelector('#stable').style.fontSize"), 10000);
+        await page("document.querySelector('nav style').remove()");
+        await driver.wait(() => page("return document.querySelector('#stable').style.fontSize === '30px'"), 10000);
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
