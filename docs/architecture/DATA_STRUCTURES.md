@@ -463,6 +463,15 @@ const panelStates = {
 }
 ```
 
+## Body and TMI runtime styles
+
+Each content script keeps a `panelStyles` WeakMap keyed by its panel style
+nodes. Each value holds `{ sheet, config, rules }` with the live stylesheet,
+the applied panel config and an ordered array of `{ selector, declarations }`
+pairs. The rules reflect the latest CSSOM edits even when the node's text is
+older. `fontSizeScaleConfigs` maps panel types with active percentage scaling
+to their configs. Both structures live only in the document.
+
 ## Troubleshooting Storage Issues
 If the extension behaves unexpectedly, clear stored data:
 1. **UI State**: Clear `affoUIState` from browser.storage.local

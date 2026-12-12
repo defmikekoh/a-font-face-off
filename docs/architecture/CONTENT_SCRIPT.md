@@ -24,6 +24,20 @@ The `affoApplyMap` storage change listener resolves the current URL through
 Unrelated hostname or directory changes do not reapply fonts. The popup, toolbar
 visibility/early warming, Quick Pick, and browser action title use the same resolver.
 
+For edits within the same scope, Body and TMI compare each panel with its
+applied inline config or live stylesheet before scheduling walker and font
+readiness work. Observers still track the full entry. Scope transitions,
+forced refreshes, changes to comment exclusions and tracked Sroulette CSS
+targets bypass this shortcut. Scale cleanup only scans for markers when
+the panel previously enabled percentage scaling.
+
+When the owned sheet, selectors and rule count remain stable and neither
+config includes a font-face rule, AFFO edits changed declarations through
+the CSSOM. Other rule changes rebuild the stylesheet text. CSSOM edits leave
+the style node's text unchanged, so `moveAffoStylesToEnd()` writes the latest
+rules back before moving a node that the browser may reparse. Popup USER-origin
+CSS continues to use separate background tracking.
+
 `refreshPathScope()` runs on SPA hooks and background `tabs.onUpdated` URL messages.
 When the selected directory key changes, it removes previous injected CSS, inline
 protection, scaling, and style elements before applying the new entry. Inline

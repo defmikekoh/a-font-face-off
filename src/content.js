@@ -126,6 +126,7 @@
   var sharedDomDebounceTimer = null;
   var pendingMeaningfulRoots = new Set();
   var dynamicMutationJob = null; // serializes yielded subtree scans and queued mutation batches
+  var panelStyles = new WeakMap(); // owned style node → live sheet, applied config and current rules
   var styleOrderChaserObserver = null; // keeps AFFO styles last in non-aggressive mode
   var styleOrderChaserMoving = false;
   var lastReappliedEntry = null; // resolved configs from the most recent page apply
@@ -169,7 +170,7 @@
     if (!signature) return false;
 
     var now = Date.now();
-    if (signature === lastEntryReapplySignature &&
+    if (lastReappliedEntry && signature === lastEntryReapplySignature &&
       now - lastEntryReapplyStartedAt < DUPLICATE_ENTRY_REAPPLY_SUPPRESS_MS) {
       debugLog(`[AFFO Content] Skipping duplicate ${source || 'entry'} reapply within ${DUPLICATE_ENTRY_REAPPLY_SUPPRESS_MS}ms`);
       return true;
@@ -1539,6 +1540,8 @@
   }
 
   function clearFontSizeScale(fontType) {
+    // Both CSS and inline scaling register the type before writing any markers.
+    if (!fontSizeScaleConfigs[fontType]) return;
     delete fontSizeScaleConfigs[fontType];
     try {
       document.querySelectorAll('[' + getFontSizeScaleAttr(fontType, 'scaled') + ']').forEach(function (el) {
@@ -1659,7 +1662,7 @@
         targets = targets.filter(function (el) { return !verification.checked.has(el) || verification.repairs.has(el); });
       }
       if (targets.length) await queueInlineWork(fontSizeScaleSteps(config, fontType, targets), cfg, fontType);
-    } else if (!roots) {
+    } else if (!roots && fontSizeScaleConfigs[fontType]) {
       delete fontSizeScaleConfigs[fontType];
       var previous = document.querySelectorAll('[' + getFontSizeScaleAttr(fontType, 'scaled') + ']');
       if (previous.length) await queueInlineWork((function* () {
@@ -2412,7 +2415,17 @@
     styleOrderChaserMoving = true;
     try {
       nodes.forEach(function (node) {
-        try { if (node.parentNode === head) head.appendChild(node); } catch (_) { }
+        try {
+          if (node.parentNode !== head) return;
+          // Moving a style element reparses its text, discarding CSSOM edits.
+          var applied = panelStyles.get(node);
+          if (applied) {
+            var css = panelCss(applied.config, applied.rules);
+            if (node.textContent !== css) node.textContent = css;
+          }
+          head.appendChild(node);
+          if (applied) applied.sheet = node.sheet;
+        } catch (_) { }
       });
     } finally {
       setTimeout(function () { styleOrderChaserMoving = false; }, 50);
@@ -3009,9 +3022,13 @@
   }
 
   // Shared CSS generation for body and Third Man In modes.
-  // Returns an array of CSS rule strings. Used by both reapplyStoredFontsFromEntry and reapplyStoredFonts.
-  function generateCSSLines(fontConfig, fontType) {
-    var lines = [];
+  // Keep selector identity separate from editable declarations. Browser API
+  // insertions still need the complete CSS string for exact removal.
+  function buildPanelRules(fontConfig, fontType) {
+    var rules = [];
+    function add(selector, declarations) {
+      rules.push({ selector, declarations });
+    }
     var imp = shouldUseAggressive() ? ' !important' : '';
 
     var customAxes = buildAllAxisSettings(fontConfig);
@@ -3042,10 +3059,10 @@
         cssProps.push('font-variation-settings: ' + customAxes.join(', ') + imp);
       }
       if (cssProps.length > 0) {
-        lines.push(generalSelector + ' { ' + cssProps.join('; ') + '; }');
+        add(generalSelector, cssProps.join('; '));
       }
       if (fontConfig.fontColor) {
-        lines.push(colorSelector + ' { color: ' + fontConfig.fontColor + imp + '; }');
+        add(colorSelector, 'color: ' + fontConfig.fontColor + imp);
       }
 
       if (effectiveWeight) {
@@ -3053,16 +3070,16 @@
         if (customAxes.length > 0) {
           weightRule += '; font-variation-settings: ' + customAxes.join(', ') + imp;
         }
-        lines.push(weightSelector + ' { ' + weightRule + '; }');
+        add(weightSelector, weightRule);
         // Bold override — font-weight only; stretch/style inherit from parent
         var boldRule = 'font-weight: 700' + imp;
         if (boldAxes.length > 0) {
           boldRule += '; font-variation-settings: ' + boldAxes.join(', ') + imp;
         }
-        lines.push(joinDropCapExcludedSelectors([
+        add(joinDropCapExcludedSelectors([
           getBodySemanticSelector('strong'),
           getBodySemanticSelector('b')
-        ]) + ' { ' + boldRule + '; }');
+        ]), boldRule);
       }
     } else if (fontType === 'serif' || fontType === 'sans' || fontType === 'mono') {
       var generic = fontType === 'serif' ? 'serif' : fontType === 'mono' ? 'monospace' : 'sans-serif';
@@ -3083,7 +3100,7 @@
         nonBoldProps.push('font-variation-settings: ' + customAxes.join(', ') + imp);
       }
       if (nonBoldProps.length > 0) {
-        lines.push(appendTmiTextExclude('[data-affo-font-type="' + fontType + '"]:not([data-affo-was-bold="true"])') + ' { ' + nonBoldProps.join('; ') + '; }');
+        add(appendTmiTextExclude('[data-affo-font-type="' + fontType + '"]:not([data-affo-was-bold="true"])'), nonBoldProps.join('; '));
       }
 
       // Bold rule — font-weight 700; stretch/style inherit from parent
@@ -3099,10 +3116,10 @@
         var tmiBoldSelector = joinTmiTextExcludedSelectors([
           '[data-affo-font-type="' + fontType + '"][data-affo-was-bold="true"]'
         ]);
-        lines.push(tmiBoldSelector + ' { ' + boldProps.join('; ') + '; }');
+        add(tmiBoldSelector, boldProps.join('; '));
       }
 
-      lines.push(HEADING_SELECTOR + '[data-affo-font-type="' + fontType + '"], ' + HEADING_SELECTOR + ' [data-affo-font-type="' + fontType + '"], [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ', [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ' * { font-family: revert' + imp + '; font-weight: revert' + imp + '; font-stretch: revert' + imp + '; font-style: revert' + imp + '; font-variation-settings: normal' + imp + '; }');
+      add(HEADING_SELECTOR + '[data-affo-font-type="' + fontType + '"], ' + HEADING_SELECTOR + ' [data-affo-font-type="' + fontType + '"], [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ', [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ' *', 'font-family: revert' + imp + '; font-weight: revert' + imp + '; font-stretch: revert' + imp + '; font-style: revert' + imp + '; font-variation-settings: normal' + imp);
 
       // Other properties apply to body text elements
       var otherProps = [];
@@ -3110,14 +3127,14 @@
       if (fontConfig.lineHeight) otherProps.push('line-height: ' + fontConfig.lineHeight + imp);
       if (fontConfig.letterSpacing != null) otherProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em' + imp);
       if (otherProps.length > 0) {
-        lines.push(getThirdManInTextSelector(fontType) + ' { ' + otherProps.join('; ') + '; }');
+        add(getThirdManInTextSelector(fontType), otherProps.join('; '));
       }
       if (fontConfig.fontColor) {
-        lines.push(getThirdManInColorSelector(fontType) + ' { color: ' + fontConfig.fontColor + imp + '; }');
+        add(getThirdManInColorSelector(fontType), 'color: ' + fontConfig.fontColor + imp);
       }
     }
 
-    return lines;
+    return rules;
   }
 
   var HYBRID_GUARD = ':not([data-affo-guard]):not([data-affo-guard] *)';
@@ -5209,7 +5226,57 @@
     return activeTmiTypes.length > 0 ? runElementWalkerAll(activeTmiTypes) : null;
   }
 
-  function applyReadyFontConfig(entry, fontConfig, fontType, css, walkerPromise) {
+  function panelCss(config, rules) {
+    var lines = rules.map(function (rule) { return rule.selector + ' { ' + rule.declarations + '; }'; });
+    if (config.fontFaceRule) lines.unshift(config.fontFaceRule);
+    return lines.join('\n');
+  }
+
+  function applyPanelRules(fontType, config, rules) {
+    var id = 'a-font-face-off-style-' + fontType;
+    var node = document.getElementById(id);
+    var previous = panelStyles.get(node);
+    var sheet = node && node.sheet;
+    if (previous && sheet && previous.sheet === sheet && !config.fontFaceRule && !previous.config.fontFaceRule &&
+        previous.rules.length === rules.length && sheet.cssRules.length === rules.length &&
+        rules.every(function (rule, i) {
+          return previous.rules[i].selector === rule.selector && sheet.cssRules[i].style;
+        })) {
+      rules.forEach(function (rule, i) {
+        if (previous.rules[i].declarations !== rule.declarations) {
+          sheet.cssRules[i].style.cssText = rule.declarations;
+        }
+      });
+    } else if (previous) {
+      // A new selector group needs a reparse but can keep its cascade position.
+      node.textContent = panelCss(config, rules);
+    } else {
+      if (node) node.remove();
+      node = document.createElement('style');
+      node.id = id;
+      node.textContent = panelCss(config, rules);
+      document.head.appendChild(node);
+    }
+    panelStyles.set(node, { sheet: node.sheet, config, rules });
+    ensureNonAggressiveStyleOrderChaser();
+  }
+
+  function panelIsCurrent(entry, type, config) {
+    if (isResolvedSrouletteCssTarget(entry, type) ||
+        (hasFontSizeScale(config) && !fontSizeScaleConfigs[type])) return false;
+    var current;
+    if (shouldUseInlineApply()) {
+      current = inlineConfigs[type] && inlineConfigs[type].fontConfig;
+    } else {
+      var node = document.getElementById('a-font-face-off-style-' + type);
+      var applied = panelStyles.get(node);
+      if (!applied || !node.sheet || applied.sheet !== node.sheet) return false;
+      current = applied.config;
+    }
+    return !!current && JSON.stringify(current) === JSON.stringify(config);
+  }
+
+  function applyReadyFontConfig(entry, fontConfig, fontType, rules, walkerPromise) {
     var scopeGeneration = pathScopeGeneration;
     var readinessPromise = fontConfig.fontName
       ? waitForConfiguredFontReady(fontConfig, fontType)
@@ -5240,34 +5307,31 @@
     }
 
     return readinessForApply.then(async function (readiness) {
-      if (scopeGeneration !== pathScopeGeneration) return false;
+      // Another panel can change while this face is loading. A newer
+      // request for this same panel (including removal) takes precedence.
+      if (scopeGeneration !== pathScopeGeneration || !lastReappliedEntry ||
+          (lastReappliedEntry !== entry && JSON.stringify(lastReappliedEntry[fontType]) !== JSON.stringify(fontConfig))) return false;
       if (!readiness.ready) {
         debugWarn(`[AFFO Content] ${fontType} font was not ready; applying configured CSS with browser fallback:`, readiness.error);
       }
       var viewportAnchor = getPreparedFontSwapAnchor(fontType) ||
         AFFOFontSwapUtils.captureViewportAnchor(document, window);
 
-      if (css) {
+      if (rules.length || fontConfig.fontFaceRule) {
         if (shouldUseInlineApply()) {
           if (walkerPromise) await walkerPromise;
           if (!await applyInlineStyles(fontConfig, fontType)) return false;
-        } else if (isResolvedSrouletteCssTarget(entry, fontType)) {
-          requestSrouletteCssInsert(fontType, css);
-          applyFontSizeScale(fontConfig, fontType);
         } else {
-          var styleId = 'a-font-face-off-style-' + fontType;
-          var existingStyle = document.getElementById(styleId);
-          if (existingStyle) existingStyle.remove();
-
-          var styleEl = document.createElement('style');
-          styleEl.id = styleId;
-          styleEl.textContent = css;
-          document.head.appendChild(styleEl);
-          ensureNonAggressiveStyleOrderChaser();
+          if (isResolvedSrouletteCssTarget(entry, fontType)) {
+            requestSrouletteCssInsert(fontType, panelCss(fontConfig, rules));
+          } else {
+            applyPanelRules(fontType, fontConfig, rules);
+          }
           applyFontSizeScale(fontConfig, fontType);
-          debugLog(`[AFFO Content] Applied ready CSS for ${fontType}:`, css);
         }
       } else {
+        // A scale-only Body setting must retire any previous font rules.
+        document.getElementById('a-font-face-off-style-' + fontType)?.remove();
         applyFontSizeScale(fontConfig, fontType);
       }
 
@@ -5286,24 +5350,20 @@
       syncSrouletteCssTrackingForEntry(entry);
       syncObservedTmiCssTypesFromEntry(entry);
       clearFontSizeScalesNotInEntry(entry);
-      var tmiWalkerPromise = createTmiWalkerPromiseForEntry(entry);
+      // Only storage edits can reuse an applied panel. Startup, scope
+      // transitions and explicit refreshes must be able to rebuild everything.
+      var changed = {};
       ['body', 'serif', 'sans', 'mono'].forEach(function (fontType) {
-        var fontConfig = entry[fontType];
-        if (hasMeaningfulFontConfig(fontConfig)) {
-          debugLog(`[AFFO Content] Reapplying ${fontType} font from storage change:`, fontConfig.fontName);
-
-          // Run element walker for Third Man In mode
-          var isTmi = fontType === 'serif' || fontType === 'sans' || fontType === 'mono';
-          var walkerPromise = isTmi ? tmiWalkerPromise : null;
-
-          var lines = [];
-          if (fontConfig.fontFaceRule) {
-            lines.push(fontConfig.fontFaceRule);
-          }
-          lines = lines.concat(generateCSSLines(fontConfig, fontType));
-          var css = lines.join('\n');
-          applyReadyFontConfig(entry, fontConfig, fontType, css, walkerPromise);
-        }
+        var config = entry[fontType];
+        if (!hasMeaningfulFontConfig(config)) return;
+        if (options && options.storageEdit && panelIsCurrent(entry, fontType, config)) return;
+        changed[fontType] = config;
+      });
+      var walker = createTmiWalkerPromiseForEntry(changed);
+      Object.keys(changed).forEach(function (fontType) {
+        var config = changed[fontType];
+        applyReadyFontConfig(entry, config, fontType, buildPanelRules(config, fontType),
+          fontType === 'body' ? null : walker);
       });
     } catch (e) {
       console.error('[AFFO Content] Error reapplying fonts from storage change:', e);
@@ -5745,7 +5805,7 @@
             // Keep each currently visible AFFO face in place until its replacement
             // is ready; remove only font types that disappeared from the entry.
             removeExistingAffoStylesForStorageChange(effectiveEntry);
-            reapplyStoredFontsFromEntry(effectiveEntry, { skipDuplicateCheck: true });
+            reapplyStoredFontsFromEntry(effectiveEntry, { skipDuplicateCheck: true, storageEdit: !ignoreCommentsMembershipChanged });
           });
         } else {
           removeExistingAffoStylesForStorageChange();

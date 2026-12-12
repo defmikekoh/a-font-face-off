@@ -292,6 +292,63 @@ describe('TMI dynamic-content incremental marking', { concurrency: false }, () =
             'dynamic scaling should not rewrite existing scaled elements');
     });
 
+    it('edits only the changed TMI panel and keeps live rules after a late page stylesheet', async () => {
+        const local = fontName => ({ fontName, fontSource: 'local', letterSpacing: 0, fontWeight: 400 });
+        const edit = sans => writeExtensionStorage({
+            affoApplyMap: { [ORIGIN]: { serif: local('Georgia'), sans, mono: local('Courier') } }
+        });
+        await edit(local('Arial'));
+        await driver.executeScript(`
+            const ids = ['serif', 'sans', 'mono'].map(type => 'a-font-face-off-style-' + type);
+            window.panels = ids.map(id => document.getElementById(id));
+            window.sheets = window.panels.map(node => node.sheet);
+            window.moves = 0;
+            new MutationObserver(rs => {
+                for (const r of rs) for (const n of r.addedNodes) if (ids.includes(n.id)) window.moves++;
+            }).observe(document.head, { childList: true });
+        `);
+        const updated = { ...local('Verdana'), letterSpacing: 0.05, fontWeight: 600 };
+        await edit(updated);
+        const state = await driver.executeScript(`
+            const css = getComputedStyle(document.getElementById('n1'));
+            return { family: css.fontFamily, weight: css.fontWeight, spacing: css.letterSpacing,
+                moves: window.moves, retained: panels.every((node, i) => node.isConnected && node.sheet === sheets[i]),
+                scaled: document.querySelectorAll('[data-affo-scaled-font-size-body]').length };
+        `);
+        assert.match(state.family, /Verdana/);
+        assert.equal(state.weight, '600');
+        assert.ok(Math.abs(parseFloat(state.spacing) - 0.8) < 0.01);
+        assert.equal(state.retained, true);
+        assert.equal(state.moves, 0);
+        assert.equal(state.scaled, 0);
+        await driver.executeScript(`
+            const style = document.createElement('style');
+            style.textContent = '.late { color: red }';
+            document.head.append(style);
+        `);
+        await driver.wait(() => driver.executeScript('return window.moves > 0'), 3000);
+        assert.match(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).fontFamily"), /Verdana/);
+        await edit({ ...updated, fontColor: '#123456' });
+        assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).color"), 'rgb(18, 52, 86)');
+        await edit(updated);
+        assert.notEqual(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).color"), 'rgb(18, 52, 86)');
+    });
+
+    it('updates Body declarations in place and cleans up when switching to scaling alone', async () => {
+        const apply = body => writeExtensionStorage({ affoApplyMap: { [ORIGIN]: { body } } });
+        await apply({ fontName: 'Verdana', fontSource: 'local', lineHeight: 1.4, letterSpacing: 0.04 });
+        await driver.executeScript("window.bodySheet = document.getElementById('a-font-face-off-style-body').sheet");
+        await apply({ fontName: 'Tahoma', fontSource: 'local', lineHeight: 2, letterSpacing: 0 });
+        assert.equal(await driver.executeScript("return bodySheet === document.getElementById('a-font-face-off-style-body').sheet"), true);
+        assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).lineHeight"), '32px');
+        assert.match(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).fontFamily"), /Tahoma/);
+        await apply({ fontSizeScale: 125 });
+        assert.equal(await driver.executeScript("return !!document.getElementById('a-font-face-off-style-body')"), false);
+        assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).fontSize"), '20px');
+        await writeExtensionStorage({ affoApplyMap: {} });
+        assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).fontSize"), '16px');
+    });
+
     it('fails open and restores TMI plus toolbar geometry across repeated reloads', async () => {
         const missingFontName = 'AFFO Missing Remote Face';
         await writeExtensionStorage({
