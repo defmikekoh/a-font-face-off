@@ -114,6 +114,21 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
             await until(() => page.evaluate("getComputedStyle(document.querySelector('#affo-test-a')).fontFamily === 'Georgia'"), 'Arial substitution');
             assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#affo-test-a')).fontSize"), '27px');
             await ruleCount(1);
+            // The observer schedules its work with requestAnimationFrame.
+            await page.send('Page.bringToFront');
+            await page.evaluate(`document.body.insertAdjacentHTML('beforeend',
+                '<section id="affo-collapse" hidden="until-found"><p id="affo-late" style="font-family:Arial">Late</p></section>')`);
+            const listFamilies = () => popup.evaluate("sendMessageToTargetTab({type:'affoLineChange',action:'list'}).then(info=>info.families)");
+            assert.ok((await listFamilies()).includes('Arial'));
+            assert.ok(!(await marked()).includes('affo-late'));
+            await page.evaluate("document.querySelector('#affo-collapse').removeAttribute('hidden')");
+            await until(async () => (await marked()).includes('affo-late'), 'expanded text highlighted');
+            assert.equal(await page.evaluate("document.querySelector('#affo-late').style.fontFamily"), 'Georgia');
+            await page.evaluate("document.querySelector('#affo-collapse').setAttribute('hidden','until-found')");
+            await until(async () => !(await marked()).includes('affo-late'), 'collapsed text unmarked');
+            assert.equal(await page.evaluate("document.querySelector('#affo-late').style.fontFamily"), 'Arial');
+            await popup.send('Page.bringToFront');
+            record('Line Change hidden section reveal and collapse');
             await selectLineSource('Georgia');
             await until(async () => (await marked()).includes('affo-test-g'), 'original Georgia highlighted after substitution');
             assert.ok(!(await marked()).includes('affo-test-a'));

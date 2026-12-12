@@ -258,3 +258,87 @@ test('Line Change isolates text and navigation edits while following stylesheet 
         await teardown(driver, profileDir);
     }
 });
+
+test('Line Change updates collapsed sections and lists original sources without repainting the lead', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    const call = action => popupExec(driver, `return sendMessageToTargetTab({
+        type: 'affoLineChange', action: '${action}', family: 'Arial'
+    })`);
+    const changed = (id, expected) => driver.wait(() => page(
+        `return document.getElementById('${id}').style.fontFamily === '${expected}'`
+    ), 10000);
+    try {
+        await page(`
+            document.body.innerHTML = '<article style="font-family:Arial">' +
+                '<p id="lead">Visible lead</p>' +
+                '<section id="part" hidden="until-found"><p id="story">Story</p>' +
+                '<p style="font-family:Verdana">The longest paragraph determines the preferred family.</p>' +
+                '<section id="child" hidden="until-found"><p id="inner">Inner</p></section></section>' +
+                '<p hidden style="display:block; font-family:Tahoma">Shown</p></article>';
+        `);
+        await openPopup(driver);
+        await popupExec(driver, `return getActiveOrigin().then(scope => browser.storage.local.set({
+            affoApplyMap: { [scope]: { lineChange: [{ source: 'Arial', target: { fontName: 'Georgia', fontSource: 'local' } }] } }
+        })).then(() => true);`);
+        await changed('lead', 'Georgia');
+        await closePopup(driver);
+        await page(`
+            window.leadWrites = 0;
+            new MutationObserver(records => { window.leadWrites += records.length; })
+                .observe(document.querySelector('#lead'), { attributes: true, attributeFilter: ['style'] });
+        `);
+        await openPopup(driver);
+        assert.deepEqual((await call('list')).families, ['Arial', 'Tahoma']);
+        assert.equal(await page("return document.querySelector('#story').style.fontFamily"), '');
+        await page("document.querySelector('#part').removeAttribute('hidden')");
+        await changed('story', 'Georgia');
+        const expanded = await call('list');
+        assert.deepEqual(expanded.families, ['Arial', 'Tahoma', 'Verdana']);
+        assert.equal(expanded.preferredFamily, 'Verdana');
+        assert.equal(await page("return document.querySelector('#inner').style.fontFamily"), '');
+        await page("document.querySelector('#part').setAttribute('hidden', 'until-found')");
+        await changed('story', '');
+        assert.equal((await call('list')).preferredFamily, 'Arial');
+        assert.equal(await page('return window.leadWrites'), 0);
+        await call('toggle');
+        const marked = () => page("return Array.from(CSS.highlights.get('affo-line-change'), range => range.startContainer.parentElement.id)");
+        assert.deepEqual(await marked(), ['lead']);
+        await page("document.querySelector('#part').removeAttribute('hidden')");
+        await driver.wait(async () => (await marked()).includes('story'), 10000);
+        assert.deepEqual(await marked(), ['lead', 'story']);
+        await call('clear');
+        await page("document.querySelector('#child').removeAttribute('hidden')");
+        await changed('inner', 'Georgia');
+        await page("document.querySelector('#part').setAttribute('hidden', 'until-found')");
+        await changed('inner', '');
+        await page("document.querySelector('#inner').textContent = 'Changed inside a closed section'");
+        assert.deepEqual((await call('list')).families, ['Arial', 'Tahoma']);
+
+        await page(`
+            document.querySelector('article').insertAdjacentHTML('beforeend',
+                '<details id="disclosure"><summary id="summary">Hi</summary>' +
+                '<p id="more">More</p></details>');
+        `);
+        await changed('summary', 'Georgia');
+        assert.equal(await page("return document.querySelector('#more').style.fontFamily"), '');
+        await page("document.querySelector('#disclosure').open = true");
+        await changed('more', 'Georgia');
+        await page("document.querySelector('#disclosure').open = false");
+        await changed('more', '');
+        await changed('summary', 'Georgia');
+
+        await page("document.querySelector('#lead').textContent = 'A'");
+        assert.equal((await call('list')).preferredFamily, 'Tahoma');
+        await page(`
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = 'data:text/css,' + encodeURIComponent('#lead { font-family: Verdana !important }');
+            document.head.append(link);
+        `);
+        await changed('lead', '');
+        assert.ok((await call('list')).families.includes('Verdana'));
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});

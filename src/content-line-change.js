@@ -2,6 +2,11 @@
 (() => {
     'use strict';
     const painted = new Map();
+    // Track the original family, including unmatched text. A list request must
+    // never mistake a replacement font for a new source.
+    const sources = new Map();
+    let sourcesReady = false;
+    let sourceSummary;
     const highlightName = 'affo-line-change';
     let highlightFamily = '';
     let rules = [];
@@ -13,6 +18,8 @@
     let pendingFrame;
     let pendingScan;
     const scanBudgetMs = 8;
+    const startupQuietMs = 150;
+    let lastGlobalChange = -Infinity;
     const android = /Android/i.test(navigator.userAgent);
     const scrollQuietMs = 150;
     let lastScroll = -Infinity;
@@ -27,11 +34,44 @@
     const deckAttrs = ['id', 'class', 'data-testid', 'itemprop', 'name'];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
     let pendingRoots = new Set();
-    let additionsOnly = true;
+    let canYield = true;
 
     function affectsStyles(node) {
         return node.nodeType === 1 && (node.matches('style,link') || !!node.querySelector('style,link'));
     }
+
+    function isCollapsed(el) {
+        if (!el.hasAttribute('hidden')) return false;
+        const css = getComputedStyle(el);
+        // hidden="until-found" can return nonempty descendant client rects.
+        // Respect pages that explicitly make a hidden element visible.
+        return css.display === 'none' || css.contentVisibility === 'hidden';
+    }
+
+    // A closed disclosure still shows its first summary.
+    function hiddenByDetails(node) {
+        const parent = node.parentElement;
+        return parent?.tagName === 'DETAILS' && !parent.open &&
+            (node.nodeType !== 1 || !node.matches('summary:first-of-type'));
+    }
+
+    function insideCollapsed(root) {
+        for (let el = root; el; el = el.parentElement) {
+            if (isCollapsed(el) || hiddenByDetails(el)) return true;
+        }
+        return false;
+    }
+
+    function filterText(node) {
+        if (hiddenByDetails(node)) return NodeFilter.FILTER_REJECT;
+        if (node.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+        return isCollapsed(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    }
+
+    // A link can finish loading after the mutation that inserted it.
+    document.addEventListener('load', event => {
+        if ((rules.length || highlightFamily) && event.target.matches?.('link[rel~="stylesheet"]')) schedule();
+    }, true);
 
     function isTextEdit(record) {
         return record.type === 'characterData' || (record.type === 'childList' &&
@@ -44,6 +84,11 @@
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (el?.closest(toolbarSelector)) continue;
             if (isChatGpt && !affectsChatGptContent(record)) continue;
+            // Metadata, scripts and our own @font-face declarations do not
+            // change the source families of existing text.
+            if (record.type === 'childList' && el === document.head &&
+                [...record.addedNodes, ...record.removedNodes].every(node =>
+                    !affectsStyles(node) || node.matches('style[id^="affo-fontface-"]'))) continue;
             // Static UI subtrees cannot own replacements. Stylesheet changes
             // inside them can still affect text elsewhere on the page.
             if (!isChatGpt && el?.closest('nav,button,select,textarea') &&
@@ -51,6 +96,14 @@
                 !Array.from(record.removedNodes).some(affectsStyles)) continue;
 
             const paragraph = el?.closest('p');
+            if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'attributes' &&
+                (record.attributeName === 'hidden' || (record.attributeName === 'open' && el.tagName === 'DETAILS')) &&
+                document.body?.contains(el) && !hasPaintedAncestor(el)) {
+                // Restore only this branch on collapse. A newly revealed
+                // branch without previous styles may yield between frames.
+                schedule(el, record.attributeName === 'hidden' && !el.hasAttribute('hidden') && !painted.has(el));
+                continue;
+            }
             if (!paragraph && !highlightFamily && !isChatGpt && document.body?.contains(el) &&
                 !el.closest('style') && isTextEdit(record)) {
                 // Reclassify the owner together with any painted inheritance
@@ -167,11 +220,13 @@
             Array.from(record.removedNodes).some(node => chatGptScanRoots.some(root => node.contains(root)));
     }
 
-    function schedule(root, addition = false) {
-        if (!root) pendingRoots = null;
-        else if (pendingRoots) {
+    function schedule(root, fresh = false) {
+        if (!root) {
+            pendingRoots = null;
+            if (pendingScan) lastGlobalChange = performance.now();
+        } else if (pendingRoots) {
             pendingRoots.add(root);
-            if (!addition) additionsOnly = false;
+            if (!fresh) canYield = false;
         }
         if (android && document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', queueFrame, { once: true });
@@ -211,13 +266,10 @@
             if (!pendingScan) {
                 const scopeRoots = collapseRoots(pendingRoots);
                 pendingRoots = new Set();
-                const inserted = additionsOnly;
-                additionsOnly = true;
+                const fresh = canYield;
+                canYield = true;
                 if (android && rules.length && !highlightFamily && document.body) {
-                    if (!scopeRoots && !painted.size) pendingScan = scanInitialPage();
-                    // Only fresh additions can yield without showing original
-                    // fonts between restoration and repaint of existing text.
-                    else if (scopeRoots && inserted) pendingScan = scanSteps(false, scopeRoots, true);
+                    if (scopeRoots ? fresh : !painted.size) pendingScan = scanFreshContent(scopeRoots);
                 }
                 if (!pendingScan) {
                     scan(false, scopeRoots);
@@ -260,11 +312,13 @@
                 for (const child of root.querySelectorAll('*')) restoreElement(child);
             }
         } else {
+            sources.clear();
             for (const element of painted.keys()) restoreElement(element);
         }
     }
 
     function restoreElement(element) {
+        sources.delete(element);
         const originals = painted.get(element);
         if (!originals) return;
         for (const [prop, original] of originals) {
@@ -299,29 +353,59 @@
         }
     }
 
+    function sourceState() {
+        if (!sourceSummary) {
+            const coverage = new Map();
+            for (const { name, key, characters } of sources.values()) {
+                const family = coverage.get(key) || { name, characters: 0 };
+                family.characters += characters;
+                coverage.set(key, family);
+            }
+            const ranked = [...coverage.values()]
+                .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name));
+            sourceSummary = {
+                families: ranked.map(family => family.name).sort(),
+                preferredFamily: ranked[0]?.name || ''
+            };
+        }
+        return { ...sourceSummary, highlightFamily, rules, scope };
+    }
+
+    function listSources() {
+        if (!sourcesReady || pendingScan || !pendingRoots) return scan(true);
+        if (pendingRoots.size) return scan(true, collapseRoots(pendingRoots));
+        return sourceState();
+    }
+
     function scan(list = false, roots = null) {
         pendingScan = null;
         pendingRoots = new Set();
-        additionsOnly = true;
+        canYield = true;
         document.removeEventListener('DOMContentLoaded', queueFrame);
         clearTimeout(scrollTimer);
         scrollTimer = 0;
         cancelAnimationFrame(pendingFrame);
         pendingFrame = 0;
         observer.disconnect();
-        return scanSteps(list, roots, false).next().value;
+        return scanSteps({ list, roots }).next().value;
     }
 
-    // Synchronous callers drain this in one step. The initial Android pass
-    // pauses at element boundaries and finishes source reads before any writes.
-    function* scanInitialPage() {
+    // Give visible paragraphs priority on Android startup and when a long
+    // section is revealed. Never paint outside the queued branch.
+    function* scanFreshContent(roots) {
+        const previousCount = painted.size;
+        restoreStyles(roots);
+        // Rapid collapse/reopen can leave existing replacements in the branch.
+        // Keep their restoration and repaint in the same frame.
+        const chunked = painted.size === previousCount;
         const firstParagraphs = new Set();
-        if (!isChatGpt) {
+        const branch = roots?.size === 1 ? roots.values().next().value : null;
+        if (chunked && !isChatGpt && (!roots || branch?.querySelector('p'))) {
             // Hit testing bounds the discovery cost even on very long articles.
             for (const x of [0.3, 0.7]) {
                 for (const y of [0.1, 0.3, 0.5, 0.7, 0.9]) {
                     const paragraph = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)?.closest('p');
-                    if (!paragraph || firstParagraphs.has(paragraph)) continue;
+                    if (!paragraph || firstParagraphs.has(paragraph) || (branch && !branch.contains(paragraph))) continue;
                     // A text-owning ancestor could itself be replaced. Classify
                     // that inheritance chain together in the normal page pass.
                     let independent = true;
@@ -336,14 +420,29 @@
                 }
             }
         }
-        if (firstParagraphs.size) yield* scanSteps(false, firstParagraphs, true, null, true);
-        yield* scanSteps(false, null, true, firstParagraphs);
+        if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true });
+        // Layout during the viewport pass can span several frames. Give the
+        // main traversal its own quiet window before consuming the retry.
+        if (!roots) lastGlobalChange = performance.now();
+        const stale = yield* scanSteps({ roots, chunked, alreadyScanned: firstParagraphs, restartable: !roots });
+        if (stale) {
+            // A global change during startup invalidated the read phase. Only
+            // the viewport has been painted. Refresh it atomically, then do
+            // one budgeted pass instead of painting and restoring stale text.
+            // Limit this to one restart so a busy page cannot starve the scan.
+            pendingRoots = new Set();
+            canYield = true;
+            restoreStyles(null);
+            if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, firstBatch: true });
+            yield* scanSteps({ chunked: true, alreadyScanned: firstParagraphs });
+        }
     }
 
-    function* scanSteps(list, roots, chunked, alreadyScanned = null, firstBatch = false) {
-        if (!alreadyScanned) restoreStyles(roots);
-        const families = new Map();
-        const familyCoverage = new Map();
+    function* scanSteps({ list = false, roots = null, chunked = false,
+        alreadyScanned = null, firstBatch = false, restartable = false }) {
+        sourcesReady = false;
+        sourceSummary = null;
+        if (!alreadyScanned && !firstBatch) restoreStyles(roots);
         const active = !!(rules.length || highlightFamily);
         chatGptScanRoots = [];
         if ((active || list) && document.body) {
@@ -373,10 +472,17 @@
             const ancestorCache = new WeakMap();
             if (isChatGpt) chatGptScanRoots = AFFOSiteDetection.getVisibleChatGptContentRoots(document);
             for (const root of roots || (isChatGpt ? chatGptScanRoots : [document.body])) {
-                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                if (!root.isConnected || insideCollapsed(root)) continue;
+                const walker = root.matches('details:not([open])') || root.querySelector('[hidden],details:not([open])')
+                    ? document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, filterText)
+                    : document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
                 let node;
                 while ((node = walker.nextNode())) {
                     if (chunked) yield;
+                    // Coalesce a burst of page setup before spending the one
+                    // retry. A long, obsolete traversal need not run to the end.
+                    if (restartable && pendingRoots === null &&
+                        performance.now() - lastGlobalChange >= startupQuietMs) return true;
                     const el = node.parentElement;
                     if (alreadyScanned?.size && alreadyScanned.has(el?.closest('p'))) continue;
                     if (!node.data.trim() || !el?.style) continue;
@@ -387,6 +493,7 @@
                     groups.get(el).push(node);
                 }
             }
+            if (restartable && pendingRoots === null) return true;
             const ranges = [];
             const changes = new Map();
             // Finish all computed-style reads before changing an inherited family.
@@ -403,13 +510,8 @@
                 const match = matchFamily(css.fontFamily);
                 if (!match) continue;
                 const { name, key, config, props } = match;
-                if (list) {
-                    families.set(key, name);
-                    const readableCharacters = nodes.reduce((total, text) => total + (text.data.match(/\S/g) || []).length, 0);
-                    const coverage = familyCoverage.get(key) || { name, characters: 0 };
-                    coverage.characters += readableCharacters;
-                    familyCoverage.set(key, coverage);
-                }
+                const characters = nodes.reduce((total, text) => total + text.data.replace(/\s/g, '').length, 0);
+                sources.set(el, { name, key, characters });
                 if (match.preserved) continue;
                 if (props) {
                     // Scaling and inherited child overrides are per element.
@@ -444,7 +546,7 @@
             for (const [el, props] of [...changes]) {
                 for (const child of el.children) {
                     if (chunked) yield;
-                    if (!child.style) continue;
+                    if (!child.style || isCollapsed(child) || hiddenByDetails(child)) continue;
                     const own = changes.get(child) || {};
                     let css;
                     for (const prop in props) {
@@ -458,6 +560,7 @@
                     if (css) changes.set(child, own);
                 }
             }
+            if (restartable && pendingRoots === null) return true;
             for (const [el, props] of changes) {
                 if (chunked) yield;
                 if (!el.isConnected) continue;
@@ -484,13 +587,17 @@
         }
         updateClearControl();
         if (active) observePage();
-        const preferredFamily = [...familyCoverage.values()]
-            .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name))[0]?.name || '';
-        return { families: [...families.values()].sort(), preferredFamily, highlightFamily, rules, scope };
+        sourcesReady = active;
+        const result = list ? sourceState() : undefined;
+        if (!active) {
+            sources.clear();
+            sourceSummary = null;
+        }
+        return result;
     }
 
     function observePage() {
-        const attributeFilter = ['class', 'style', 'hidden'];
+        const attributeFilter = ['class', 'style', 'hidden', 'open'];
         if (isChatGpt) attributeFilter.push('role');
         observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter });
     }
@@ -547,7 +654,7 @@
             if (msg.action === 'toggle') highlightFamily = highlightFamily === msg.family ? '' : msg.family;
             if (msg.action === 'select') highlightFamily = msg.family;
             if (msg.action === 'clear') highlightFamily = '';
-            respond(scan(true));
+            respond(msg.action === 'list' ? listSources() : scan(true));
         }).catch(error => respond({ error: error.message }));
         return true;
     });

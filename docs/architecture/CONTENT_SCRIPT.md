@@ -182,7 +182,24 @@ Georgia does not make that text eligible for a Georgia rule.
 Each scan caches parsed family stacks and preserved-font checks by the full
 computed family string. It builds inline properties once per matching rule and
 copies them before applying element-specific scaling and inherited overrides.
-The caches expire at the end of the scan.
+These parsing and property caches expire at the end of the scan.
+
+While rules or highlights are active, a separate document-local map records
+each visible text owner's original family and non-whitespace character count.
+The popup can request the family list and most common family without restoring
+styles or measuring the page again. A partial scan replaces the entries under
+its roots. A full scan clears the map. A list request drains pending edits or
+restarts an incomplete scan before returning results. Without rules or a
+highlight, each list request measures the current document and releases the map.
+
+The text walker prunes collapsed `hidden` subtrees, including
+`hidden="until-found"` with computed `content-visibility: hidden`. Descendants
+can still report layout rectangles in this state. CSS overrides that make the
+element visible are respected. A closed `details` retains its first summary.
+Changes to `hidden` or a disclosure's `open` attribute update the affected
+branch. A paragraph, painted ancestor, active highlight or ChatGPT scope can
+require a broader pass. Families found only in closed sections appear in the
+picker after expansion.
 
 Text-only edits outside paragraphs rescan the text owner and its painted
 ancestor chain. Changes inside excluded navigation, buttons, selects and
@@ -196,8 +213,16 @@ On Android, the initial apply samples viewport points for visible paragraphs and
 processes those paragraphs first. Paragraphs with a text-owning ancestor stay in
 the main pass so inherited styles are measured together. The main pass skips the
 paragraphs already processed. Both phases share the 8 ms per-frame budget and
-pause during scrolling. Fresh subtree insertions use the same budget when
-they can be styled independently. Mutations during a scan queue another pass.
+pause during scrolling. Fresh insertions and newly revealed hidden sections
+use the same budget when they can be styled independently. A single newly
+revealed branch with paragraphs also prioritizes visible paragraphs inside it.
+Most mutations during a scan queue another pass. If a global mutation
+invalidates startup measurements before the main write phase, the scanner
+discards them once, refreshes the viewport and retries in chunks. A long,
+invalidated traversal can stop early after 150 ms without another global
+change. The one-retry limit allows progress on pages with continuous
+updates. Head metadata and AFFO font-face insertions skip rescans.
+Stylesheet loads trigger a refresh.
 Existing replacements are restored, measured and repainted in one callback to
 avoid showing original fonts between frames. ChatGPT uses its existing content
 roots for the full pass.
