@@ -122,6 +122,7 @@
     }
 
     const observer = new MutationObserver(records => {
+        let reveal;
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (el?.closest(toolbarSelector)) continue;
@@ -161,7 +162,9 @@
                 if (record.attributeName === 'hidden' && reuseSection(el)) continue;
                 // Restore only this branch on collapse. A newly revealed
                 // branch without previous styles may yield between frames.
-                schedule(el, record.attributeName === 'hidden' && !el.hasAttribute('hidden') && !painted.has(el));
+                const fresh = record.attributeName === 'hidden' && !el.hasAttribute('hidden') && !painted.has(el);
+                if (fresh) reveal = el;
+                schedule(el, fresh);
                 continue;
             }
             if (!paragraph && !highlightFamily && !isChatGpt && document.body?.contains(el) &&
@@ -197,7 +200,27 @@
             }
             schedule(paragraph);
         }
+        // Start a single fresh reveal before the next paint. Wait until all
+        // records are queued so a simultaneous edit can force a normal rescan.
+        if (reveal && android && pendingFrame && !pendingScan && canYield &&
+            pendingRoots?.size === 1 && pendingRoots.has(reveal) &&
+            performance.now() - lastScroll >= scrollQuietMs && untrackedBranch(reveal)) {
+            cancelAnimationFrame(pendingFrame);
+            pendingScan = scanFreshContent(pendingRoots, true);
+            pendingRoots = new Set();
+            runFrame();
+        }
     });
+
+    function untrackedBranch(root) {
+        // Bound synchronous work during mutation delivery. A tracked owner
+        // needs the normal restore pass, including on a rapid close/reopen.
+        if (painted.size + sources.size + closedSections.size > 512) return false;
+        for (const map of [painted, sources, closedSections]) {
+            for (const el of map.keys()) if (root.contains(el)) return false;
+        }
+        return true;
+    }
 
     function hasPaintedAncestor(el) {
         for (let parent = el.parentElement; parent; parent = parent.parentElement) {
@@ -330,41 +353,44 @@
 
     function queueFrame() {
         if (pendingFrame || resumeTimer) return;
-        pendingFrame = requestAnimationFrame(() => {
-            pendingFrame = 0;
-            const remaining = lastScroll + scrollQuietMs - performance.now();
-            if (remaining > 0) {
-                return resumeAfter(remaining);
+        pendingFrame = requestAnimationFrame(runFrame);
+    }
+
+    function runFrame() {
+        pendingFrame = 0;
+        const remaining = lastScroll + scrollQuietMs - performance.now();
+        if (remaining > 0) {
+            return resumeAfter(remaining);
+        }
+        if (!pendingScan) {
+            const scopeRoots = collapseRoots(pendingRoots);
+            pendingRoots = new Set();
+            const fresh = canYield;
+            canYield = true;
+            if (android && rules.length && !highlightFamily && document.body) {
+                if (scopeRoots ? fresh : !painted.size) pendingScan = scanFreshContent(scopeRoots);
             }
             if (!pendingScan) {
-                const scopeRoots = collapseRoots(pendingRoots);
-                pendingRoots = new Set();
-                const fresh = canYield;
-                canYield = true;
-                if (android && rules.length && !highlightFamily && document.body) {
-                    if (scopeRoots ? fresh : !painted.size) pendingScan = scanFreshContent(scopeRoots);
-                }
-                if (!pendingScan) {
-                    scan(false, scopeRoots);
-                    return;
-                }
+                scan(false, scopeRoots);
+                return;
             }
-            // Observe page mutations between frames, but exclude our own writes.
-            observer.disconnect();
-            const deadline = performance.now() + scanBudgetMs;
-            let step;
-            do {
-                step = pendingScan.next();
-                // A timed yield leaves mutation observation active between polls.
-                if (!step.done && step.value) {
-                    observePage();
-                    return resumeAfter(step.value);
-                }
-            } while (!step.done && performance.now() < deadline);
-            if (step.done) pendingScan = null;
-            else observePage();
-            if (pendingScan || pendingRoots === null || pendingRoots.size) queueFrame();
-        });
+        }
+        // Observe page mutations between frames, but exclude our own writes.
+        observer.disconnect();
+        const deadline = performance.now() + scanBudgetMs;
+        let step;
+        do {
+            step = pendingScan.next();
+            if (step.value === 'frame') break;
+            // A timed yield leaves mutation observation active between polls.
+            if (!step.done && step.value) {
+                observePage();
+                return resumeAfter(step.value);
+            }
+        } while (!step.done && performance.now() < deadline);
+        if (step.done) pendingScan = null;
+        else observePage();
+        if (pendingScan || pendingRoots === null || pendingRoots.size) queueFrame();
     }
 
     if (android) {
@@ -472,35 +498,46 @@
 
     // Give visible paragraphs priority on Android startup and when a long
     // section is revealed. Never paint outside the queued branch.
-    function* scanFreshContent(roots) {
+    function* scanFreshContent(roots, reveal = false) {
+        const branch = roots?.size === 1 ? roots.values().next().value : null;
         const previousCount = painted.size;
-        restoreStyles(roots);
+        if (!reveal) restoreStyles(roots);
         // Rapid collapse/reopen can leave existing replacements in the branch.
         // Keep their restoration and repaint in the same frame.
         const chunked = painted.size === previousCount;
         const firstParagraphs = new Set();
-        const branch = roots?.size === 1 ? roots.values().next().value : null;
-        if (chunked && !isChatGpt && (!roots || branch?.querySelector('p'))) {
-            // Hit testing bounds the discovery cost even on very long articles.
-            for (const x of [0.3, 0.7]) {
-                for (const y of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-                    const paragraph = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)?.closest('p');
-                    if (!paragraph || firstParagraphs.has(paragraph) || (branch && !branch.contains(paragraph))) continue;
-                    // A text-owning ancestor could itself be replaced. Classify
-                    // that inheritance chain together in the normal page pass.
-                    let independent = true;
-                    for (let el = paragraph.parentElement; el; el = el.parentElement) {
-                        if (el.tagName === 'P' || Array.from(el.childNodes).some(node =>
-                            node.nodeType === 3 && node.data.trim())) {
-                            independent = false;
-                            break;
+        function independent(paragraph) {
+            // Measure text-owning ancestors and their children together.
+            for (let el = paragraph.parentElement; el; el = el.parentElement) {
+                if (el.tagName === 'P' || Array.from(el.childNodes).some(node =>
+                    node.nodeType === 3 && node.data.trim())) return false;
+            }
+            return true;
+        }
+        if (chunked && !isChatGpt && (!roots || branch)) {
+            // Start the section lead before hit testing the whole viewport.
+            const lead = branch?.querySelector('p');
+            if (reveal && lead && independent(lead)) {
+                firstParagraphs.add(lead);
+                yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true, reveal: true });
+                // Hit testing needs layout. Let the browser render the lead first.
+                yield 'frame';
+            }
+            const visible = new Set();
+            if (!roots || lead) {
+                for (const x of [0.3, 0.7]) {
+                    for (const y of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+                        const paragraph = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)?.closest('p');
+                        if (!paragraph || firstParagraphs.has(paragraph) || (branch && !branch.contains(paragraph))) continue;
+                        if (independent(paragraph)) {
+                            firstParagraphs.add(paragraph);
+                            visible.add(paragraph);
                         }
                     }
-                    if (independent) firstParagraphs.add(paragraph);
                 }
             }
+            if (visible.size) yield* scanSteps({ roots: visible, chunked: true, firstBatch: true });
         }
-        if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true });
         // Mobile Wikipedia moves article text into collapsible sections after
         // parsing. Keep the viewport styled while the page builds those wrappers.
         if (!roots && !waitedForMinerva && isWikipedia &&
@@ -540,7 +577,7 @@
     }
 
     function* scanSteps({ list = false, roots = null, chunked = false,
-        alreadyScanned = null, firstBatch = false, restartable = false }) {
+        alreadyScanned = null, firstBatch = false, restartable = false, reveal = false }) {
         sourcesReady = false;
         sourceSummary = null;
         if (!alreadyScanned && !firstBatch) restoreStyles(roots);
@@ -602,7 +639,8 @@
                 if (chunked) yield;
                 const css = getComputedStyle(el);
                 if (css.visibility !== 'visible') continue;
-                if (!el.getClientRects().length) {
+                // On reveal, test for a box without forcing layout of the entire section.
+                if (reveal ? !el.checkVisibility() : !el.getClientRects().length) {
                     if (css.display !== 'contents') continue;
                     const range = document.createRange();
                     range.selectNodeContents(el);

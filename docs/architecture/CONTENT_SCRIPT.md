@@ -238,6 +238,16 @@ paragraphs already processed. Both phases share the 8 ms per-frame budget and
 pause during scrolling. Fresh insertions and newly revealed hidden sections
 use the same budget when they can be styled independently. A single newly
 revealed branch with paragraphs also prioritizes visible paragraphs inside it.
+
+For an isolated Android reveal, Line Change starts the first chunk at the end
+of mutation delivery when scrolling is quiet and no scan is active. It checks
+at most 512 entries across painted elements, sources and parked sections to
+confirm the branch needs no restoration. Larger maps or any overlap keep the
+normal scheduled path. An independent first paragraph gets its own pass using
+`checkVisibility()` to avoid requesting geometry before styling. The existing
+range check still handles `display: contents`. Viewport hit testing resumes on
+the next frame. Both the viewport and the main pass skip that paragraph.
+
 On mobile Wikipedia with the Minerva collapsible layout, the first full
 Android scan lets the page wrap sections after styling the viewport. It checks
 every 75 ms, waiting for section wrappers and 150 ms without a global change,
