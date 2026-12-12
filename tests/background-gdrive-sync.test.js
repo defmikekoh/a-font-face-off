@@ -1831,8 +1831,8 @@ describe('WebDAV sync conflict recovery and concurrent local edits', () => {
         const before = harness.calls.put.length;
         assert.equal((await harness.runSync()).ok, true);
         const puts = harness.calls.put.slice(before).filter((call) => call.name === 'favorites.json');
-        assert.equal(puts.length, 2);
-        assert.equal(puts[1].ifMatch, '"changed-etag-same-content"');
+        assert.equal(puts.length, 1);
+        assert.equal(puts[0].ifMatch, '"changed-etag-same-content"');
         assert.deepEqual(harness.remote.files['favorites.json'], favorites('NextLocal'));
         assert.equal(failures(harness).length, 0);
         assert.equal(harness.remote.files['sync-manifest.json'].items['favorites.json'].remoteHash, undefined);
@@ -1882,14 +1882,172 @@ describe('WebDAV sync conflict recovery and concurrent local edits', () => {
         assert.equal(harness.storageData.affoSyncMeta.items['favorites.json'].remoteRev, 'webdav-etag:"already-uploaded"');
     });
 
-    it('bounds retries and keeps both copies when a whole-file conflict cannot be resolved safely', async () => {
+    const addFavorite = (values, name) => ({
+        affoFavorites: { ...values.affoFavorites, ...favorites(name).affoFavorites },
+        affoFavoritesOrder: [...values.affoFavoritesOrder, name],
+    });
+
+    for (const remoteTime of [200, 5000]) {
+        it(`merges independent favorites with a remote timestamp of ${remoteTime} and retries a mid-upload edit`, async () => {
+            let raced = false;
+            const harness = createWebDavHarness({
+                remoteFiles: files(100, 'Original'), remoteEtags: etags(),
+                clock: class extends Date { static now() { return 1000; } },
+                onPut({ name, remote }) {
+                    if (name !== 'favorites.json' || raced) return;
+                    raced = true;
+                    remote.files[name] = addFavorite(remote.files[name], 'Third');
+                    remote.etags[name] = '"third"';
+                },
+            });
+            assert.equal((await harness.runSync()).ok, true);
+            await harness.editLocal(addFavorite(favorites('Original'), 'Local'));
+            harness.remote.files['favorites.json'] = addFavorite(favorites('Original'), 'Second');
+            harness.remote.etags['favorites.json'] = '"second"';
+            harness.remote.files['sync-manifest.json'].items['favorites.json'].modified = remoteTime;
+            assert.equal((await harness.runSync()).ok, true);
+            const expected = ['Original', 'Second', 'Third', 'Local'];
+            assert.deepEqual(harness.storageData.affoFavoritesOrder, expected);
+            assert.deepEqual(harness.remote.files['favorites.json'].affoFavoritesOrder, expected);
+            assert.deepEqual(harness.calls.put.filter(c => c.name === 'favorites.json').map(c => c.ifMatch),
+                ['"second"', '"third"']);
+            assert.equal(harness.remote.files['sync-manifest.json'].favoritesBaseline, undefined);
+            assert.equal((await harness.runSync()).ok, true);
+            assert.equal(harness.calls.put.filter(c => c.name === 'favorites.json').length, 2);
+        });
+    }
+
+    it('upgrades a verified hash and refuses conflicting edits to the same favorite', async () => {
+        const harness = createWebDavHarness({ remoteFiles: files(), remoteEtags: etags() });
+        await harness.runSync();
+        delete harness.storageData.affoSyncMeta.favoritesBaseline;
+        assert.equal((await harness.runSync()).ok, true);
+        assert.deepEqual(harness.storageData.affoSyncMeta.favoritesBaseline, favorites('Remote'));
+        const local = favorites('Remote');
+        local.affoFavorites.Remote.fontSize = 16;
+        await harness.editLocal(local);
+        harness.remote.files['favorites.json'].affoFavorites.Remote.fontSize = 19;
+        harness.remote.etags['favorites.json'] = '"other"';
+        const result = await harness.runSync();
+        assert.equal(result.ok, false);
+        assert.match(result.error, /Conflicting edits to “Remote”/);
+        assert.equal(harness.storageData.affoFavorites.Remote.fontSize, 16);
+        assert.equal(harness.remote.files['favorites.json'].affoFavorites.Remote.fontSize, 19);
+        assert.equal((await harness.runSync({ mode: 'push' })).ok, true);
+        assert.equal(harness.remote.files['favorites.json'].affoFavorites.Remote.fontSize, 16);
+        assert.equal((await harness.runSync()).ok, true);
+    });
+
+    it('stops after one rejected PUT for divergent custom CSS and identifies the file', async () => {
+        const name = 'custom-fonts.css';
+        const harness = createWebDavHarness({
+            localSeed: { affoCustomFontsCss: 'local', affoSyncMeta: {
+                items: { [name]: { modified: 200, remoteRev: 'webdav-etag:"old"' } },
+            } },
+            remoteFiles: { 'sync-manifest.json': { items: { [name]: { modified: 100 } } }, [name]: 'remote' },
+            remoteEtags: { [name]: '"new"' },
+        });
+        const result = await harness.runSync();
+        assert.equal(result.ok, false);
+        assert.match(result.error, /custom-fonts.css.*Both copies kept/);
+        assert.equal(harness.calls.put.filter(call => call.name === name).length, 1);
+        assert.equal(harness.storageData.affoCustomFontsCss, 'local');
+        assert.equal(harness.remote.files[name], 'remote');
+    });
+
+    it('preserves both versions on edit/delete and saves a local diagnostic across successful runs', async () => {
+        const harness = createWebDavHarness({ remoteFiles: files(), remoteEtags: etags() });
+        await harness.runSync();
+        await harness.editLocal({ affoFavorites: {}, affoFavoritesOrder: [] });
+        harness.remote.files['favorites.json'].affoFavorites.Remote.fontSize = 18;
+        harness.remote.etags['favorites.json'] = '"changed"';
+        const result = await harness.runSync();
+        assert.equal(result.ok, false);
+        assert.match(result.error, /Conflicting edits to “Remote”/);
+        assert.deepEqual(harness.storageData.affoFavorites, {});
+        assert.equal(harness.remote.files['favorites.json'].affoFavorites.Remote.fontSize, 18);
+        const saved = harness.storageData.affoSyncMeta.lastError;
+        assert.equal(saved.message, result.error);
+        assert.ok(saved.at > 0);
+        assert.equal((await harness.runSync({ mode: 'pull' })).ok, true);
+        assert.equal((await harness.runSync()).ok, true);
+        assert.deepEqual(harness.storageData.affoSyncMeta.lastError, saved);
+        assert.equal(harness.remote.files['sync-manifest.json'].lastError, undefined);
+    });
+
+    it('retains pending edits on a second device when pushing unchanged favorites', async () => {
+        const a = createWebDavHarness({ remoteFiles: files(), remoteEtags: etags() });
+        const b = createWebDavHarness({ remoteFiles: files(), remoteEtags: etags() });
+        await a.runSync();
+        await b.runSync();
+        await b.editLocal(favorites('Pending'));
+        await a.editLocal(favorites('Temporary'));
+        await a.editLocal(favorites('Remote'));
+        assert.equal((await a.runSync({ mode: 'push' })).ok, true);
+        assert.equal(a.remote.files['sync-manifest.json'].items['favorites.json'].modified, 100);
+        assert.equal(a.storageData.affoSyncMeta.items['favorites.json'].modified, 100);
+        assert.equal((await a.runSync()).ok, true);
+        assert.equal(a.calls.put.some(c => c.name === 'favorites.json'), false);
+        b.remote.files = a.remote.files;
+        b.remote.etags = a.remote.etags;
+        assert.equal((await b.runSync()).ok, true);
+        assert.deepEqual(b.remote.files['favorites.json'], favorites('Pending'));
+    });
+
+    it('preserves map and list tombstones through push and a stale device merge', async () => {
+        const meta = { version: 1, byOrigin: { 'gone.example': { modified: 100, deletedAt: 100 } } };
+        const a = createWebDavHarness({
+            localSeed: { affoAggressiveDomains: [] },
+            remoteFiles: { ...files(), 'domains.json': {}, 'domains-meta.json': meta,
+                'aggressive-domains.json': [], 'aggressive-domains-meta.json': meta },
+        });
+        assert.equal((await a.runSync({ mode: 'push' })).ok, true);
+        for (const key of ['domains-meta.json', 'aggressive-domains-meta.json']) {
+            assert.deepEqual(a.remote.files[key], meta);
+        }
+        const stale = { version: 1, byOrigin: { 'gone.example': { modified: 50 } } };
+        const b = createWebDavHarness({
+            localSeed: { affoApplyMap: { 'gone.example': { body: { fontName: 'Old' } } },
+                affoApplyMapMeta: stale, affoAggressiveDomains: ['gone.example'], affoAggressiveDomainsMeta: stale },
+            remoteFiles: a.remote.files, remoteEtags: a.remote.etags,
+        });
+        assert.equal((await b.runSync()).ok, true);
+        assert.deepEqual(b.storageData.affoApplyMap, {});
+        assert.deepEqual(b.storageData.affoAggressiveDomains, []);
+    });
+
+    it('reports a missing advertised file without clearing local data or advancing lastSync', async () => {
+        const harness = createWebDavHarness({
+            localSeed: seed(), remoteFiles: { 'sync-manifest.json': files(500)['sync-manifest.json'] },
+        });
+        for (const mode of ['merge', 'pull']) {
+            const result = await harness.runSync({ mode });
+            assert.equal(result.ok, false);
+            assert.match(result.error, /favorites.json.*missing/);
+            assert.deepEqual(harness.storageData.affoFavorites, favorites('Local').affoFavorites);
+            assert.equal(harness.storageData.affoSyncMeta.lastSync, 100);
+        }
+    });
+
+    it('records failures before item processing starts', async () => {
+        const harness = createWebDavHarness({
+            onGet({ name, response }) {
+                if (name === 'sync-manifest.json') return response(503);
+            },
+        });
+        await assert.rejects(harness.runSync(), /503/);
+        assert.match(harness.storageData.affoSyncMeta.lastError.message, /sync-manifest.json.*503/);
+    });
+
+    it('keeps both copies without repeating a stale PUT when no common snapshot is available', async () => {
         const harness = createWebDavHarness({
             localSeed: seed(), remoteFiles: files(200),
             remoteEtags: { ...etags(), 'favorites.json': '"other-device"' },
         });
         assert.equal((await harness.runSync()).ok, false);
         const puts = harness.calls.put.filter((call) => call.name === 'favorites.json');
-        assert.equal(puts.length, 3);
+        assert.equal(puts.length, 1);
+        assert.match(harness.storageData.affoSyncMeta.lastError.message, /favorites.json.*Both copies kept/);
         assert.ok(puts.every((call) => call.ifMatch === '"favorites-v1"'));
         assert.deepEqual(harness.storageData.affoFavorites, favorites('Local').affoFavorites);
         assert.deepEqual(harness.remote.files['favorites.json'], favorites('Remote'));

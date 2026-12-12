@@ -651,13 +651,19 @@ function normalizeSyncMode(mode) {
   return SYNC_MODE_MERGE;
 }
 
-function createForcedDomainMeta(activeOrigins, deletedOrigins, modified) {
+function createForcedDomainMeta(activeOrigins, deletedOrigins, modified, localMeta, remoteMeta, unchanged) {
+  // A device that was offline during a deletion still needs the tombstone.
   const byOrigin = {};
+  for (const meta of [localMeta, remoteMeta]) {
+    for (const [origin, item] of Object.entries(meta.byOrigin)) {
+      if (item.deletedAt && item.modified > (byOrigin[origin]?.modified || 0)) byOrigin[origin] = item;
+    }
+  }
   for (const origin of Array.from(new Set(activeOrigins || [])).sort()) {
-    byOrigin[origin] = { modified };
+    const previous = remoteMeta.byOrigin[origin];
+    byOrigin[origin] = previous?.modified && !previous.deletedAt && unchanged(origin) ? previous : { modified };
   }
   for (const origin of Array.from(new Set(deletedOrigins || [])).sort()) {
-    if (byOrigin[origin]) continue;
     byOrigin[origin] = { modified, deletedAt: modified };
   }
   return { version: 1, byOrigin };
@@ -825,7 +831,9 @@ async function mergeAndSaveLocalSyncMeta(nextMeta, options = {}) {
     if (overwriteBaselineItems) {
       const nextItems = sanitizeSyncContainer(nextMeta && nextMeta.items);
       for (const [itemKey, nextItem] of Object.entries(nextItems)) {
-        // Pull results replace pre-pull metadata, but not a concurrent local edit.
+        // A forced sync or an identical favorites merge can acknowledge an
+        // older timestamp. Preserve concurrent local edits.
+        if (!Object.hasOwn(overwriteBaselineItems, itemKey)) continue;
         if (jsonEqual(currentItemsBeforeMerge[itemKey], overwriteBaselineItems[itemKey])) {
           merged.items[itemKey] = nextItem;
         }
@@ -840,6 +848,9 @@ async function mergeAndSaveLocalSyncMeta(nextMeta, options = {}) {
         delete merged.items[itemKey][key];
         if (nextMeta.items[itemKey][key]) merged.items[itemKey][key] = nextMeta.items[itemKey][key];
       }
+    }
+    if (options.observedRemoteItems?.has(SYNC_FAVORITES_NAME)) {
+      currentMeta.favoritesBaseline = nextMeta.favoritesBaseline;
     }
     currentMeta.lastSync = merged.lastSync;
     currentMeta.items = merged.items;
@@ -1623,7 +1634,7 @@ const webdavBackend = {
       cache: 'no-store'
     });
     if (res.status === 404) return { notFound: true };
-    if (!res.ok) throw new Error('WebDAV GET failed: ' + res.status);
+    if (!res.ok) throw new Error(`WebDAV GET failed for ${name}: ${res.status}`);
     const data = await res.text();
     const remoteRev = buildWebDavRemoteRevision(res.headers.get('ETag'));
     return { data, remoteRev };
@@ -1648,7 +1659,7 @@ const webdavBackend = {
         : 'WebDAV precondition failed without If-Match';
       throw syncRetryError(`Remote revision changed for ${name}; ${detail}`);
     }
-    if (!res.ok) throw new Error('WebDAV PUT failed: ' + res.status);
+    if (!res.ok) throw new Error(`WebDAV PUT failed for ${name}: ${res.status}`);
     let remoteRev = buildWebDavRemoteRevision(res.headers.get('ETag'));
     // Some DAV servers expose their usable ETag only on GET, not on the PUT
     // response. Confirm it without cache before giving up revision protection.
@@ -1767,6 +1778,8 @@ async function getLocalSyncMeta() {
     lastSync: sanitizeTimestamp(raw && raw.lastSync),
     items: sanitizeSyncContainer(raw && raw.items)
   };
+  if (raw?.favoritesBaseline) meta.favoritesBaseline = raw.favoritesBaseline;
+  if (raw?.lastError) meta.lastError = raw.lastError;
   if (typeof raw?.remoteScope === 'string') meta.remoteScope = raw.remoteScope;
   return meta;
 }
@@ -1774,6 +1787,8 @@ async function getLocalSyncMeta() {
 async function saveLocalSyncMeta(meta) {
   await browser.storage.local.set({
     [SYNC_META_KEY]: {
+      ...(meta?.favoritesBaseline ? { favoritesBaseline: meta.favoritesBaseline } : {}),
+      ...(meta?.lastError ? { lastError: meta.lastError } : {}),
       ...(meta?.remoteScope ? { remoteScope: meta.remoteScope } : {}),
       lastSync: sanitizeTimestamp(meta && meta.lastSync),
       items: sanitizeSyncContainer(meta && meta.items)
@@ -1837,9 +1852,7 @@ function isRemoteRevisionConflict(error) {
   return /revision changed|precondition failed|\b412\b/i.test(message);
 }
 
-async function hashSyncContent(filename, content) {
-  // JSON whitespace/property order do not change the synced value. Array order
-  // and CSS text do, so preserve those when computing the local-only baseline.
+function canonicalSyncJson(data) {
   const sortKeys = (value) => {
     if (Array.isArray(value)) return value.map(sortKeys);
     if (value && typeof value === 'object') {
@@ -1847,9 +1860,56 @@ async function hashSyncContent(filename, content) {
     }
     return value;
   };
-  const text = filename.endsWith('.json') ? JSON.stringify(sortKeys(JSON.parse(content))) : content;
+  return JSON.stringify(sortKeys(data));
+}
+
+async function hashSyncContent(filename, content) {
+  // JSON whitespace/property order do not change the synced value. Array order
+  // and CSS text do, so preserve those when computing the local-only baseline.
+  const text = filename.endsWith('.json') ? canonicalSyncJson(JSON.parse(content)) : content;
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return 'sha256:' + Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function wholeFileConflict(filename, detail = 'Different local and remote changes') {
+  return new Error(`${filename}: ${detail}. Both copies kept. Push once keeps this device’s settings. Pull once keeps the server’s settings. Both actions affect all synced settings.`);
+}
+
+// Only combine independent changes relative to the last acknowledged DAV copy.
+// A missing key represents deletion, so edit/delete conflicts stay explicit.
+function mergeFavoriteChanges(base, local, remote) {
+  const equal = (a, b) => canonicalSyncJson(a) === canonicalSyncJson(b);
+  const choose = (before, here, there, detail) => {
+    if (equal(here, there) || equal(there, before)) return here;
+    if (equal(here, before)) return there;
+    throw wholeFileConflict(SYNC_FAVORITES_NAME, detail);
+  };
+  const maps = [base, local, remote].map(values => values[FAVORITES_KEY]);
+  const names = new Set(maps.flatMap(map => Object.keys(map)));
+  const favorites = {};
+  for (const name of names) {
+    const value = choose(...maps.map(map => Object.hasOwn(map, name) ? map[name] : undefined),
+      `Conflicting edits to “${name}”`);
+    if (value !== undefined) favorites[name] = value;
+  }
+  const orders = [base, local, remote].map(values =>
+    values[FAVORITES_ORDER_KEY].filter(name => Object.hasOwn(favorites, name)));
+  // New favorites are appended by the popup. Preserve a one-sided reorder,
+  // keeping remote additions first when both devices appended favorites.
+  if (equal(orders[1], orders[2]) || equal(orders[0], orders[2]) || equal(orders[0], orders[1])) {
+    const order = equal(orders[0], orders[1]) ? orders[2] : orders[1];
+    return { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: order };
+  }
+  const existing = orders.map(order => order.filter(name => Object.hasOwn(maps[0], name)));
+  const order = choose(...existing, 'Conflicting changes to favorite order');
+  const combined = [...new Set([...order, ...orders[2], ...orders[1], ...Object.keys(favorites)])];
+  for (const side of orders.slice(1)) {
+    const additions = side.filter(name => !Object.hasOwn(maps[0], name));
+    if (additions.length && !equal(side.slice(-additions.length), additions)) {
+      throw wholeFileConflict(SYNC_FAVORITES_NAME, 'Conflicting changes to favorite order');
+    }
+  }
+  return { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: combined };
 }
 
 async function pushWholeSyncFile(backend, state, filename, content, contentType, force, recordBaseline) {
@@ -1860,12 +1920,20 @@ async function pushWholeSyncFile(backend, state, filename, content, contentType,
   const desiredHash = await hashSyncContent(filename, content);
   const reconcile = async (latest, error) => {
     if (latest.notFound) {
-      if (getExpectedRemoteRevision(state) || (state.remoteHash && state.remoteHash !== 'missing')) throw error;
+      if (getExpectedRemoteRevision(state) || (state.remoteHash && state.remoteHash !== 'missing')) {
+        throw new Error(`Missing WebDAV file ${filename}. Local changes kept.`);
+      }
       return syncPush(backend, state, filename, content, contentType, { expectMissing: true });
     }
     const latestHash = await hashSyncContent(filename, latest.data);
     if (latestHash === desiredHash) return latest.remoteRev || null;
-    if (error && latestHash !== state.remoteHash) throw error;
+    if (latestHash !== state.remoteHash) {
+      // A concurrent upload may have already published a newer manifest.
+      // Only restart if it changes the direction of this sync.
+      const manifest = await backend.get(SYNC_MANIFEST_NAME);
+      if (!manifest.notFound && JSON.parse(manifest.data)?.items?.[filename]?.modified > state.modified) throw error;
+      throw wholeFileConflict(filename);
+    }
     // Re-upload only if the contents are still our acknowledged baseline, or
     // this is the first upload with no baseline. The fresh ETag guards this PUT.
     return syncPush(backend, state, filename, content, contentType, {
@@ -1882,9 +1950,7 @@ async function pushWholeSyncFile(backend, state, filename, content, contentType,
       state.remoteRev = latest.remoteRev || null;
       recordBaseline({ remoteHash: state.remoteHash, remoteRev: state.remoteRev });
     }
-    return reconcile(latest, state.remoteHash
-      ? syncRetryError(`Remote revision changed for ${filename}; remote contents differ from the last sync`)
-      : null);
+    return reconcile(latest, syncRetryError(`Remote revision changed for ${filename}; remote contents differ from the last sync`));
   }
   try {
     return await syncPush(backend, state, filename, content, contentType);
@@ -1902,6 +1968,46 @@ async function syncWholeFile(item, context) {
   const localState = sanitizeSyncItem(localData[SYNC_META_KEY]?.items?.[item.filename]);
   const localModified = localState.modified || 0;
   const remoteModified = remoteManifest.items[item.filename]?.modified || 0;
+  const isDav = backend.name === 'webdav';
+  const isDavFavorites = isDav && item.filename === SYNC_FAVORITES_NAME;
+  if (isDavFavorites && !forcePull && !forcePush) {
+    const base = localData[SYNC_META_KEY]?.favoritesBaseline;
+    const encoded = await item.encode(localData);
+    const local = item.decode(encoded);
+    // Upgrade an existing installation only from a proven acknowledged copy.
+    if (!base && remoteModified && localModified === remoteModified && localState.remoteHash
+        && await hashSyncContent(item.filename, encoded) === localState.remoteHash) {
+      recordLocalItem(item.filename, localModified, { ...localState, favoritesBaseline: local });
+      return false;
+    }
+    if (base && canonicalSyncJson(local) !== canonicalSyncJson(base)) {
+      const latest = await backend.get(item.filename);
+      if (latest.notFound) throw new Error(`Missing WebDAV file ${item.filename}. Local changes kept.`);
+      const remote = item.decode(latest.data);
+      const merged = mergeFavoriteChanges(base, local, remote);
+      await setStorageDuringSync(merged, localData, localMeta.remoteScope, false);
+      // If the conditional PUT loses a race, the remote changes just applied
+      // locally must not be mistaken for independent local edits on retry.
+      recordLocalItem(item.filename, localModified, {
+        remoteRev: latest.remoteRev, remoteHash: await hashSyncContent(item.filename, latest.data),
+        favoritesBaseline: remote
+      });
+      const changed = canonicalSyncJson(merged) !== canonicalSyncJson(remote);
+      const content = await item.encode(merged);
+      const remoteRev = changed
+        ? await syncPush(backend, localState, item.filename, content, 'application/json', {
+          expectedRemoteRev: latest.remoteRev || null
+        }) : latest.remoteRev;
+      const modified = changed ? Math.max(localModified || now, remoteModified + 1) : remoteModified || localModified || now;
+      const remoteHash = changed ? await hashSyncContent(item.filename, content) : localMeta.items[item.filename].remoteHash;
+      recordLocalItem(item.filename, modified, { remoteRev, remoteHash, favoritesBaseline: merged });
+      if (changed || !remoteModified) {
+        setModified(remoteManifest.items, item.filename, modified, { remoteRev });
+        return true;
+      }
+      return false;
+    }
+  }
   if (!forcePush && (forcePull || (firstSync && localModified === 0) || remoteModified > localModified)) {
     const file = await backend.get(item.filename);
     if (!file.notFound) {
@@ -1912,12 +2018,15 @@ async function syncWholeFile(item, context) {
       // that overwrites the edit we just preserved.
       await setStorageDuringSync(values, localData, localMeta.remoteScope, false);
       const modified = remoteModified || now;
-      recordLocalItem(item.filename, modified, { remoteRev: file.remoteRev, remoteHash });
+      recordLocalItem(item.filename, modified, { remoteRev: file.remoteRev, remoteHash, favoritesBaseline: values });
       if (firstSync) {
         setModified(remoteManifest.items, item.filename, modified, { remoteRev: file.remoteRev });
         return true;
       }
       return false;
+    }
+    if (remoteModified > 0) {
+      throw syncRetryError(`Sync manifest lists ${item.filename}, but the file is missing. Local settings kept.`);
     }
     if (forcePull) {
       await setStorageDuringSync(item.empty, localData, localMeta.remoteScope, false);
@@ -1929,13 +2038,31 @@ async function syncWholeFile(item, context) {
     const content = await item.encode(localData);
     if (content == null) return false;
     const remoteHash = await hashSyncContent(item.filename, content);
+    const favoritesBaseline = isDavFavorites ? item.decode(content) : undefined;
+    if (forcePush && isDav && remoteModified) {
+      const latest = await backend.get(item.filename);
+      // Compare against the server, since another device may have edited it.
+      // Explicit push must still be able to replace invalid JSON.
+      if (!latest.notFound) {
+        let latestHash;
+        try {
+          latestHash = await hashSyncContent(item.filename, latest.data);
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+        if (latestHash === remoteHash) {
+          recordLocalItem(item.filename, remoteModified, { remoteRev: latest.remoteRev, remoteHash, favoritesBaseline });
+          return false;
+        }
+      }
+    }
     const remoteRev = await pushWholeSyncFile(
       backend, localState, item.filename, content, item.contentType || 'application/json', forcePush,
       (baseline) => recordLocalItem(item.filename, localModified, baseline)
     );
     const modified = forcePush ? now : (localModified || now);
     setModified(remoteManifest.items, item.filename, modified, { remoteRev });
-    recordLocalItem(item.filename, modified, { remoteRev, remoteHash });
+    recordLocalItem(item.filename, modified, { remoteRev, remoteHash, favoritesBaseline });
     return true;
   }
   return false;
@@ -1943,6 +2070,8 @@ async function syncWholeFile(item, context) {
 
 function clearSyncRemoteState(meta) {
   delete meta.remoteScope;
+  delete meta.favoritesBaseline;
+  delete meta.lastError;
   meta.lastSync = 0;
   for (const item of Object.values(meta.items)) {
     delete item.remoteRev;
@@ -2010,6 +2139,16 @@ async function writeRemoteManifest(backend, remoteManifest, expectedRemoteRev, f
   throw new Error('Manifest write failed after repeated revision conflicts');
 }
 
+async function recordSyncFailure(message) {
+  try {
+    await queueSyncMetaMutation((meta) => {
+      meta.lastError = { at: Date.now(), message: String(message).slice(0, 1500) };
+    });
+  } catch (error) {
+    affoDebugWarn('[AFFO Background] Failed to save sync error', error);
+  }
+}
+
 async function runSync(options = {}) {
   // Retry the entire merge with fresh metadata and contents. Retrying only the
   // failed PUT with a new ETag would overwrite changes we have never merged.
@@ -2018,12 +2157,18 @@ async function runSync(options = {}) {
     try {
       result = await runSyncAttempt(options);
     } catch (error) {
-      if (!error.syncRetry) throw error;
+      if (!error.syncRetry) {
+        await recordSyncFailure(error.message || error);
+        throw error;
+      }
       result = { ok: false, error: error.message, retryable: true };
     }
     if (result.retryable && normalizeSyncMode(options.mode) === SYNC_MODE_MERGE && attempt < 2) continue;
     delete result.retryable;
-    if (!result.ok) notifySyncFailure(result.error);
+    if (!result.ok) {
+      await recordSyncFailure(result.error);
+      notifySyncFailure(result.error);
+    }
     return result;
   }
 }
@@ -2090,6 +2235,9 @@ async function runSyncAttempt(options = {}) {
   const errors = [];
   const observedRemoteItems = new Set();
   const recordLocalItem = (filename, modified, options) => {
+    if (filename === SYNC_FAVORITES_NAME) {
+      localMeta.favoritesBaseline = backend.name === 'webdav' ? options.favoritesBaseline : undefined;
+    }
     setModified(localMeta.items, filename, modified, options);
     observedRemoteItems.add(filename);
   };
@@ -2128,9 +2276,10 @@ async function runSyncAttempt(options = {}) {
       mergedApplyMapMeta = createForcedDomainMeta(
         Object.keys(localApplyMap),
         Object.keys(remoteApplyMap).filter((origin) => !Object.prototype.hasOwnProperty.call(localApplyMap, origin)),
-        now
+        now, localApplyMapMeta, remoteApplyMapMeta,
+        (origin) => jsonEqual(localApplyMap[origin], remoteApplyMap[origin])
       );
-      mergedModified = now;
+      mergedModified = getApplyMapMetaMaxModified(mergedApplyMapMeta.byOrigin);
     } else if (forcePull) {
       for (const origin of Object.keys(remoteApplyMap)) {
         if (!remoteApplyMapMeta.byOrigin[origin]) {
@@ -2278,7 +2427,14 @@ async function runSyncAttempt(options = {}) {
       filename: SYNC_FAVORITES_NAME,
       keys: [FAVORITES_KEY, FAVORITES_ORDER_KEY],
       encode: (stored) => JSON.stringify(favoriteValues(stored), null, 2),
-      decode: (text) => favoriteValues(JSON.parse(text)),
+      decode: (text) => {
+        const data = JSON.parse(text);
+        const favorites = data?.[FAVORITES_KEY];
+        if (!favorites || typeof favorites !== 'object' || Array.isArray(favorites)) {
+          throw new Error('Invalid favorites.json. Expected a favorites map.');
+        }
+        return favoriteValues(data);
+      },
       empty: favoriteValues({})
     },
     {
@@ -2424,9 +2580,9 @@ async function runSyncAttempt(options = {}) {
         mergedMeta = createForcedDomainMeta(
           localOrigins,
           remoteOrigins.filter((origin) => !localOrigins.includes(origin)),
-          now
+          now, localOriginMeta, remoteOriginMeta, (origin) => remoteOrigins.includes(origin)
         );
-        mergedModified = now;
+        mergedModified = getApplyMapMetaMaxModified(mergedMeta.byOrigin);
       } else if (forcePull) {
         seedDomainMetaFromArray(remoteOriginMeta, remoteOrigins, remoteArrayModified, now);
         mergedOrigins = remoteOrigins;
@@ -2509,7 +2665,10 @@ async function runSyncAttempt(options = {}) {
   }
   try {
     await mergeAndSaveLocalSyncMeta(localMeta, {
-      overwriteBaselineItems: forcePull ? localMetaBeforeSync.items : null,
+      overwriteBaselineItems: forcePull || forcePush ? localMetaBeforeSync.items
+        : localMeta.favoritesBaseline && observedRemoteItems.has(SYNC_FAVORITES_NAME)
+          ? { [SYNC_FAVORITES_NAME]: localMetaBeforeSync.items[SYNC_FAVORITES_NAME] }
+          : null,
       observedRemoteItems
     });
   } catch (error) {

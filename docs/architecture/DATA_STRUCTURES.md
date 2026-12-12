@@ -210,6 +210,8 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 }
 ```
 
+- `favoritesBaseline` (optional, local-only) holds the sanitized WebDAV favorites map and order under `affoFavorites` and `affoFavoritesOrder`. It records the common ancestor for three-way merges. An existing installation can reconstruct it when the local payload matches the acknowledged hash at the same manifest timestamp.
+- `lastError` (optional, local-only) holds `{ at, message }` for the most recent failed sync. The timestamp is in milliseconds and the diagnostic is limited to 1,500 characters. A successful sync retains the previous diagnostic. Resetting the destination clears it and the favorites baseline.
 - `remoteScope` (local-only): JSON-encoded destination identity: `["gdrive", folderId]` or `["webdav", folderUrl, username]` (empty username for anonymous access). Never includes a password. A destination change clears revision/content baselines and `lastSync`, while preserving local modification timestamps and settings. Legacy metadata without a scope is adopted on the first run; revisions from the other provider are discarded.
 - `modified`: last known write time for the item. Whole-file local edits advance this monotonically, including multiple edits within the same millisecond.
 - `remoteRev` (optional): backend-specific revision fingerprint used for optimistic concurrency checks before overwriting remote files (`<fileId>:v<version>` for Google Drive, `webdav-etag:<strong-etag>` for WebDAV when the server provides a quoted strong ETag; weak `W/` validators are not stored)

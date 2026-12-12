@@ -993,6 +993,14 @@
     const connected = (activeBackend === 'gdrive' && gdriveConnected)
       || (activeBackend === 'webdav' && webdavConnected);
     const googleDriveSelected = activeBackend === 'gdrive';
+    const errorEl = document.getElementById('sync-last-error');
+    const lastError = data.affoSyncMeta?.lastError;
+    if (errorEl) {
+      errorEl.hidden = !activeBackend || !lastError;
+      errorEl.textContent = lastError
+        ? `Last sync error (${new Date(lastError.at).toLocaleString()}) — ${lastError.message}`
+        : '';
+    }
 
     if (webdavConfig && activeBackend === 'webdav') {
       const serverUrlEl = document.getElementById('webdav-server-url');
