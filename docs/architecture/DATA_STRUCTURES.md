@@ -484,7 +484,12 @@ for the original family, case-insensitive lookup and visible text coverage.
 The document-local `closedSections` map holds arrays of original
 `[owner, source]` pairs for reusable closed sections. These entries are
 excluded from visible coverage until the section reopens. The `painted` map
-continues to own their inline restoration records. A `disclosureParents`
+stores either a `data-affo-lc` token string or a map of inline restoration
+records per element. The document stylesheet maps normalized sources to
+replacement tokens (`rN`) and paragraph line-box tokens (`bN`). Identical
+inheritance protections share a guard token (`gN`) that can accompany a
+replacement token. IDs are local to the sheet and survive value-only edits.
+A `disclosureParents`
 WeakSet identifies ancestors of observed reveals without retaining detached
 nodes. Source and replacement maps are cleared when rules and highlights
 are inactive. None of these indexes enters storage.

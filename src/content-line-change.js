@@ -1,11 +1,13 @@
 // Line Change operates on the elements that own nonblank page text nodes.
 (() => {
     'use strict';
+    // Each owned element has either a shared CSS token or inline snapshots.
     const painted = new Map();
+    let styles;
     // Track the original family, including unmatched text. A list request must
     // never mistake a replacement font for a new source.
     const sources = new Map();
-    // Park the source entries of an unchanged, closed section. Its inline
+    // Park the source entries of an unchanged, closed section. Its
     // replacements stay in painted so rule changes can still restore them.
     const closedSections = new Map();
     const disclosureParents = new WeakSet();
@@ -416,6 +418,8 @@
                 for (const child of root.querySelectorAll('*')) restoreElement(child);
             }
         } else {
+            styles?.clear(painted);
+            styles = null;
             closedSections.clear();
             sources.clear();
             for (const element of painted.keys()) restoreElement(element);
@@ -426,7 +430,19 @@
         closedSections.delete(element);
         sources.delete(element);
         const originals = painted.get(element);
-        if (!originals) return;
+        if (originals === undefined) {
+            // cloneNode copies the marker but not the original family record.
+            if (styles && element.hasAttribute(globalThis.AFFOLineStyles.marker)) {
+                element.removeAttribute(globalThis.AFFOLineStyles.marker);
+            }
+            return;
+        }
+        if (typeof originals === 'string') {
+            const marker = globalThis.AFFOLineStyles.marker;
+            if (originals && element.getAttribute(marker) === originals) element.removeAttribute(marker);
+            painted.delete(element);
+            return;
+        }
         for (const [prop, original] of originals) {
             const style = element.style;
             if (style.getPropertyValue(prop) !== original.applied || style.getPropertyPriority(prop) !== 'important') continue;
@@ -584,9 +600,8 @@
         const active = !!(rules.length || highlightFamily);
         chatGptScanRoots = [];
         if ((active || list) && document.body) {
-            const replacements = new Map(resolvedRules.map(rule => [normalize(rule.source), rule.target]));
+            if (!styles && runtime && resolvedRules.length) styles = globalThis.AFFOLineStyles.create(resolvedRules, runtime);
             const stacks = new Map();
-            const properties = new Map();
             function matchFamily(family) {
                 if (stacks.has(family)) return stacks.get(family);
                 const first = family.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
@@ -595,13 +610,8 @@
                 const key = normalize(name);
                 const stack = family.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
                 const preserved = stack.some(part => preservedFonts.has(part));
-                const config = preserved ? undefined : replacements.get(key);
-                if (config && runtime && !properties.has(config)) {
-                    const props = runtime.buildInlineFontProperties(config);
-                    if (config.fontColor) props.color = config.fontColor;
-                    properties.set(config, props);
-                }
-                const match = { name, key, preserved, config, props: properties.get(config) };
+                const target = preserved ? undefined : styles?.targets.get(key);
+                const match = { name, key, preserved, target };
                 stacks.set(family, match);
                 return match;
             }
@@ -648,15 +658,16 @@
                 }
                 const match = matchFamily(css.fontFamily);
                 if (!match) continue;
-                const { name, key, config, props } = match;
+                const { name, key, target } = match;
                 const characters = nodes.reduce((total, text) => total + text.data.replace(/\s/g, '').length, 0);
                 sources.set(el, { name, key, characters });
                 if (match.preserved) continue;
-                if (props) {
-                    // Scaling and inherited child overrides are per element.
-                    const own = { ...props };
-                    if (config.fontSizeScale != null) own['font-size'] = parseFloat(css.fontSize) * config.fontSizeScale / 100 + 'px';
-                    changes.set(el, own);
+                if (target) {
+                    const { config, props } = target;
+                    // Share the plan until an element needs its own values.
+                    const own = config.fontSizeScale == null ? props :
+                        { ...props, 'font-size': parseFloat(css.fontSize) * config.fontSizeScale / 100 + 'px' };
+                    changes.set(el, { props: own, target });
                 }
                 if (highlightKey && key === highlightKey) {
                     for (const text of nodes) {
@@ -673,38 +684,45 @@
             for (const paragraph of paragraphs) {
                 if (chunked) yield;
                 if (changes.has(paragraph) || isExcluded(paragraph, ancestorCache)) continue;
-                const props = matchFamily(getComputedStyle(paragraph).fontFamily)?.props;
-                if (!props) continue;
-                const lineBoxProps = {};
-                if (props['font-family']) lineBoxProps['font-family'] = props['font-family'];
-                if (props['line-height']) lineBoxProps['line-height'] = props['line-height'];
-                if (Object.keys(lineBoxProps).length) changes.set(paragraph, lineBoxProps);
+                const target = matchFamily(getComputedStyle(paragraph).fontFamily)?.target;
+                if (target && Object.keys(target.box).length) {
+                    changes.set(paragraph, { props: target.box, target, box: true });
+                }
             }
             // Preserve inheritance across nested stacks. An unmatched child of a
             // changed text owner must retain its original size, color, and axes.
-            for (const [el, props] of [...changes]) {
+            for (const [el, { props }] of [...changes]) {
                 for (const child of el.children) {
                     if (chunked) yield;
                     if (!child.style || isCollapsed(child) || hiddenByDetails(child)) continue;
-                    const own = changes.get(child) || {};
+                    const change = changes.get(child) || { props: {} };
                     let css;
                     for (const prop in props) {
-                        if (prop in own) continue;
+                        if (prop in change.props) continue;
                         if (!css) {
                             if (isExcluded(child, ancestorCache)) break;
                             css = getComputedStyle(child);
+                            change.guard = {};
                         }
-                        own[prop] = css.getPropertyValue(prop);
+                        change.guard[prop] = css.getPropertyValue(prop);
                     }
-                    if (css) changes.set(child, own);
+                    if (css) {
+                        change.props = { ...change.props, ...change.guard };
+                        changes.set(child, change);
+                    }
                 }
             }
             if (restartable && pendingRoots === null) return true;
-            for (const [el, props] of changes) {
+            for (const [el, change] of changes) {
                 if (chunked) yield;
                 if (!el.isConnected) continue;
+                const token = styles.paint(el, change);
+                if (token !== null) {
+                    painted.set(el, token);
+                    continue;
+                }
                 const originals = new Map();
-                for (const [prop, value] of Object.entries(props)) {
+                for (const [prop, value] of Object.entries(change.props)) {
                     const original = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
                     el.style.setProperty(prop, value, 'important');
                     original.applied = el.style.getPropertyValue(prop);
@@ -748,6 +766,9 @@
         const clear = highlightFamily && (scope !== key || entry.body || entry.serif || entry.sans || entry.mono || entry.sroulette);
         if (!forceRefresh && scope === key && !clear && JSON.stringify(next) === JSON.stringify(rules)) return;
         if (clear) highlightFamily = '';
+        const canUpdate = !forceRefresh && scope === key && !highlightFamily && sourcesReady &&
+            !pendingScan && pendingRoots?.size === 0 && !pendingFrame && !resumeTimer &&
+            !rules.some(rule => rule.target?.kind === 'sroulette');
         scope = key;
         rules = next;
         resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette');
@@ -767,6 +788,7 @@
         if (runtime) {
             for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change');
         }
+        if (canUpdate && !poolRules.length && styles?.update(resolvedRules)) return;
         applyConfiguredRules();
     }
 

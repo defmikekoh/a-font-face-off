@@ -36,6 +36,7 @@
         "content-sroulette-runtime.js",
         "font-face-utils.js",
         "font-swap-utils.js",
+        "content-line-styles.js",
         "content-line-change.js",
         "content.js"
       ],

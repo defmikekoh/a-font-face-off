@@ -123,10 +123,10 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
             assert.ok(!(await marked()).includes('affo-late'));
             await page.evaluate("document.querySelector('#affo-collapse').removeAttribute('hidden')");
             await until(async () => (await marked()).includes('affo-late'), 'expanded text highlighted');
-            assert.equal(await page.evaluate("document.querySelector('#affo-late').style.fontFamily"), 'Georgia');
+            assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#affo-late')).fontFamily"), 'Georgia');
             await page.evaluate("document.querySelector('#affo-collapse').setAttribute('hidden','until-found')");
             await until(async () => !(await marked()).includes('affo-late'), 'collapsed text unmarked');
-            assert.equal(await page.evaluate("document.querySelector('#affo-late').style.fontFamily"), 'Arial');
+            assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#affo-late')).fontFamily"), 'Arial');
             await popup.send('Page.bringToFront');
             record('Line Change hidden section reveal and collapse');
             await selectLineSource('Georgia');

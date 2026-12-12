@@ -187,9 +187,28 @@ restores previous Line Change styles before measuring, so replacing Arial with
 Georgia does not make that text eligible for a Georgia rule.
 
 Each scan caches parsed family stacks and preserved-font checks by the full
-computed family string. It builds inline properties once per matching rule and
-copies them before applying element-specific scaling and inherited overrides.
-These parsing and property caches expire at the end of the scan.
+computed family string. `content-line-styles.js` builds a property set for each
+source and shares it until scaling or inherited overrides need a private copy.
+One document stylesheet holds replacement, paragraph line-box and protection
+rules. Only generated tokens enter selectors. CSSOM sets each value individually
+with the existing Line Change important priority. Repeated child protections
+share declarations even when the child has a substitution of its own. The
+root attribute `data-affo-lc-active` enables the sheet. Full restoration removes
+that attribute, the sheet and owned markers. Scoped scans restore only their
+branch and reuse the sheet.
+
+Once a scan settles, a same-scope edit with unchanged source and property
+sets can update CSS declarations in place. Source names identify rules even
+when the popup reorders them. No owner rescan or marker rewrite is needed.
+Changes in property coverage can invalidate child protection, so they require
+a new measurement. Pool sampling, highlighting, pending work, forced refreshes
+and inline exceptions also retain the full path.
+
+Inline and aggressive domains, unavailable stylesheets, percentage-scaled
+targets and elements with conflicting inline important declarations keep
+the inline writer and its restoration snapshots. Each sheet admits up to 128
+distinct protection rules. Additional combinations stay inline to bound
+growth during incremental scans.
 
 While rules or highlights are active, a separate document-local map records
 each visible text owner's original family and non-whitespace character count.
@@ -209,10 +228,10 @@ require a broader pass. Families found only in closed sections appear in the
 picker after expansion.
 
 For an independent `hidden="until-found"` section, Line Change keeps the
-inline replacements on collapse and moves the original source entries out
+replacement markers or inline styles on collapse and moves the original source entries out
 of the visible index. Reopening the unchanged section restores those entries
 without a scan or style writes. A queued edit inside a closed section expands
-to the whole section before restoration. Global scans, including rule,
+to the whole section before restoration. Global scans, including structural rule,
 stylesheet and highlight changes, clear retained entries and restore original
 styles. Nested disclosures, active highlights, pending scans and painted
 ancestors keep the normal restore-and-scan path. Ordinary semantic sections
@@ -283,7 +302,7 @@ visible main roots as TMI and skips unrelated document mutations. It still
 rescans when content roots are mounted, removed, or revealed.
 
 Highlight builds CSS Highlight ranges from those text nodes. Apply uses the same
-family comparison and writes the saved target properties to the owners. Child
+family comparison and assigns shared CSS markers or inline overrides. Child
 elements retain their original inherited properties where needed. While rules or
 a highlight are active, DOM changes trigger a new scan. Clear highlight removes
 the page marking independently of saved rules.

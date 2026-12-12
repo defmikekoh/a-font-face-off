@@ -3242,7 +3242,7 @@
     return loadingPromise;
   }
 
-  globalThis.AFFOLineChange.connect({ loadFont, buildInlineFontProperties });
+  globalThis.AFFOLineChange.connect({ loadFont, buildInlineFontProperties, shouldUseInlineApply, shouldUseAggressive });
 
   var configuredFontReadyPromises = {};
   var preparedFontSwapAnchors = {};

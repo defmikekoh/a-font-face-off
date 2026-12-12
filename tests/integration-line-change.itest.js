@@ -290,7 +290,9 @@ test('Line Change updates collapsed sections and lists original sources without 
         type: 'affoLineChange', action: '${action}', family: 'Arial'
     })`);
     const changed = (id, expected) => driver.wait(() => page(
-        `return document.getElementById('${id}').style.fontFamily === '${expected}'`
+        `const el = document.getElementById('${id}');
+         return '${expected}' ? getComputedStyle(el).fontFamily === '${expected}' :
+             !el.hasAttribute('data-affo-lc') && !el.style.fontFamily;`
     ), 10000);
     try {
         await page(`
@@ -310,17 +312,17 @@ test('Line Change updates collapsed sections and lists original sources without 
         await page(`
             window.leadWrites = 0;
             new MutationObserver(records => { window.leadWrites += records.length; })
-                .observe(document.querySelector('#lead'), { attributes: true, attributeFilter: ['style'] });
+                .observe(document.querySelector('#lead'), { attributes: true, attributeFilter: ['style', 'data-affo-lc'] });
         `);
         await openPopup(driver);
         assert.deepEqual((await call('list')).families, ['Arial', 'Tahoma']);
-        assert.equal(await page("return document.querySelector('#story').style.fontFamily"), '');
+        assert.equal(await page("return document.querySelector('#story').hasAttribute('data-affo-lc')"), false);
         await page("document.querySelector('#part').removeAttribute('hidden')");
         await changed('story', 'Georgia');
         const expanded = await call('list');
         assert.deepEqual(expanded.families, ['Arial', 'Tahoma', 'Verdana']);
         assert.equal(expanded.preferredFamily, 'Verdana');
-        assert.equal(await page("return document.querySelector('#inner').style.fontFamily"), '');
+        assert.equal(await page("return document.querySelector('#inner').hasAttribute('data-affo-lc')"), false);
         await page("document.querySelector('#part').setAttribute('hidden', 'until-found')");
         await changed('story', '');
         assert.equal((await call('list')).preferredFamily, 'Arial');
@@ -345,7 +347,7 @@ test('Line Change updates collapsed sections and lists original sources without 
                 '<p id="more">More</p></details>');
         `);
         await changed('summary', 'Georgia');
-        assert.equal(await page("return document.querySelector('#more').style.fontFamily"), '');
+        assert.equal(await page("return document.querySelector('#more').hasAttribute('data-affo-lc')"), false);
         await page("document.querySelector('#disclosure').open = true");
         await changed('more', 'Georgia');
         await page("document.querySelector('#disclosure').open = false");
@@ -375,7 +377,7 @@ test('Line Change reuses unchanged until-found sections and invalidates hidden e
     const toggle = hidden => page(hidden
         ? "document.querySelector('#part').setAttribute('hidden','until-found')"
         : "document.querySelector('#part').removeAttribute('hidden')");
-    const storyFont = () => page("return document.querySelector('#story').style.fontFamily");
+    const storyFont = () => page("return getComputedStyle(document.querySelector('#story')).fontFamily");
     try {
         await page(`
             document.body.innerHTML = '<article style="font-family:Arial"><p>Lead</p>' +
@@ -392,11 +394,11 @@ test('Line Change reuses unchanged until-found sections and invalidates hidden e
         assert.deepEqual((await list()).families, ['Arial']);
         await toggle(false);
         await driver.wait(async () => await storyFont() === 'Georgia', 10000);
-        assert.equal(await page("return document.querySelector('#second').style.fontFamily"), 'Verdana');
+        assert.equal(await page("return getComputedStyle(document.querySelector('#second')).fontFamily"), 'Verdana');
         await page(`
             window.sectionWrites = 0;
             new MutationObserver(records => { window.sectionWrites += records.length; })
-                .observe(document.querySelector('#part'), { subtree: true, attributeFilter: ['style'] });
+                .observe(document.querySelector('#part'), { subtree: true, attributeFilter: ['style', 'data-affo-lc'] });
         `);
         await toggle(true);
         assert.deepEqual((await list()).families, ['Arial']);
@@ -415,8 +417,50 @@ test('Line Change reuses unchanged until-found sections and invalidates hidden e
         assert.equal(await storyFont(), 'Georgia');
         await toggle(true);
         await popup("return browser.storage.local.set({affoApplyMap:{}}).then(() => true)");
-        await driver.wait(async () => await storyFont() === '', 10000);
-        assert.equal(await page("return document.querySelector('#second').style.fontFamily"), 'Georgia');
+        await driver.wait(async () => await storyFont() === 'Arial', 10000);
+        assert.equal(await page("return getComputedStyle(document.querySelector('#second')).fontFamily"), 'Georgia');
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('Line Change edits shared rules without retagging owners or following replacement chains', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    const rule = (source, fontName) => ({ source, target: { fontName, fontSource: 'local', letterSpacing: 0 } });
+    const apply = rules => popupExec(driver, `return getActiveOrigin().then(scope =>
+        browser.storage.local.set({affoApplyMap: { [scope]: {lineChange: ${JSON.stringify(rules)}} }})).then(() => true)`);
+    const families = () => page("return Array.from(document.querySelectorAll('article p, article span'), el => getComputedStyle(el).fontFamily)");
+    try {
+        await page(`document.body.innerHTML = '<article style="font-family:Arial">' +
+            '<p>First <span style="font-family:Verdana">Protected</span></p>' +
+            '<p>Second <span style="font-family:Verdana">Protected again</span></p>' +
+            '<p style="font-family:Georgia,Arial">Third</p>' +
+            '<p style="font-family:Tahoma,Arial">Fallback only</p></article>'`);
+        await openPopup(driver);
+        const georgia = rule('Georgia', 'Courier');
+        await apply([rule('Arial', 'Georgia'), georgia]);
+        await driver.wait(async () => (await families())[0] === 'Georgia', 10000);
+        assert.deepEqual(await families(), ['Georgia', 'Verdana', 'Georgia', 'Verdana', 'Courier', 'Tahoma, Arial']);
+        const tokens = await page(`
+            window.writes = 0;
+            new MutationObserver(records => {window.writes += records.length;})
+                .observe(document.querySelector('article'), {subtree:true, attributes:true, attributeFilter:['style','data-affo-lc']});
+            return Array.from(document.querySelectorAll('article p, article span'), el => el.getAttribute('data-affo-lc'));`);
+        assert.ok(tokens[0] && tokens[1] && tokens[4]);
+        assert.equal(tokens[0], tokens[2]);
+        assert.equal(tokens[1], tokens[3]);
+        assert.notEqual(tokens[0], tokens[1]);
+        assert.equal(tokens[5], null);
+        // Editing a substitution in the popup moves it to the end of the array.
+        await apply([georgia, rule('Arial', 'Tahoma')]);
+        await driver.wait(async () => (await families())[0] === 'Tahoma', 10000);
+        assert.deepEqual(await families(), ['Tahoma', 'Verdana', 'Tahoma', 'Verdana', 'Courier', 'Tahoma, Arial']);
+        assert.equal(await page('return window.writes'), 0);
+        await apply([]);
+        await driver.wait(async () => (await families())[0] === 'Arial', 10000);
+        assert.equal(await page("return document.querySelectorAll('[data-affo-lc],[data-affo-lc-active]').length"), 0);
+        assert.deepEqual(await families(), ['Arial', 'Verdana', 'Arial', 'Verdana', 'Georgia, Arial', 'Tahoma, Arial']);
     } finally {
         await teardown(driver, profileDir);
     }
