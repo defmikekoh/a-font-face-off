@@ -349,6 +349,27 @@ describe('TMI dynamic-content incremental marking', { concurrency: false }, () =
         assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('n1')).fontSize"), '16px');
     });
 
+    it('keeps Body exclusions scoped to article decks and their descendants', async () => {
+        await writeExtensionStorage({ affoApplyMap: {
+            [ORIGIN]: { body: { fontName: 'Verdana', fontSource: 'local' } }
+        } });
+        const matches = await driver.executeScript(`
+            const fixture = document.createElement('section');
+            fixture.innerHTML = '<article><header><div data-testid="StorySubTITLE"><span>Deck</span></div>' +
+                '<p>Ordinary header prose</p></header><p class="summary">Body prose</p></article>' +
+                '<div id="fullBleedHeaderContent"><header><p>Structural deck</p></header></div>';
+            const samples = [...fixture.querySelectorAll('[data-testid], span, p')];
+            // Give each sample a page font so inheritance cannot mask an exclusion.
+            samples.forEach(el => el.classList.add('serif-text'));
+            document.body.append(fixture);
+            const result = samples.map(el => getComputedStyle(el).fontFamily.includes('Verdana'));
+            fixture.remove();
+            return result;
+        `);
+        assert.deepEqual(matches, [false, false, true, true, false]);
+        await writeExtensionStorage({ affoApplyMap: {} });
+    });
+
     it('fails open and restores TMI plus toolbar geometry across repeated reloads', async () => {
         const missingFontName = 'AFFO Missing Remote Face';
         await writeExtensionStorage({

@@ -47,19 +47,22 @@ function getIgnoreCommentsExclude(ignoreComments) {
     return ':not(.comments-page):not(.comments-page *)';
 }
 
-function getArticleDeckSelector() {
+const ARTICLE_DECK_SELECTOR = buildArticleDeckSelector();
+
+function buildArticleDeckSelector() {
     const hintSelectors = [];
     ARTICLE_DECK_ATTRS.forEach((attr) => {
         ARTICLE_DECK_HINTS.forEach((hint) => {
             hintSelectors.push(`[${attr}*="${hint}" i]`);
         });
     });
-    const hintedDeckSelector = `article header :is(p, div):is(${hintSelectors.join(', ')})`;
+    // Firefox can reject non-header nodes before testing the 35 attribute hints.
+    const hintedDeckSelector = `:is(article header :is(p, div)):is(${hintSelectors.join(', ')})`;
     return `:is(${[hintedDeckSelector].concat(ARTICLE_DECK_STRUCTURAL_SELECTORS).join(', ')})`;
 }
 
 function getArticleDeckExclude() {
-    const selector = getArticleDeckSelector();
+    const selector = ARTICLE_DECK_SELECTOR;
     return `:not(${selector}):not(${selector} *)`;
 }
 

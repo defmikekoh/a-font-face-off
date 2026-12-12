@@ -434,19 +434,22 @@
   var ARTICLE_DECK_ATTRS = ['id', 'class', 'data-testid', 'itemprop', 'name'];
   var ARTICLE_DECK_STRUCTURAL_SELECTORS = ['#fullBleedHeaderContent header p'];
 
-  function getArticleDeckSelector() {
+  var ARTICLE_DECK_SELECTOR = buildArticleDeckSelector();
+
+  function buildArticleDeckSelector() {
     var hintSelectors = [];
     ARTICLE_DECK_ATTRS.forEach(function (attr) {
       ARTICLE_DECK_HINTS.forEach(function (hint) {
         hintSelectors.push('[' + attr + '*="' + hint + '" i]');
       });
     });
-    var hintedDeckSelector = 'article header :is(p, div):is(' + hintSelectors.join(', ') + ')';
+    // Firefox can reject non-header nodes before testing the 35 attribute hints.
+    var hintedDeckSelector = ':is(article header :is(p, div)):is(' + hintSelectors.join(', ') + ')';
     return ':is(' + [hintedDeckSelector].concat(ARTICLE_DECK_STRUCTURAL_SELECTORS).join(', ') + ')';
   }
 
   function getArticleDeckExcludeSelector() {
-    var selector = getArticleDeckSelector();
+    var selector = ARTICLE_DECK_SELECTOR;
     return ':not(' + selector + '):not(' + selector + ' *)';
   }
 
@@ -531,7 +534,7 @@
   function isInsideArticleDeck(element) {
     if (!element || !element.closest) return false;
     try {
-      if (element.closest(getArticleDeckSelector())) return true;
+      if (element.closest(ARTICLE_DECK_SELECTOR)) return true;
     } catch (_) { }
 
     var header = element.closest('article header');
@@ -1400,7 +1403,7 @@
     var nonChrome = ':not(nav *):not(footer *):not(aside *):not(button *):not(form *):not([role="navigation"] *):not([role="contentinfo"] *):not([role="complementary"] *):not([role="dialog"] *):not(.site-header *):not(.sidebar *):not(.toc *):not([class*="widget"]):not([class*="widget"] *)';
     var contentScope = ':is(main, article, [role="main"], .post, .post-content, .entry-content, .article, .story, .content, .markup, .available-content)';
     var headings = 'body ' + contentScope + ' :is(h1, h2, h3, h4, h5, h6)' + guard + nonChrome;
-    var articleDeck = getArticleDeckSelector() + guard;
+    var articleDeck = ARTICLE_DECK_SELECTOR + guard;
     var xAuthor = isXCom
       ? ', article [data-testid="User-Name"]' + guard + ', article [data-testid="User-Name"] :is(div, span, a, time)' + guard
       : '';
