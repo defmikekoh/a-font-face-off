@@ -5,7 +5,9 @@
 (async function () {
   // Start as soon as head/body exist unless this hostname opts into waiting
   // until parsing finishes. Wait For It takes precedence over automatic apply.
-  var startupSettings = await browser.storage.local.get(['affoApplyAfterParsingDomains', 'affoWaitForItDomains']);
+  var [startupSettings] = await Promise.all([
+    globalThis.AFFOStartup.read(), globalThis.AFFOStartup.readFonts()
+  ]);
   var applyAfterParsingDomains = Array.isArray(startupSettings.affoApplyAfterParsingDomains)
     ? startupSettings.affoApplyAfterParsingDomains : [];
   var startBeforeParsing = !applyAfterParsingDomains.includes(location.hostname) &&
@@ -24,40 +26,10 @@
     ready();
   });
 
-  // Classify page base font (serif vs sans) once per doc — used for diagnostics/heuristics
-  try {
-    if (!document.documentElement.hasAttribute('data-affo-base')) {
-      var fam = '';
-      try { fam = String(getComputedStyle(document.body || document.documentElement).fontFamily || ''); } catch (_) { }
-      var parts = fam.replace(/["']'/g, '').split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
-      var hasSansGen = parts.indexOf('sans-serif') !== -1;
-      var hasSerifGen = parts.indexOf('serif') !== -1;
-      // Prefer explicit generic if present; treat "Merriweather, sans-serif" as sans
-      var base;
-      if (hasSansGen) base = 'sans';
-      else if (hasSerifGen) base = 'serif';
-      else {
-        // Fall back to name hints
-        var serifNames = ['pt serif', 'georgia', 'times', 'times new roman', 'merriweather', 'garamond', 'charter', 'spectral', 'lora', 'abril'];
-        var isSerifName = parts.some(function (p) { return serifNames.indexOf(p) !== -1; });
-        base = isSerifName ? 'serif' : 'sans';
-      }
-      document.documentElement.setAttribute('data-affo-base', base);
-      // Asynchronously refine using user-provided lists
-      try {
-        browser.storage.local.get(['affoKnownSerif', 'affoKnownSans']).then(function (opt) {
-          try {
-            var ks = Array.isArray(opt.affoKnownSerif) ? opt.affoKnownSerif.map(function (s) { return String(s || '').toLowerCase().trim(); }) : [];
-            var kn = Array.isArray(opt.affoKnownSans) ? opt.affoKnownSans.map(function (s) { return String(s || '').toLowerCase().trim(); }) : [];
-            var nameHitSerif = parts.some(function (p) { return ks.indexOf(p) !== -1; });
-            var nameHitSans = parts.some(function (p) { return kn.indexOf(p) !== -1; });
-            if (nameHitSans && !hasSansGen) document.documentElement.setAttribute('data-affo-base', 'sans');
-            else if (nameHitSerif && !hasSerifGen) document.documentElement.setAttribute('data-affo-base', 'serif');
-          } catch (_) { }
-        }).catch(function () { });
-      } catch (_) { }
-    }
-  } catch (_) { }
+  var _isSubstack = null;
+  startupSettings = await globalThis.AFFOStartup.take(getIsSubstack);
+  var reinjected = globalThis.affoContentStarted;
+  globalThis.affoContentStarted = true;
 
   // Helper functions for font loading
   var fontFaceOnlyDomains = ['x.com']; // Will be loaded from storage
@@ -385,21 +357,16 @@
 
   // Load user-defined serif/sans/preserved lists from storage
   var preservedFonts = new Set();
-  try {
-    browser.storage.local.get(['affoKnownSerif', 'affoKnownSans', 'affoPreservedFonts']).then(function (opt) {
-      if (Array.isArray(opt.affoKnownSerif)) {
-        // Merge user-defined fonts with hardcoded defaults (don't replace)
-        opt.affoKnownSerif.forEach(function (s) { knownSerifFonts.add(String(s || '').toLowerCase().trim()); });
-      }
-      if (Array.isArray(opt.affoKnownSans)) {
-        opt.affoKnownSans.forEach(function (s) { knownSansFonts.add(String(s || '').toLowerCase().trim()); });
-      }
-      if (Array.isArray(opt.affoPreservedFonts)) {
-        preservedFonts = new Set(opt.affoPreservedFonts.map(function (s) { return String(s || '').toLowerCase().trim(); }));
-      }
-      debugLog('[AFFO Content] Loaded known fonts - Serif:', knownSerifFonts, 'Sans:', knownSansFonts, 'Preserved:', preservedFonts);
-    }).catch(function () { });
-  } catch (_) { }
+  if (Array.isArray(startupSettings.affoKnownSerif)) {
+    // Merge user-defined fonts with hardcoded defaults (don't replace)
+    startupSettings.affoKnownSerif.forEach(function (s) { knownSerifFonts.add(String(s || '').toLowerCase().trim()); });
+  }
+  if (Array.isArray(startupSettings.affoKnownSans)) {
+    startupSettings.affoKnownSans.forEach(function (s) { knownSansFonts.add(String(s || '').toLowerCase().trim()); });
+  }
+  if (Array.isArray(startupSettings.affoPreservedFonts)) {
+    preservedFonts = new Set(startupSettings.affoPreservedFonts.map(function (s) { return String(s || '').toLowerCase().trim(); }));
+  }
 
   // Load FontFace-only domains, inline apply domains, aggressive domains, wait-for-it
   // domains, and ignore-comments domains from storage.
@@ -418,39 +385,25 @@
   ];
   var pendingDimmingTimer = null;
   var dimmingGeneration = 0;
-  var domainSettingsReady = Promise.resolve();
-  try {
-    domainSettingsReady = browser.storage.local.get(['affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoAggressiveDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains']).then(function (data) {
-      if (Array.isArray(data.affoFontFaceOnlyDomains)) {
-        fontFaceOnlyDomains = data.affoFontFaceOnlyDomains;
-        debugLog(`[AFFO Content] FontFace-only domains:`, fontFaceOnlyDomains);
-      }
-      if (Array.isArray(data.affoInlineApplyDomains)) {
-        inlineApplyDomains = data.affoInlineApplyDomains;
-        debugLog(`[AFFO Content] Inline apply domains:`, inlineApplyDomains);
-      }
-      if (Array.isArray(data.affoAggressiveDomains)) {
-        aggressiveDomains = data.affoAggressiveDomains;
-        debugLog(`[AFFO Content] Aggressive override domains:`, aggressiveDomains);
-      }
-      if (Array.isArray(data.affoWaitForItDomains)) {
-        waitForItDomains = data.affoWaitForItDomains;
-        debugLog(`[AFFO Content] Wait For It domains:`, waitForItDomains);
-      }
-      if (Array.isArray(data.affoIgnoreCommentsDomains)) {
-        ignoreCommentsDomains = data.affoIgnoreCommentsDomains;
-        debugLog(`[AFFO Content] Ignore comments domains:`, ignoreCommentsDomains);
-      }
-      if (Array.isArray(data.affoSubstackRouletteBeigeDisabledDomains)) {
-        substackRouletteBeigeDisabledDomains = data.affoSubstackRouletteBeigeDisabledDomains;
-        debugLog(`[AFFO Content] Substack Roulette beige disabled domains:`, substackRouletteBeigeDisabledDomains);
-      }
-    }).catch(function () { });
-  } catch (e) { }
-
-  // Eagerly start loading custom font definitions. Google css2 URLs are
-  // resolved on demand through the background runtime resolver.
-  try { ensureCustomFontsLoaded(); } catch (_) { }
+  if (Array.isArray(startupSettings.affoFontFaceOnlyDomains)) {
+    fontFaceOnlyDomains = startupSettings.affoFontFaceOnlyDomains;
+  }
+  if (Array.isArray(startupSettings.affoInlineApplyDomains)) {
+    inlineApplyDomains = startupSettings.affoInlineApplyDomains;
+  }
+  if (Array.isArray(startupSettings.affoAggressiveDomains)) {
+    aggressiveDomains = startupSettings.affoAggressiveDomains;
+  }
+  if (Array.isArray(startupSettings.affoWaitForItDomains)) {
+    waitForItDomains = startupSettings.affoWaitForItDomains;
+  }
+  if (Array.isArray(startupSettings.affoIgnoreCommentsDomains)) {
+    ignoreCommentsDomains = startupSettings.affoIgnoreCommentsDomains;
+  }
+  if (Array.isArray(startupSettings.affoSubstackRouletteBeigeDisabledDomains)) {
+    substackRouletteBeigeDisabledDomains = startupSettings.affoSubstackRouletteBeigeDisabledDomains;
+  }
+  var localFontNames = normalizeLocalFontsValue(startupSettings.affoLocalFonts || []);
 
   function shouldUseFontFaceOnly() {
     return fontFaceOnlyDomains.includes(currentOrigin);
@@ -592,7 +545,6 @@
   }
 
   // --- Substack detection (lazy-cached) ---
-  var _isSubstack = null;
   function getIsSubstack() {
     if (_isSubstack !== null) return _isSubstack;
     _isSubstack = false;
@@ -1242,7 +1194,6 @@
   var customFontDefinitions = {};
   var customFontsLoaded = false;
   var customFontsPromise = null;
-  var localFontNames = [];
 
   function normalizeLocalFontsValue(value) {
     if (globalThis.AFFOLocalFontUtils && typeof AFFOLocalFontUtils.normalizeLocalFonts === 'function') {
@@ -3175,8 +3126,7 @@
     }
 
     // Create the loading promise and track it
-    // Line Change can request fonts before the startup storage reads finish.
-    var loadingPromise = Promise.all([domainSettingsReady, ensureCustomFontsLoaded()]).then(function () {
+    var loadingPromise = ensureCustomFontsLoaded().then(function () {
       debugLog(`[AFFO Content] Loading font ${fontName} for ${fontType}, FontFace-only:`, shouldUseFontFaceOnly());
       // Look up fontFaceRule from parsed custom font definitions
       var fontFaceRule = getFontFaceRule(fontName);
@@ -5305,28 +5255,7 @@
     if (!window || !window.location || !/^https?:/.test(location.protocol)) return;
     var origin = location.hostname;
 
-    browser.storage.local.get(['affoApplyMap', 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoSubstackRouletteLineChangeEnabled', 'affoSubstackRouletteLineChangeRules', 'affoSubstackRouletteBeigeDisabledDomains', 'affoFavorites', 'affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoAggressiveDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoLocalFonts']).then(function (data) {
-      // Ensure domain lists are populated before any reapply logic runs
-      // (the earlier fire-and-forget load at script top may not have resolved yet)
-      if (Array.isArray(data.affoFontFaceOnlyDomains)) {
-        fontFaceOnlyDomains = data.affoFontFaceOnlyDomains;
-      }
-      if (Array.isArray(data.affoInlineApplyDomains)) {
-        inlineApplyDomains = data.affoInlineApplyDomains;
-      }
-      if (Array.isArray(data.affoAggressiveDomains)) {
-        aggressiveDomains = data.affoAggressiveDomains;
-      }
-      if (Array.isArray(data.affoWaitForItDomains)) {
-        waitForItDomains = data.affoWaitForItDomains;
-      }
-      if (Array.isArray(data.affoIgnoreCommentsDomains)) {
-        ignoreCommentsDomains = data.affoIgnoreCommentsDomains;
-      }
-      if (Array.isArray(data.affoSubstackRouletteBeigeDisabledDomains)) {
-        substackRouletteBeigeDisabledDomains = data.affoSubstackRouletteBeigeDisabledDomains;
-      }
-      localFontNames = normalizeLocalFontsValue(data.affoLocalFonts || []);
+    Promise.resolve(startupSettings).then(function (data) {
       var map = data && data.affoApplyMap ? data.affoApplyMap : {};
       substackRouletteEnabled = data.affoSubstackRoulette !== false;
       substackRouletteLineChangeEnabled = data.affoSubstackRouletteLineChangeEnabled !== false;
@@ -5341,15 +5270,19 @@
       // Reuse that mapping, including any pending roulette selection.
       configureActiveLineChange(map);
       if (!entry) {
-        lastReappliedEntry = null;
-        requestSrouletteCssRemoval();
-        clearObservedTmiCssTypes();
-        refreshSharedTmiCssObserver();
-        clearAllFontSizeScales();
-        // Clean up all stale styles if no entry exists
-        ['a-font-face-off-style-body', 'a-font-face-off-style-serif', 'a-font-face-off-style-sans', 'a-font-face-off-style-mono'].forEach(function (id) { try { var n = document.getElementById(id); if (n) n.remove(); } catch (e) { } });
-        removeSubstackRouletteEnhancements();
-        maybeStopNonAggressiveStyleOrderChaser();
+        // Only a repeated injection can inherit styles on this document.
+        // Storage removals and SPA scope changes have their own cleanup paths.
+        if (reinjected) {
+          lastReappliedEntry = null;
+          requestSrouletteCssRemoval();
+          clearObservedTmiCssTypes();
+          refreshSharedTmiCssObserver();
+          clearAllFontSizeScales();
+          // Clean up all stale styles if no entry exists
+          ['a-font-face-off-style-body', 'a-font-face-off-style-serif', 'a-font-face-off-style-sans', 'a-font-face-off-style-mono'].forEach(function (id) { try { var n = document.getElementById(id); if (n) n.remove(); } catch (e) { } });
+          removeSubstackRouletteEnhancements();
+          maybeStopNonAggressiveStyleOrderChaser();
+        }
 
         if (getIsSubstack() && substackRouletteEnabled && substackRouletteLineChangeEnabled) {
           applySubstackRouletteBeige();
@@ -5485,6 +5418,7 @@
         registerSpaHandler(reapplyTmiAfterNavigation);
       }
     }).catch(function () { });
+    startupSettings = null;
   } catch (e) { }
 
   // History APIs run in the page realm on some browsers, so the background also

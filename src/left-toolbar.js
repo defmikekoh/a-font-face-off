@@ -228,39 +228,31 @@
         );
     }
 
-    function hasAutoSubstackRouletteState(data) {
-        if (!data || data.affoSubstackRoulette === false || !isSubstackSite()) return false;
-        if (isWaitForItConfiguredForCurrentDomain(data)) return false;
-
-        const serifInfo = getValidSroulettePoolInfo(data, 'serif');
-        const sansInfo = getValidSroulettePoolInfo(data, 'sans');
-        return !!(serifInfo.available && sansInfo.available);
-    }
-
+    // Recheck the DOM for late Substack markers, but share the decision
+    // across parsing, load and pageshow while the inputs are unchanged.
+    let visibilityCheck;
     async function shouldShowToolbarForCurrentPage() {
         if (options.enabled === false) return false;
         if (touchToolbarEligible) return true;
-
-        try {
-            const browserAPI = getBrowserAPI();
-            const data = await browserAPI.storage.local.get([
-                'affoApplyMap',
-                'affoCurrentView',
-                'affoFavorites',
-                'affoSubstackRoulette',
-                'affoSubstackRouletteSerif',
-                'affoSubstackRouletteSans',
-                'affoWaitForItDomains'
-            ]);
-            const applyMap = data.affoApplyMap || {};
-            const domainData = globalThis.AFFOScopeUtils.getEntry(applyMap, location);
-            return data.affoCurrentView === 'faceoff' ||
-                hasDomainAppliedFontState(domainData) ||
-                hasAutoSubstackRouletteState(data);
-        } catch (e) {
+        const href = location.href;
+        const substack = isSubstackSite();
+        if (visibilityCheck?.href === href && visibilityCheck.substack === substack) {
+            return visibilityCheck.result;
+        }
+        const result = globalThis.AFFOStartup.readToolbar().then(async data => {
+            const domainData = globalThis.AFFOScopeUtils.getEntry(data.affoApplyMap, href);
+            if (data.affoCurrentView === 'faceoff' || hasDomainAppliedFontState(domainData)) return true;
+            if (!substack || data.affoSubstackRoulette === false || isWaitForItConfiguredForCurrentDomain(data)) return false;
+            const pools = await globalThis.AFFOStartup.readPools();
+            return !!(getValidSroulettePoolInfo(pools, 'serif').available &&
+                getValidSroulettePoolInfo(pools, 'sans').available);
+        }).catch(e => {
+            visibilityCheck = null;
             affoDebugWarn('[Left Toolbar] Error checking toolbar visibility:', e);
             return false;
-        }
+        });
+        visibilityCheck = { href, substack, result };
+        return result;
     }
 
     function stopToolbarSurfaceTracking() {
@@ -353,16 +345,13 @@
         return true;
     }
 
-    async function sendWaitForItStateToIframe() {
+    let waitForItEnabled = false;
+    function sendWaitForItStateToIframe() {
         if (!leftToolbarIframe || !leftToolbarIframe.contentWindow) return;
-        try {
-            const browserAPI = typeof browser !== 'undefined' ? browser : chrome;
-            const data = await browserAPI.storage.local.get(['affoWaitForItDomains', 'affoApplyMap']);
-            leftToolbarIframe.contentWindow.postMessage({
-                type: 'updateWaitForItState',
-                enabled: isWaitForItConfiguredForCurrentDomain(data)
-            }, '*');
-        } catch (_e) { }
+        leftToolbarIframe.contentWindow.postMessage({
+            type: 'updateWaitForItState',
+            enabled: waitForItEnabled
+        }, '*');
     }
 
     function getViewportMetrics() {
@@ -487,13 +476,9 @@
     (function earlyFontPreload() {
         try {
             const origin = location.hostname;
-            browser.storage.local.get([
-                'affoApplyMap',
-                'affoCurrentView',
-                'affoCurrentMode',
-                'affoWaitForItDomains',
-                'affoLocalFonts'
-            ]).then(data => {
+            globalThis.AFFOStartup.read().then(data => {
+                waitForItEnabled = isWaitForItConfiguredForCurrentDomain(data);
+                sendWaitForItStateToIframe();
                 const map = data.affoApplyMap || {};
                 const entry = globalThis.AFFOScopeUtils.getEntry(map, location);
 
@@ -1755,41 +1740,49 @@
         scrollByOffset(options.longpressOverlap || 60, options.scrollType || 'smooth');
     }
     
-    // Initialize toolbar like Essential - simple and direct
-    function scheduleNonTouchVisibilityRechecks() {
-        if (touchToolbarEligible) return;
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', updateToolbarAvailability, { once: true });
-        }
-        window.addEventListener('load', updateToolbarAvailability, { once: true });
-    }
-
     function initializeToolbar() {
+        // Coalesce lifecycle events in the same task.
+        let queued = false;
+        function queueAvailabilityCheck() {
+            if (queued) return;
+            queued = true;
+            setTimeout(() => {
+                queued = false;
+                updateToolbarAvailability();
+            }, 0);
+        }
+
         getSettingsValues().then(() => {
             updateToolbarAvailability();
-            scheduleNonTouchVisibilityRechecks();
+            if (!touchToolbarEligible) {
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', queueAvailabilityCheck, { once: true });
+                }
+                if (document.readyState !== 'complete') {
+                    window.addEventListener('load', queueAvailabilityCheck, { once: true });
+                }
+            }
         });
-        window.addEventListener('pageshow', updateToolbarAvailability);
+        window.addEventListener('pageshow', event => {
+            if (!event.persisted) return;
+            visibilityCheck = null;
+            queueAvailabilityCheck();
+        });
         document.addEventListener('visibilitychange', function() {
-            if (!document.hidden) updateToolbarAvailability();
+            if (!document.hidden) {
+                visibilityCheck = null;
+                updateToolbarAvailability();
+            }
         });
     }
 
     // Get settings like Essential does
     function getSettingsValues() {
-        const keys = [
-            'affoToolbarEnabled',
-            'affoToolbarWidth',
-            'affoToolbarHeight',
-            'affoToolbarPosition',
-            'affoToolbarTransparency',
-            'affoToolbarGap',
-            'affoIconTheme',
-            'affoPageUpScrollOverlap',
-            'affoPageUpLongpressOverlap',
-            'affoPageUpScrollType'
-        ];
-        return (typeof browser !== 'undefined' ? browser : chrome).storage.local.get(keys).then((result) => {
+        return browser.storage.local.get([
+            'affoToolbarEnabled', 'affoToolbarWidth', 'affoToolbarHeight', 'affoToolbarPosition',
+            'affoToolbarTransparency', 'affoToolbarGap', 'affoIconTheme', 'affoPageUpScrollOverlap',
+            'affoPageUpLongpressOverlap', 'affoPageUpScrollType',
+        ]).then((result) => {
             const hasStoredWidth = result.affoToolbarWidth !== undefined;
             const hasStoredHeight = result.affoToolbarHeight !== undefined;
             // Set options from storage like Essential
@@ -1807,7 +1800,7 @@
                 longpressOverlap: result.affoPageUpLongpressOverlap || 60,
                 scrollType: result.affoPageUpScrollType || 'smooth'
             };
-            });
+        });
     }
 
     // Show toolbar on touch devices, or on non-touch pages with applied font state.
@@ -1881,9 +1874,13 @@
                     changes.affoSubstackRouletteSans ||
                     changes.affoWaitForItDomains
                 ) {
+                    visibilityCheck = null;
                     updateToolbarAvailability();
                 }
-                if ((changes.affoWaitForItDomains || changes.affoApplyMap) && leftToolbarIframe) {
+                if (changes.affoWaitForItDomains) {
+                    waitForItEnabled = isWaitForItConfiguredForCurrentDomain({
+                        affoWaitForItDomains: changes.affoWaitForItDomains.newValue
+                    });
                     sendWaitForItStateToIframe();
                 }
                 // Invalidate cached scroll settings when changed via Options page

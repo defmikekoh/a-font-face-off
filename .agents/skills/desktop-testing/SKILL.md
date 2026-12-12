@@ -221,7 +221,7 @@ For Line Change browser commands, test surfaces, and expected results, see the
 
 ## Content Script Testing
 
-Both Firefox inspectors support `--expect-affo`. They capture the inspected tab ID before opening a temporary extension tab, send the request to frame zero, verify the reply URL, then return to the source tab. The page’s `data-affo-base` attribute remains diagnostic. DeepView can remove it during startup. The Android smoke suite checks the expected `sans` classification on its controlled Arial fixture.
+Both Firefox inspectors support `--expect-affo`. They capture the inspected tab ID before opening a temporary extension tab, send the request to frame zero, verify the reply URL, then return to the source tab. The Android smoke suite also verifies the reply on its controlled Arial fixture.
 
 ### Reusable Desktop Page Inspector
 

@@ -503,7 +503,7 @@
             schedule();
         }
     });
-    browser.storage.local.get(['affoApplyMap', 'affoPreservedFonts', 'affoIgnoreCommentsDomains']).then(data => {
+    globalThis.AFFOStartup.read().then(data => {
         preservedFonts = new Set((data.affoPreservedFonts || []).map(value => String(value || '').toLowerCase().trim()));
         ignoreCommentsDomains = data.affoIgnoreCommentsDomains || [];
         if (scope === undefined) configure(data.affoApplyMap || {});

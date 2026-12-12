@@ -83,7 +83,8 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         const tabId = await popup.evaluate(`browser.tabs.query({}).then(tabs => tabs.find(tab => tab.url === 'https://example.com/').id)`);
         await popup.evaluate(`window.sourceTabId=${tabId}; window.currentTabHostname='example.com'; browser.storage.local.set({affoApplyMap:{},affoAggressiveDomains:[],affoBlockJavaScriptDomains:['blocked.example']})`);
         await page.send('Page.reload', {ignoreCache:true});
-        await until(() => page.evaluate('document.documentElement?.getAttribute("data-affo-base")'), 'content script');
+        await until(() => popup.evaluate(`browser.tabs.sendMessage(${tabId}, {type:'affoGetPageInfo'}, {frameId:0})
+            .then(info => info?.ok && info.href === 'https://example.com/', () => false)`), 'content script');
         record('MV3 installation and content script', { tabId });
 
         await page.evaluate(`document.body.insertAdjacentHTML('beforeend', '<p id="affo-test-a" style="font-family:Arial,sans-serif">First</p><p id="affo-test-g" style="font-family:Georgia,Arial,serif">Second</p>')`);
@@ -218,7 +219,7 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         record('Chromium JavaScript-blocking rule', { ruleCount: rules.length });
         const whatfont = await worker.evaluate(`handleAffoRuntimeMessage({type:'affoEnsureWhatFontScripts'},{tab:{id:${tabId}},frameId:0})`);
         assert.equal(whatfont.success, true);
-        assert.equal(await page.evaluate(`!!document.querySelector('.__whatfont_control')`), true);
+        assert.equal(await page.evaluate(`!!document.getElementById('__whatfont_shadow_host')?.shadowRoot?.querySelector('.__whatfont_control')`), true);
         record('WhatFont activation', whatfont);
 
         const origins = await popup.evaluate(`(async()=>{

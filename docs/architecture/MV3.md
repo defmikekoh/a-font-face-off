@@ -93,7 +93,7 @@ References: [Mozilla MV3 migration guide](https://extensionworkshop.com/document
 | Firefox Nightly Android popup tab | `npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix --allow-clear-package-data --test-line-change --expect-affo` | Opens the popup from a local font fixture, operates both grips, applies a rule, follows Highlight back to the page, clears it, and removes the saved rule |
 | Chromium Android extension tab | `node scripts/test-android-chromium.js --endpoint http://127.0.0.1:9235 --extension-id ID` | Shared Preview layout and an Apply/remove round trip in the prepared browser session |
 
-The Android 16 emulator lane (`npm run test:android:emulator`) checks the DeepView article and toolbar, then runs the same Nightly touch checks on a loopback fixture served through ADB reverse. The fixture declares `Arial, sans-serif` on its body so the suite can assert the page's base classification at startup. Android `--expect-affo` sends `affoGetPageInfo` to the inspected tab’s top frame and verifies the reply URL. The DOM marker is recorded for diagnostics because sites can remove it.
+The Android 16 emulator lane (`npm run test:android:emulator`) checks the DeepView article and toolbar, then runs the same Nightly touch checks on a loopback fixture served through ADB reverse. Android `--expect-affo` and the Line Change fixture check send `affoGetPageInfo` to the inspected tab’s top frame and verify the reply URL.
 
 Build the current XPI with `npm run build:latest` before the Nightly command.
 Android Firefox WebDriver resets the selected package. Use an approved disposable

@@ -419,7 +419,7 @@ async function createAndroidFirefoxDriver(args) {
         .enableVerboseLogging(true)
         .setStdio(['ignore', geckodriverLogFd, geckodriverLogFd]);
 
-    if (args.expectAffo) service.addArguments('--allow-system-access');
+    if (args.expectAffo || args.testLineChange) service.addArguments('--allow-system-access');
 
     let driver;
     try {
@@ -746,7 +746,6 @@ async function collectDomAndCss(driver, selectors) {
             readyState: document.readyState,
             userAgent: navigator.userAgent,
             affo: {
-                htmlDataAffoBase: document.documentElement.getAttribute('data-affo-base'),
                 markedElementCount: document.querySelectorAll('[data-affo-font-type]').length,
                 protectedElementCount: document.querySelectorAll('[data-affo-protected]').length,
                 styleIds: affoStyleIds.map(function (id) {
@@ -775,7 +774,7 @@ async function startFontFixture(serial) {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(`<!doctype html><html><head><title>AFFO font fixture</title></head>
             <body style="font-family: Arial, sans-serif">
-                <p id="first">First</p>
+                <p id="first">First paragraph in Arial</p>
                 <p id="fallback" style="font-family: Georgia, Arial, serif">Fallback</p>
             </body></html>`);
     });
@@ -801,10 +800,7 @@ async function startFontFixture(serial) {
 
 async function testLineChange(driver, args, url) {
     if (await driver.getCurrentUrl() !== url) await driver.get(url);
-    const base = await driver.wait(() => driver.executeScript(
-        "return document.documentElement.getAttribute('data-affo-base')"
-    ), args.timeoutMs, 'Missing base classification on the local Arial fixture');
-    assert.equal(base, 'sans', 'The Arial, sans-serif fixture should be classified as sans');
+    const pageInfo = await checkPageInfo(driver, url, args.timeoutMs);
     const source = await driver.getWindowHandle();
     const open = () => driver.executeScript("window.postMessage({type:'openPopup'}, '*')");
     const find = label => driver.wait(() => {
@@ -829,7 +825,7 @@ async function testLineChange(driver, args, url) {
     await tap('line-in-grip');
     await find('line-font-display');
     await tap('line-in-grip');
-    await tap('Apply');
+    await tap('line-apply');
     const remove = 'Remove substitution for Arial';
     await find(remove);
     await tap('Highlight');
@@ -844,7 +840,7 @@ async function testLineChange(driver, args, url) {
     await open();
     await tap(remove);
     await driver.wait(() => read("getComputedStyle(document.getElementById('first')).fontFamily.startsWith('Arial')"), 10000);
-    return { base, checked: ['section order', 'grips', 'Apply', 'Highlight on source page', 'Clear highlight', 'remove substitution'] };
+    return { pageInfo, checked: ['section order', 'grips', 'Add Sub', 'Highlight on source page', 'Clear highlight', 'remove substitution'] };
 }
 
 async function main() {

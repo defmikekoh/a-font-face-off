@@ -1,3 +1,4 @@
+const { checkPageInfo } = require('../scripts/firefox-page-info');
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, teardown, openPopup, closePopup, popupExec, TEST_PAGE } = require('./selenium-helper');
@@ -25,18 +26,12 @@ describe('Integration tests (ordered shared popup state)', () => {
 
     // -- Content Script test (runs first, before opening popup) --
 
-    it('content script sets data-affo-base on a web page', async () => {
+    it('content script answers on the current page', async () => {
         await driver.get(TEST_PAGE);
-        await driver.sleep(3000);
-
-        const affoBase = await driver.executeScript(
-            "return document.documentElement.getAttribute('data-affo-base')"
-        );
-        assert.ok(affoBase, 'data-affo-base attribute should be set by content script');
-        assert.ok(
-            ['serif', 'sans', 'mono'].includes(affoBase),
-            `data-affo-base should be serif, sans, or mono, got: ${affoBase}`
-        );
+        await checkPageInfo(driver, await driver.getCurrentUrl(), 10000);
+        assert.equal(await driver.executeScript(
+            "return document.documentElement.hasAttribute('data-affo-base')"
+        ), false);
     });
 
     // -- Popup UI tests (real toolbar popup on the current page) --

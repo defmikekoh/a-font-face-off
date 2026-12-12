@@ -306,7 +306,6 @@ async function snapshot(driver, selectors, frameSelectors, elapsedMs) {
             userAgent: navigator.userAgent,
             touchEligible: /Mobile|Tablet|Android/i.test(navigator.userAgent) ||
                 'ontouchstart' in window || navigator.maxTouchPoints > 0,
-            affoBase: document.documentElement.getAttribute('data-affo-base'),
             markedCount: document.querySelectorAll('[data-affo-font-type]').length,
             toolbarFound: !!toolbar,
             unhideFound: !!document.getElementById('affo-unhide-icon'),

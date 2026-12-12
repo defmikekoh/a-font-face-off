@@ -143,6 +143,17 @@ wait for `document.readyState !== 'loading'`. The unset default is an empty list
 early application is enabled everywhere. Wait For It takes precedence and
 suppresses automatic application.
 
+At document start, `content-startup.js` shares one in-flight application map read
+among early font warming, the toolbar, Line Change and the main content script.
+Font settings and toolbar geometry load independently in parallel.
+Local changes invalidate pending settings during parsing. The main script
+releases the shared snapshot once the DOM is ready for application. Toolbar
+visibility reuses the decision for the current URL and Substack detection
+result until inputs change. Roulette pools and favorites are fetched on demand.
+Custom font definitions load on the first font request. Fresh unconfigured
+documents skip style cleanup. Reinjection, scope changes and storage removals
+retain their cleanup paths.
+
 Both paths use the same initialization, saved-config restoration, font-readiness
 gate, and observers. Early TMI mutation batches use a bounded debounce while
 parsing, followed by a DOMContentLoaded safety scan for newly populated text.

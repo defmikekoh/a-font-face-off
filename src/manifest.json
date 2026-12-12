@@ -31,6 +31,7 @@
         "site-detection-utils.js",
         "local-font-utils.js",
         "font-warm-utils.js",
+        "content-startup.js",
         "left-toolbar.js",
         "content-sroulette-runtime.js",
         "font-face-utils.js",
