@@ -220,6 +220,7 @@ test('Line Change isolates text and navigation edits while following stylesheet 
         await page(`
             document.body.innerHTML = '<nav>Menu</nav><article style="font:20px Georgia,serif">' +
                 '<p id="stable">Stable paragraph</p>' +
+                '<div class="frb" style="font-family:Arial"><p id="notice">Banner</p></div>' +
                 '<div id="feed"> </div>' +
                 '<div id="owner">Parent <span id="nested" style="font-size:12px">Child</span></div>' +
                 '</article>';
@@ -234,6 +235,8 @@ test('Line Change isolates text and navigation edits while following stylesheet 
             window.stableWrites = 0;
             new MutationObserver(records => { window.stableWrites += records.length; })
                 .observe(document.querySelector('#stable'), { attributes: true, attributeFilter: ['style'] });
+            document.querySelector('.frb').style.fontFamily = 'Georgia';
+            document.querySelector('.frb').classList.add('frb-mini');
             document.querySelector('nav').classList.toggle('open');
             document.querySelector('#feed').firstChild.data = 'Update';
         `);
@@ -244,6 +247,7 @@ test('Line Change isolates text and navigation edits while following stylesheet 
         `);
         await driver.wait(() => page("return !document.querySelector('#feed').style.fontSize"), 10000);
         assert.equal(await page("return document.querySelector('#nested').style.fontSize"), '18px');
+        assert.equal(await page("return document.querySelector('#notice').style.fontSize"), '30px');
         assert.equal(await page('return window.stableWrites'), 0, 'Unrelated paragraphs should not be repainted');
 
         await page(`
@@ -338,6 +342,61 @@ test('Line Change updates collapsed sections and lists original sources without 
         `);
         await changed('lead', '');
         assert.ok((await call('list')).families.includes('Verdana'));
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('Line Change reuses unchanged until-found sections and invalidates hidden edits', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    const popup = script => popupExec(driver, script);
+    const list = () => popup("return sendMessageToTargetTab({type:'affoLineChange', action:'list'})");
+    const toggle = hidden => page(hidden
+        ? "document.querySelector('#part').setAttribute('hidden','until-found')"
+        : "document.querySelector('#part').removeAttribute('hidden')");
+    const storyFont = () => page("return document.querySelector('#story').style.fontFamily");
+    try {
+        await page(`
+            document.body.innerHTML = '<article style="font-family:Arial"><p>Lead</p>' +
+              '<section id="part" hidden="until-found"><section><p id="story">Story</p>' +
+              '<p id="second" style="font-family:Georgia">This is the longest text by far.</p></section></section></article>';
+        `);
+        await openPopup(driver);
+        await popup(`return getActiveOrigin().then(scope => browser.storage.local.set({
+            affoApplyMap: { [scope]: { lineChange: [
+                { source: 'Arial', target: { fontName: 'Georgia', fontSource: 'local' } },
+                { source: 'Georgia', target: { fontName: 'Verdana', fontSource: 'local' } }
+            ] } }
+        })).then(() => true)`);
+        assert.deepEqual((await list()).families, ['Arial']);
+        await toggle(false);
+        await driver.wait(async () => await storyFont() === 'Georgia', 10000);
+        assert.equal(await page("return document.querySelector('#second').style.fontFamily"), 'Verdana');
+        await page(`
+            window.sectionWrites = 0;
+            new MutationObserver(records => { window.sectionWrites += records.length; })
+                .observe(document.querySelector('#part'), { subtree: true, attributeFilter: ['style'] });
+        `);
+        await toggle(true);
+        assert.deepEqual((await list()).families, ['Arial']);
+        await toggle(false);
+        const reopened = await list();
+        assert.deepEqual(reopened.families, ['Arial', 'Georgia']);
+        assert.equal(reopened.preferredFamily, 'Georgia');
+        assert.equal(await storyFont(), 'Georgia');
+        assert.equal(await page('return window.sectionWrites'), 0);
+
+        await toggle(true);
+        await page("document.querySelector('#story').textContent = 'A longer story that changes the original source ranking while hidden.'");
+        assert.deepEqual((await list()).families, ['Arial']);
+        await toggle(false);
+        assert.equal((await list()).preferredFamily, 'Arial');
+        assert.equal(await storyFont(), 'Georgia');
+        await toggle(true);
+        await popup("return browser.storage.local.set({affoApplyMap:{}}).then(() => true)");
+        await driver.wait(async () => await storyFont() === '', 10000);
+        assert.equal(await page("return document.querySelector('#second').style.fontFamily"), 'Georgia');
     } finally {
         await teardown(driver, profileDir);
     }

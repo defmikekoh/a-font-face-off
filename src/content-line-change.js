@@ -5,6 +5,10 @@
     // Track the original family, including unmatched text. A list request must
     // never mistake a replacement font for a new source.
     const sources = new Map();
+    // Park the source entries of an unchanged, closed section. Its inline
+    // replacements stay in painted so rule changes can still restore them.
+    const closedSections = new Map();
+    const disclosureParents = new WeakSet();
     let sourcesReady = false;
     let sourceSummary;
     const highlightName = 'affo-line-change';
@@ -19,14 +23,16 @@
     let pendingScan;
     const scanBudgetMs = 8;
     const startupQuietMs = 150;
+    let waitedForMinerva = false;
     let lastGlobalChange = -Infinity;
     const android = /Android/i.test(navigator.userAgent);
     const scrollQuietMs = 150;
     let lastScroll = -Infinity;
-    let scrollTimer;
+    let resumeTimer;
     let preservedFonts = new Set();
     let ignoreCommentsDomains = [];
     const isChatGpt = AFFOSiteDetection.isChatGptHost(location.hostname);
+    const isWikipedia = location.hostname.endsWith('.wikipedia.org');
     const isSubstack = AFFOSiteDetection.isSubstackDocument(document, location, window);
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
     let chatGptScanRoots = [];
@@ -79,6 +85,37 @@
             Array.from(record.removedNodes).every(node => node.nodeType === 3));
     }
 
+    function reuseSection(el) {
+        // An expanded child no longer has a hidden attribute. Remember its
+        // ancestors so closing an outer disclosure still restores the subtree.
+        if (!el.hasAttribute('hidden')) {
+            for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+                disclosureParents.add(parent);
+            }
+        }
+        if (!sourcesReady || pendingScan || pendingRoots?.size !== 0) return false;
+        const entries = closedSections.get(el);
+        if (entries) {
+            if (el.hasAttribute('hidden') || insideCollapsed(el)) return false;
+            closedSections.delete(el);
+            for (const [owner, source] of entries) sources.set(owner, source);
+        } else {
+            // Nested sections can have independent reveal and inheritance state.
+            if (el.getAttribute('hidden') !== 'until-found' || !isCollapsed(el) ||
+                disclosureParents.has(el) || el.querySelector('details,[hidden="until-found" i]')) return false;
+            const parked = [];
+            for (const [owner, source] of sources) {
+                if (!el.contains(owner)) continue;
+                parked.push([owner, source]);
+                sources.delete(owner);
+            }
+            if (!parked.length) return false;
+            closedSections.set(el, parked);
+        }
+        sourceSummary = null;
+        return true;
+    }
+
     const observer = new MutationObserver(records => {
         for (const record of records) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
@@ -95,10 +132,21 @@
                 !el.closest('style,link') && !Array.from(record.addedNodes).some(affectsStyles) &&
                 !Array.from(record.removedNodes).some(affectsStyles)) continue;
 
+            // Wikipedia animates its fundraising banner by changing classes
+            // and inline styles. Its text can change without restyling the article.
+            if (isWikipedia && !highlightFamily && record.type === 'attributes' &&
+                (record.attributeName === 'class' || record.attributeName === 'style')) {
+                const banner = el.closest('#centralNotice') || el.closest('.frb');
+                if (banner && document.body?.contains(banner) && !hasPaintedAncestor(banner)) {
+                    schedule(banner);
+                    continue;
+                }
+            }
             const paragraph = el?.closest('p');
             if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'attributes' &&
                 (record.attributeName === 'hidden' || (record.attributeName === 'open' && el.tagName === 'DETAILS')) &&
                 document.body?.contains(el) && !hasPaintedAncestor(el)) {
+                if (record.attributeName === 'hidden' && reuseSection(el)) continue;
                 // Restore only this branch on collapse. A newly revealed
                 // branch without previous styles may yield between frames.
                 schedule(el, record.attributeName === 'hidden' && !el.hasAttribute('hidden') && !painted.has(el));
@@ -225,6 +273,16 @@
             pendingRoots = null;
             if (pendingScan) lastGlobalChange = performance.now();
         } else if (pendingRoots) {
+            // An edit under a parked section invalidates the whole section,
+            // including its saved family counts and inherited replacements.
+            if (closedSections.size) {
+                for (let el = root; el; el = el.parentElement) {
+                    if (closedSections.has(el)) {
+                        root = el;
+                        fresh = false;
+                    }
+                }
+            }
             pendingRoots.add(root);
             if (!fresh) canYield = false;
         }
@@ -251,17 +309,20 @@
         return roots && [...roots].some(hasPaintedAncestor) ? null : roots;
     }
 
+    function resumeAfter(delay) {
+        resumeTimer = setTimeout(() => {
+            resumeTimer = 0;
+            queueFrame();
+        }, delay);
+    }
+
     function queueFrame() {
-        if (pendingFrame || scrollTimer) return;
+        if (pendingFrame || resumeTimer) return;
         pendingFrame = requestAnimationFrame(() => {
             pendingFrame = 0;
             const remaining = lastScroll + scrollQuietMs - performance.now();
             if (remaining > 0) {
-                scrollTimer = setTimeout(() => {
-                    scrollTimer = 0;
-                    queueFrame();
-                }, remaining);
-                return;
+                return resumeAfter(remaining);
             }
             if (!pendingScan) {
                 const scopeRoots = collapseRoots(pendingRoots);
@@ -282,6 +343,11 @@
             let step;
             do {
                 step = pendingScan.next();
+                // A timed yield leaves mutation observation active between polls.
+                if (!step.done && step.value) {
+                    observePage();
+                    return resumeAfter(step.value);
+                }
             } while (!step.done && performance.now() < deadline);
             if (step.done) pendingScan = null;
             else observePage();
@@ -312,12 +378,14 @@
                 for (const child of root.querySelectorAll('*')) restoreElement(child);
             }
         } else {
+            closedSections.clear();
             sources.clear();
             for (const element of painted.keys()) restoreElement(element);
         }
     }
 
     function restoreElement(element) {
+        closedSections.delete(element);
         sources.delete(element);
         const originals = painted.get(element);
         if (!originals) return;
@@ -382,8 +450,8 @@
         pendingRoots = new Set();
         canYield = true;
         document.removeEventListener('DOMContentLoaded', queueFrame);
-        clearTimeout(scrollTimer);
-        scrollTimer = 0;
+        clearTimeout(resumeTimer);
+        resumeTimer = 0;
         cancelAnimationFrame(pendingFrame);
         pendingFrame = 0;
         observer.disconnect();
@@ -421,6 +489,27 @@
             }
         }
         if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true });
+        // Mobile Wikipedia moves article text into collapsible sections after
+        // parsing. Keep the viewport styled while the page builds those wrappers.
+        if (!roots && !waitedForMinerva && isWikipedia &&
+            document.body.matches('.skin-minerva.mf-collapsible-sections') &&
+            document.querySelector('.mw-parser-output h2') && !document.querySelector('.mf-collapsible-content')) {
+            waitedForMinerva = true;
+            const deadline = performance.now() + 1500;
+            while (performance.now() < deadline) {
+                if (document.querySelector('.mf-collapsible-content') &&
+                    performance.now() - lastGlobalChange >= startupQuietMs) break;
+                yield 75;
+            }
+            // The main walk has not started. Fold setup mutations into it
+            // instead of invalidating the first walk and spending the retry.
+            if (!pendingRoots || pendingRoots.size) {
+                pendingRoots = new Set();
+                canYield = true;
+                restoreStyles(null);
+                if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, firstBatch: true });
+            }
+        }
         // Layout during the viewport pass can span several frames. Give the
         // main traversal its own quiet window before consuming the retry.
         if (!roots) lastGlobalChange = performance.now();

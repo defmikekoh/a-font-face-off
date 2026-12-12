@@ -206,6 +206,21 @@ branch. A paragraph, painted ancestor, active highlight or ChatGPT scope can
 require a broader pass. Families found only in closed sections appear in the
 picker after expansion.
 
+For an independent `hidden="until-found"` section, Line Change keeps the
+inline replacements on collapse and moves the original source entries out
+of the visible index. Reopening the unchanged section restores those entries
+without a scan or style writes. A queued edit inside a closed section expands
+to the whole section before restoration. Global scans, including rule,
+stylesheet and highlight changes, clear retained entries and restore original
+styles. Nested disclosures, active highlights, pending scans and painted
+ancestors keep the normal restore-and-scan path. Ordinary semantic sections
+inside an article can still reuse their styles.
+
+On Wikipedia, class and inline style changes inside `#centralNotice` or a
+`.frb` fundraising banner rescan the banner when it has no painted ancestor
+and highlighting is off. This assumes banner animations do not change the
+article's typography. Stylesheet changes still refresh the full page.
+
 Text-only edits outside paragraphs rescan the text owner and its painted
 ancestor chain. Changes inside excluded navigation, buttons, selects and
 textareas skip scans unless they affect a stylesheet. This assumes those UI
@@ -221,6 +236,13 @@ paragraphs already processed. Both phases share the 8 ms per-frame budget and
 pause during scrolling. Fresh insertions and newly revealed hidden sections
 use the same budget when they can be styled independently. A single newly
 revealed branch with paragraphs also prioritizes visible paragraphs inside it.
+On mobile Wikipedia with the Minerva collapsible layout, the first full
+Android scan lets the page wrap sections after styling the viewport. It checks
+every 75 ms, waiting for section wrappers and 150 ms without a global change,
+up to 1.5 seconds once per document. Mutation observation stays active during
+the wait. Pending setup changes refresh the viewport before the first main
+traversal, preserving the usual retry for later invalidation.
+
 Most mutations during a scan queue another pass. If a global mutation
 invalidates startup measurements before the main write phase, the scanner
 discards them once, refreshes the viewport and retries in chunks. A long,

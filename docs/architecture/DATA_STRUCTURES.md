@@ -481,4 +481,10 @@ scope. Body Contact, TMI, and their Sroulette settings are exclusive with Line
 Change. Highlight state belongs to the live document and is never stored.
 The live source index maps text-owning elements to `{ name, key, characters }`
 for the original family, case-insensitive lookup and visible text coverage.
-It is released when rules and highlights are inactive and never enters storage.
+The document-local `closedSections` map holds arrays of original
+`[owner, source]` pairs for reusable closed sections. These entries are
+excluded from visible coverage until the section reopens. The `painted` map
+continues to own their inline restoration records. A `disclosureParents`
+WeakSet identifies ancestors of observed reveals without retaining detached
+nodes. Source and replacement maps are cleared when rules and highlights
+are inactive. None of these indexes enters storage.
