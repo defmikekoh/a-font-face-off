@@ -772,7 +772,20 @@
 
   <div id="customSettings" style="display: none;">
     <label style="font-size: 16px; font-weight: bold; color: var(--text-color);">Local Desktop Fonts</label>
-    <p class="description">Add installed desktop font family names, one per line. These appear in the picker without scanning your system or fetching Google Fonts. If Custom Font CSS defines @font-face for the same family, that CSS source is used instead.</p>
+    <p class="description">Enter installed desktop font families, one per line, or use the scan controls below. These fonts load locally. If Custom Font CSS defines @font-face for the same family, that CSS source is used instead.</p>
+    <div class="editor-actions">
+      <button id="scan-installed-fonts" class="import-css-button" hidden>Scan installed fonts</button>
+      <button id="scan-font-folder" class="import-css-button">Scan font folder</button>
+      <input type="file" id="local-folder" class="hidden-file-input" webkitdirectory multiple>
+    </div>
+    <p class="description">Find variable families on this device. Pick a font folder if your browser cannot list installed fonts. Select families to add, then save. Files stay on this device and must be installed to render.</p>
+    <div id="local-scan-status" role="status"></div>
+    <fieldset id="local-scan-results" hidden>
+      <legend>Variable families</legend>
+      <button id="select-all-variable" type="button">Select all</button>
+      <div id="local-scan-list"></div>
+      <button id="add-local-selection" type="button">Add selected to editor</button>
+    </fieldset>
     <textarea id="local-fonts-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Iowan Old Style&#10;Aptos&#10;Helvetica Neue"></textarea>
     <div class="editor-actions">
       <span id="local-fonts-status" class="status"></span>
@@ -797,7 +810,7 @@
 
     <div style="margin-top: 24px;">
       <label style="font-size: 16px; font-weight: bold; color: var(--text-color);">Custom Font Axes</label>
-      <p class="description">The popup detects axes when you select a custom web font. Entries here override detection for that family. For a saved local family, choose its font file to fill in the editor. Only axis metadata is saved when you click Save. The file stays on this device.</p>
+      <p class="description">The popup detects axes when you select a custom web font. Entries here override the detected ranges and defaults for the listed axes. For a saved local family, choose its font file to fill in the editor. Only axis metadata is saved when you click Save. The file stays on this device.</p>
       <div class="editor-actions" id="local-axis-tools" hidden>
         <select id="local-axis-family" aria-label="Local font family"></select>
         <input id="local-axis-file" class="hidden-file-input" type="file" accept=".ttf,.otf,.woff,.woff2">
@@ -1041,6 +1054,7 @@
   <script src="messaging-utils.js"></script>
   <script src="local-font-utils.js"></script>
   <script src="font-face-utils.js"></script>
+  <script src="vendor/brotli/decode.js"></script>
   <script src="page-font-utils.js"></script>
   <script src="options.js"></script>
   <script src="jquery.js"></script>

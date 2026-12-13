@@ -20,13 +20,14 @@ test('inline TMI applies, leaves equivalent CSS intact, and recovers damaged sty
         await popupExec(driver, `return browser.storage.local.set({
             affoInlineApplyDomains: ['127.0.0.1'],
             affoApplyMap: {'127.0.0.1': {serif: {fontName: 'Georgia', fontSource: 'local',
-                fontColor: '#ff0000', fontSizeScale: 125, variableAxes: {wght: 450, wdth: 90}}}}
+                fontColor: '#ff0000', fontSizeScale: 125, fontOpticalSizing: 'none', variableAxes: {wght: 450, wdth: 90}}}}
         }).then(() => true);`);
         await closePopup(driver);
         await driver.get(url);
         await driver.wait(async () => driver.executeScript("return document.querySelectorAll('p[data-affo-protected]').length === 500 && document.getElementById('p499').style.fontSize === '20px'"), 25000);
         assert.equal(await driver.executeScript("return document.getElementById('p2').style.fontWeight"), '700');
         assert.equal(await driver.executeScript("return document.getElementById('p0').style.color"), 'rgb(255, 0, 0)');
+        assert.equal(await driver.executeScript("return getComputedStyle(document.getElementById('p0')).fontOpticalSizing"), 'none');
         // Real browser CSSOM normalization must not trigger writes on focus or polling.
         await driver.executeScript(`window.inlineWrites = 0;
             window.inlineObserver = new MutationObserver(records => { window.inlineWrites += records.length; });

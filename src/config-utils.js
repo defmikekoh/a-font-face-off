@@ -42,6 +42,7 @@ function normalizeConfig(raw) {
     if (raw.lineHeight != null) config.lineHeight = Number(raw.lineHeight);
     if (raw.letterSpacing != null) config.letterSpacing = Number(raw.letterSpacing);
     if (raw.fontWeight != null) config.fontWeight = Number(raw.fontWeight);
+    if (raw.fontOpticalSizing === 'auto' || raw.fontOpticalSizing === 'none') config.fontOpticalSizing = raw.fontOpticalSizing;
     if (raw.fontStyle === 'italic') config.fontStyle = 'italic';
     if (raw.fontColor && raw.fontColor !== 'default') config.fontColor = raw.fontColor;
     if (raw.fontSource === 'local') config.fontSource = 'local';
@@ -79,7 +80,7 @@ function hasAffoAppliedFontSetting(config) {
     if (config.fontSizeScale != null) return true;
     if (config.fontSize != null) return true;
     if (config.lineHeight != null) return true;
-    if (config.letterSpacing != null) return true;
+    if (config.letterSpacing != null || config.fontOpticalSizing) return true;
     if (config.fontWeight != null) return true;
     if (config.fontStyle === 'italic') return true;
     if (config.fontColor && config.fontColor !== 'default') return true;

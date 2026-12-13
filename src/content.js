@@ -2130,6 +2130,7 @@
       'font-weight',
       'line-height',
       'letter-spacing',
+      'font-optical-sizing',
       'color',
       'font-stretch',
       'font-style',
@@ -2499,6 +2500,7 @@
     if (fontConfig.lineHeight) {
       cssPropsObject['line-height'] = fontConfig.lineHeight;
     }
+    if (fontConfig.fontOpticalSizing) cssPropsObject['font-optical-sizing'] = fontConfig.fontOpticalSizing;
     if (fontConfig.letterSpacing != null) {
       cssPropsObject['letter-spacing'] = fontConfig.letterSpacing + 'em';
     }
@@ -3002,6 +3004,7 @@
       }
       if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) cssProps.push('font-size: ' + fontConfig.fontSize + 'px' + imp);
       if (fontConfig.lineHeight) cssProps.push('line-height: ' + fontConfig.lineHeight + imp);
+      if (fontConfig.fontOpticalSizing) cssProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing + imp);
       if (fontConfig.letterSpacing != null) cssProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em' + imp);
       // Registered axes → high-level CSS properties
       if (effectiveWdth !== null) cssProps.push('font-stretch: ' + effectiveWdth + '%' + imp);
@@ -3077,6 +3080,7 @@
       var otherProps = [];
       if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) otherProps.push('font-size: ' + fontConfig.fontSize + 'px' + imp);
       if (fontConfig.lineHeight) otherProps.push('line-height: ' + fontConfig.lineHeight + imp);
+      if (fontConfig.fontOpticalSizing) otherProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing + imp);
       if (fontConfig.letterSpacing != null) otherProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em' + imp);
       if (otherProps.length > 0) {
         add(getThirdManInTextSelector(fontType), otherProps.join('; '));

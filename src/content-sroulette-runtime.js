@@ -24,6 +24,7 @@
       fontConfig.fontSize ||
       fontConfig.fontSizeScale ||
       fontConfig.fontWeight ||
+      fontConfig.fontOpticalSizing ||
       fontConfig.fontStyle ||
       fontConfig.lineHeight ||
       fontConfig.letterSpacing != null ||

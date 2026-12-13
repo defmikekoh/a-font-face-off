@@ -75,6 +75,7 @@
       "css-generators.js",
       "font-url-utils.js",
       "font-face-utils.js",
+      "vendor/brotli/decode.js",
       "page-font-utils.js",
       "sroulette-utils.js",
       "block-javascript-utils.js",

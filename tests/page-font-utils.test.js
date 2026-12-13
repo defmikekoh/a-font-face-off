@@ -342,3 +342,50 @@ describe('page-font-utils', () => {
         ]);
     });
 });
+
+describe('named instances and local collections', () => {
+    const { buildNamedTestFont } = require('./variable-font-fixture');
+    const { readLocalFaces } = require('../src/page-font-utils');
+    const expected = [{ name: 'Display Bold', coordinates: { wght: 700, opsz: 72 } }];
+
+    it('resolves Unicode instance names and family names in collections', async () => {
+        const sfnt = Buffer.from(buildNamedTestFont());
+        const collection = Buffer.alloc(16 + sfnt.length);
+        collection.write('ttcf');
+        collection.writeUInt32BE(0x10000, 4);
+        collection.writeUInt32BE(1, 8);
+        collection.writeUInt32BE(16, 12);
+        sfnt.copy(collection, 16);
+        for (const offset of [20, 36]) collection.writeUInt32BE(sfnt.readUInt32BE(offset) + 16, offset + 16);
+        const [face] = await readLocalFaces(collection);
+        assert.equal(face.family, 'Named VF');
+        assert.deepEqual(face.instances, expected);
+    });
+
+    it('decodes both WOFF2 tables with the packaged decoder and enforces the output bound', async () => {
+        require('../src/vendor/brotli/decode');
+        const sfnt = Buffer.from(buildNamedTestFont());
+        const tables = sfnt.subarray(44);
+        const compressed = zlib.brotliCompressSync(tables);
+        const font = Buffer.alloc(52 + compressed.length);
+        font.write('wOF2');
+        font.writeUInt32BE(0x10000, 4);
+        font.writeUInt32BE(font.length, 8);
+        font.writeUInt16BE(2, 12);
+        font.writeUInt32BE(sfnt.length, 16);
+        font.writeUInt32BE(compressed.length, 20);
+        font.set([47, 68, 5, tables.length - 68], 48);
+        compressed.copy(font, 52);
+        const result = await buildFontBinaryAxisDefinition(font, { decompressBrotli: globalThis.AFFOBrotliDecode });
+        assert.deepEqual(result.instances, expected);
+        assert.throws(() => globalThis.AFFOBrotliDecode(compressed, 5), /exceeds/);
+    });
+
+    it('retains valid axes when instance records are truncated', async () => {
+        const font = Buffer.from(buildNamedTestFont());
+        font.writeUInt16BE(500, 56);
+        const result = await buildFontBinaryAxisDefinition(font);
+        assert.deepEqual(result.axes, ['wght', 'opsz']);
+        assert.equal(result.instances, undefined);
+    });
+});

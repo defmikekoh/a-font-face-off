@@ -24,7 +24,7 @@
     function hasTargetSetting(target) {
         return !!target && (target.kind === 'sroulette' || !!target.fontName ||
             target.fontSize != null || target.fontSizeScale != null || target.lineHeight != null ||
-            target.letterSpacing != null || target.fontWeight != null || target.fontStyle === 'italic' ||
+            target.fontOpticalSizing || target.letterSpacing != null || target.fontWeight != null || target.fontStyle === 'italic' ||
             !!target.fontColor || Object.keys(target.variableAxes || {}).length > 0);
     }
 

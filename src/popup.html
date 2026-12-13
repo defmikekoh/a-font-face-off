@@ -372,6 +372,18 @@
                 </div>
                 <span id="body-font-weight-override" class="weight-override-hint hidden" role="status"></span>
             </div>
+            <div class="control-group unset" data-control="optical-sizing">
+                <label for="body-optical-sizing">Optical sizing</label>
+                <div class="control-row input-row">
+                    <span class="axis-reset-btn" data-control="optical-sizing" title="Reset optical sizing">↻</span>
+                    <select id="body-optical-sizing">
+                        <option value="">Default</option>
+                        <option value="auto">Auto</option>
+                        <option value="none">Off</option>
+                    </select>
+                </div>
+                <span class="style-axes-hint hidden" id="body-optical-hint">Manual opsz takes priority. Reset opsz to use this setting.</span>
+            </div>
             <div class="control-group unset" data-control="style">
                 <label for="body-font-style" title="Requests an upright or italic face. Explicit ital and slnt axes control the selected variable font's design and angle.">Font Style <span class="axis-tag">(font-style)</span>:</label>
                 <div class="control-row input-row">
@@ -434,6 +446,7 @@
     <script src="font-picker.js"></script>
     <script src="messaging-utils.js"></script>
     <script src="popup-line-change.js"></script>
+    <script src="axis-preview.js"></script>
     <script src="popup.js"></script>
 
     <!-- Font Picker Modal -->
@@ -445,6 +458,14 @@
             </div>
             <div class="font-picker-toolbar">
                 <input type="text" id="font-picker-search" class="font-picker-search" placeholder="Search fonts..." aria-label="Search fonts">
+                <select id="font-picker-filter" aria-label="Filter by variable axis">
+                    <option value="">All fonts</option>
+                    <option value="*">Variable fonts</option>
+                </select>
+                <div id="font-filter-info" hidden>
+                    <span id="font-filter-status" role="status"></span>
+                    <button type="button" id="font-filter-scan" title="Fetch custom font files to check their axes">Check custom fonts</button>
+                </div>
             </div>
             <div class="font-picker-body">
                 <div id="font-picker-list" class="font-picker-list" role="listbox" aria-label="Font list"></div>

@@ -12,7 +12,7 @@ function clone(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
-const { buildVariableTestFont } = require('./variable-font-fixture');
+const { buildVariableTestFont, buildNamedTestFont } = require('./variable-font-fixture');
 
 function createStorage(seed = {}) {
     const data = clone(seed);
@@ -299,6 +299,28 @@ describe('background WhatFont Face-off draft', () => {
         }, {});
         assert.deepEqual(result.ranges, { wght: [100, 1000], opsz: [9, 100], wdth: [80, 120] });
         assert.equal(result.rule, undefined);
+    });
+
+    it('merges distinct faces and deduplicates repeated sources and instances', async () => {
+        const requests = [];
+        const { context } = loadBackground({}, {
+            fetch: async url => {
+                requests.push(url);
+                return { ok: true, arrayBuffer: async () => buildNamedTestFont() };
+            }
+        });
+        const family = await context.self.affoHandleRuntimeMessage({
+            type: 'affoCustomFontAxes',
+            fontFaceRule: `
+                @font-face { src: url("https://example.com/a.ttf"); font-stretch: 75% 100%; }
+                @font-face { src: url("https://example.com/b.ttf"); font-style: italic; font-stretch: 90% 150%; }
+                @font-face { src: url("https://example.com/a.ttf"); font-style: oblique 0deg 12deg; }`
+        }, {});
+        assert.deepEqual(requests.sort(), ['https://example.com/a.ttf', 'https://example.com/b.ttf']);
+        assert.deepEqual(family.ranges.wdth, [75, 150]);
+        assert.deepEqual(family.ranges.slnt, [-12, 0]);
+        assert.equal(family.instances.length, 2);
+        assert.equal(family.instances[1].fontStyle, 'italic');
     });
 
     it('retains computed axes proven by the downloaded font fvar table', async () => {

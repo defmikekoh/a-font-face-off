@@ -2803,6 +2803,43 @@ function arrayBufferToPageFontDataUrl(buffer, fontUrl) {
   return `data:${mimeType};base64,${btoa(parts.join(''))}`;
 }
 
+async function readFamilyAxes(css, google = false) {
+  const rules = AFFOPageFontUtils.extractFontFaceBlocks(css);
+  const preferred = AFFOPageFontUtils.selectBestFontFaceRule(rules, 400, 'normal');
+  if (preferred) rules.unshift(...rules.splice(rules.indexOf(preferred), 1));
+  // For Google CSS, use one representative subset per style. Custom CSS
+  // can point each subset at a distinct design, so inspect every rule.
+  const styles = new Set();
+  const selected = rules.filter(rule => {
+    if (!google) return true;
+    const style = /font-style:\s*italic/i.test(rule) ? 'italic' : 'normal';
+    if (styles.has(style)) return false;
+    styles.add(style);
+    return true;
+  });
+  const results = [];
+  const sources = new Map();
+  let next = 0;
+  async function worker() {
+    while (next < selected.length) {
+      const index = next++;
+      const rule = selected[index];
+      const key = JSON.stringify(AFFOPageFontUtils.extractRemoteFontUrls(rule));
+      if (!sources.has(key)) sources.set(key, readFontSource(rule, false));
+      const { fontDefinition } = await sources.get(key);
+      const face = AFFOPageFontUtils.mergeAxisDefinitions(
+        fontDefinition, AFFOPageFontUtils.buildFontFaceAxisDefinition(rule)
+      );
+      if (face.instances && /font-style\s*:\s*italic/i.test(rule)) {
+        face.instances = face.instances.map(item => ({ ...item, fontStyle: 'italic' }));
+      }
+      results[index] = face;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
+  return AFFOPageFontUtils.combineFaces(results);
+}
+
 async function readFontSource(rule, embed) {
   const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
   for (const url of urls) {
@@ -2915,6 +2952,7 @@ async function prepareFaceoffPageFontDraft(msg, sender) {
   if (msg.fontWeight != null && Number.isFinite(fontWeight) && fontWeight > 0) {
     config.fontWeight = fontWeight;
   }
+  if (msg.fontOpticalSizing === 'none') config.fontOpticalSizing = 'none';
   if (msg.fontStyle === 'italic') config.fontStyle = 'italic';
 
   const sourceTabId = sender && sender.tab && sender.tab.id != null ? sender.tab.id : null;
@@ -3085,13 +3123,15 @@ async function handleAffoRuntimeMessage(msg, sender) {
       });
     }
 
-    if (msg.type === 'affoCustomFontAxes') {
-      const rules = String(msg.fontFaceRule || '').match(/@font-face\s*{[^}]*}/gi) || [];
-      const rule = AFFOPageFontUtils.selectBestFontFaceRule(rules, 400, 'normal');
-      const { fontDefinition } = await readFontSource(rule, false);
-      return AFFOPageFontUtils.mergeAxisDefinitions(
-        fontDefinition, AFFOPageFontUtils.buildFontFaceAxisDefinition(rule)
-      );
+    if (msg.type === 'affoCustomFontAxes') return readFamilyAxes(msg.fontFaceRule);
+
+    if (msg.type === 'affoGoogleFontInstances') {
+      const url = await AFFOBackgroundFontRuntime.resolveCss2Url(msg.fontName, { fallbackWhenMissing: false });
+      if (!url) return [];
+      const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: false });
+      if (!response?.ok) return [];
+      const metadata = await readFamilyAxes(response.data, true);
+      return metadata.instances || [];
     }
 
     if (msg.type === 'affoPrepareFaceoffPageFont') {
@@ -3362,6 +3402,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
         if (fontConfig.lineHeight) payload.lineHeight = fontConfig.lineHeight;
         if (fontConfig.letterSpacing != null) payload.letterSpacing = fontConfig.letterSpacing;
         if (fontConfig.fontWeight) payload.fontWeight = fontConfig.fontWeight;
+        if (fontConfig.fontOpticalSizing === 'auto' || fontConfig.fontOpticalSizing === 'none') payload.fontOpticalSizing = fontConfig.fontOpticalSizing;
         if (fontConfig.fontStyle === 'italic') payload.fontStyle = 'italic';
         if (fontConfig.fontColor) payload.fontColor = fontConfig.fontColor;
         if (fontConfig.variableAxes) payload.variableAxes = fontConfig.variableAxes;
@@ -3437,6 +3478,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
           if (fontConfig.lineHeight) target.lineHeight = fontConfig.lineHeight;
           if (fontConfig.letterSpacing != null) target.letterSpacing = fontConfig.letterSpacing;
           if (fontConfig.fontWeight) target.fontWeight = fontConfig.fontWeight;
+          if (fontConfig.fontOpticalSizing === 'auto' || fontConfig.fontOpticalSizing === 'none') target.fontOpticalSizing = fontConfig.fontOpticalSizing;
           if (fontConfig.fontStyle === 'italic') target.fontStyle = 'italic';
           if (fontConfig.fontColor) target.fontColor = fontConfig.fontColor;
           if (fontConfig.variableAxes) target.variableAxes = fontConfig.variableAxes;

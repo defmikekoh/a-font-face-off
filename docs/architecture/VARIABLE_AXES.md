@@ -3,10 +3,20 @@
 ## Discovery and control precision
 
 - Google Fonts CSS2 requests include numbered tags such as `SZP1`. Family metadata supplies ranges and defaults. The axis registry supplies steps (`10 ** precision`) and labels and descriptions for axes without curated popup text.
-- For custom web fonts, a family entry in `affoCustomFontAxes` takes precedence. Otherwise the background selects a normal face near weight 400 and uses the existing binary cache and OpenType parser. Descriptor ranges supplement missing axes. The popup shares one discovery request per definition. New selections preview immediately, while restoration of saved axes waits for discovery.
-- For installed fonts, save the family name under Local Desktop Fonts. Under Custom Font Axes, select the family, choose **Read axes from file**, then review and save the metadata. This reads a user-selected TTF, OTF, WOFF or WOFF2 locally. It does not install the font or scan the system.
+- Custom web fonts use every `@font-face` rule for the family. The background checks up to three rules concurrently and shares requests for duplicate sources. The normal face near weight 400 supplies defaults where available. Each face contributes binary coordinates and descriptor-only axes. The family range spans the minimum and maximum across faces, so a particular face may support only part of that range. Manual metadata overrides the corresponding detected axes.
+- In Settings, **Scan installed fonts** calls `queryLocalFonts()` from a user gesture where available. **Scan font folder** reads TTF, OTF, TTC, OTC, WOFF and WOFF2 files supplied by the browser. The popup uses only the saved families. The single-file metadata editor remains available for manual overrides.
 - When the registry is unavailable, known axes use preset steps. Unknown axes with small or fractional ranges use 0.01, others use 1. Controls allow continuous values when a step would round a default, endpoint or restored coordinate.
 - Only active axes appear in saved configurations. Explicit defaults remain visible in favorite names and previews. Restoration ignores unavailable tags and retains the other controls.
+
+## Picker, presets and animation
+
+The picker loads the Google variable tag index on the first filter request. It combines exact, case-sensitive axis matching with case-insensitive family search. Custom and local definitions take precedence over Google metadata. Selecting a custom family or pressing **Check custom fonts** populates its metadata for the popup session.
+
+The parser resolves OpenType `fvar` instance names against Unicode and Windows records in the `name` table. It matches coordinates in binary axis order. Google web fonts are inspected on demand using a representative subset per style. Some web subsets omit instance records. Presets activate the matching axes, including explicit default values. Configurations store the coordinates, so no instance lookup is needed on restore.
+
+`axis-preview.js` keeps A and B in memory per panel. Unset coordinates use the family default when the other endpoint sets them. Coordinates absent at both ends stay absent. Only the preview element changes during playback and scrubbing. **Use blend** updates the active sliders and follows the usual save path. Switching modes, changing the selection or canceling stops playback.
+
+Optical sizing is independent of `opsz`. Default omits the CSS property, Auto sets `font-optical-sizing: auto`, and Off sets `none`. An explicit `opsz` coordinate takes precedence until reset.
 
 ## Dual CSS Strategy
 
@@ -43,5 +53,5 @@ WhatFont (`whatfont_core.js`) detects registered axes by reading their high-leve
 - Explicit variation settings include default values. Inferred values include non-default weights and widths and explicit oblique angles.
 - Face-off preserves the computed CSS weight independently. An inferred weight stays in the basic control. Only an explicit `"wght"` setting activates the axis override. Imported weights outside the usual 50-point grid retain their original values.
 - CSS property check skipped if axis already found in `font-variation-settings` (no double-reporting)
-- The one-shot WhatFont → Face-off handoff fetches the selected page-font binary and reads its OpenType `fvar` axis records. For WOFF2 files, `page-font-utils.js` parses the table directory and uses the browser's native Brotli `DecompressionStream`; it does not reconstruct unrelated transformed glyph tables.
+- The one-shot WhatFont → Face-off handoff fetches the selected page-font binary and reads its OpenType `fvar` axis records. For WOFF2 files, `page-font-utils.js` parses the table directory and uses native Brotli where supported. Other browsers use the packaged [Google Brotli decoder](https://github.com/google/brotli/blob/v1.2.0/js/decode.js) with a per-font output limit. Both paths skip reconstruction of unrelated transformed glyph tables.
 - Binary `fvar` metadata is authoritative for axis tags, ranges, and defaults. Descriptor-derived `wght`, `wdth`, and `slnt` ranges remain as a fallback and can supplement axes not present in the parsed binary metadata.

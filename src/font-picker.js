@@ -131,6 +131,57 @@ function create(popup) {
         let catalogKey = '';
         let lastQuery = null;
 
+        const filter = document.getElementById('font-picker-filter');
+        const filterInfo = document.getElementById('font-filter-info');
+        const status = document.getElementById('font-filter-status');
+        const scan = document.getElementById('font-filter-scan');
+        let googleAxes;
+        let indexRequest;
+
+        function axesFor(name) {
+            return popup.fontDefinitions[name]?.axes ?? googleAxes?.get(name) ?? [];
+        }
+
+        function updateFilters() {
+            const tags = new Set(['wght', 'wdth', 'opsz', 'slnt', 'GRAD']);
+            for (const name of families) for (const tag of axesFor(name)) tags.add(tag);
+            const current = filter.value;
+            filter.length = 2;
+            for (const tag of tags) {
+                const label = popup.gfMetadata?.axisRegistry?.find?.(entry => entry.tag === tag)?.displayName;
+                filter.add(new window.Option(label ? `${tag} · ${label}` : tag, tag));
+            }
+            filter.value = current;
+            lastQuery = null;
+            buildList(searchEl.value);
+        }
+
+        filter.addEventListener('change', async () => {
+            filterInfo.hidden = !filter.value;
+            listEl.scrollTop = 0;
+            lastQuery = null;
+            if (filter.value && !googleAxes) {
+                status.textContent = 'Reading axes…';
+                indexRequest ||= popup.ensureCss2AxisRanges();
+                const entries = await indexRequest;
+                googleAxes = new Map(Object.entries(entries).map(([name, entry]) => [name, entry.variableTags]));
+            }
+            updateFilters();
+        });
+        scan.addEventListener('click', async () => {
+            scan.disabled = true;
+            try {
+                for (const name of popup.CUSTOM_FONTS) {
+                    if (!modal.classList.contains('visible') || !filter.value) break;
+                    status.textContent = 'Checking ' + name + '…';
+                    await popup.discoverCustomAxes(popup.fontDefinitions[name]);
+                }
+            } finally {
+                scan.disabled = false;
+                updateFilters();
+            }
+        });
+
         function normalize(str) { return (str || '').toLowerCase(); }
         function firstLetter(name) {
             const c = (name || '').charAt(0).toUpperCase();
@@ -166,7 +217,9 @@ function create(popup) {
             families = list;
             prepareList();
             searchEl.value = '';
-            buildList('');
+            filter.value = '';
+            filterInfo.hidden = true;
+            updateFilters();
             modal.classList.add('visible');
             // Reflect expanded state on trigger for accessibility and chevron rotation
             trigger?.setAttribute('aria-expanded', 'true');
@@ -220,7 +273,7 @@ function create(popup) {
                     listFragment.appendChild(node);
                     const pool = ['serif', 'sans'].find(candidate => AFFOSroulette.getPoolLabel(candidate) === name);
                     if (pool) node.dataset.sroulettePool = pool;
-                    return { node, searchName: normalize(name) };
+                    return { node, name, searchName: normalize(name) };
                 });
                 let letter = null;
                 if (key !== 'Pinned' && key !== 'Local' && key !== 'Favorites' && key !== 'Sroulette Pools') {
@@ -238,18 +291,24 @@ function create(popup) {
 
         function buildList(query) {
             const q = normalize(query);
-            if (q === lastQuery) return;
-            lastQuery = q;
+            const key = JSON.stringify([q, filter.value]);
+            if (key === lastQuery) return;
+            lastQuery = key;
+            let count = 0;
             renderedSections.forEach(section => {
                 let visible = false;
                 section.items.forEach(item => {
-                    const hidden = !!q && !item.searchName.includes(q);
+                    const axes = filter.value && axesFor(item.name);
+                    const hidden = (!!q && !item.searchName.includes(q)) ||
+                        (!!filter.value && (filter.value === '*' ? !axes.length : !axes.includes(filter.value)));
+                    if (!hidden) count++;
                     if (item.node.hidden !== hidden) item.node.hidden = hidden;
                     if (!hidden) visible = true;
                 });
                 if (section.title.hidden === visible) section.title.hidden = !visible;
                 if (section.letter && section.letter.hidden === visible) section.letter.hidden = !visible;
             });
+            if (filter.value && !scan.disabled) status.textContent = count + (count === 1 ? ' match' : ' matches');
         }
 
         listEl.addEventListener('click', event => {

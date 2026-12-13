@@ -1515,6 +1515,7 @@
             if (fav.fontSizeScale != null) previewParts.push(`${fav.fontSizeScale}%`);
             else if (fav.fontSize) previewParts.push(`${fav.fontSize}px`);
             if (fav.fontWeight) previewParts.push(`wt${fav.fontWeight}`);
+            if (fav.fontOpticalSizing) previewParts.push(`optical ${fav.fontOpticalSizing}`);
             if (fav.lineHeight) previewParts.push(`${fav.lineHeight}lh`);
             if (fav.letterSpacing != null) previewParts.push(`${fav.letterSpacing}ls`);
             previewEl.textContent = previewParts.length === 0 ? 'Default styles' : `(${previewParts.join(', ')})`;

@@ -132,7 +132,7 @@ and are excluded from local-storage exports and cloud sync.
 |-----|---------|---------------|
 | `affoCurrentMode` | Current view mode persistence | `"third-man-in"` |
 | `affoCurrentView` | Currently visible popup mode; also controls desktop toolbar availability for Face-off | `"faceoff"` |
-| `affoFaceoffPageFontDraft` | One-shot page-font config waiting to open in Face-off top; removed by popup startup and never synced | `{ createdAt, sourceTabId, sourceUrl, config: { fontName, variableAxes, fontFaceRule }, fontDefinition: { axes, defaults, ranges } }` |
+| `affoFaceoffPageFontDraft` | One-shot page-font config waiting to open in Face-off top; removed by popup startup and never synced | `{ createdAt, sourceTabId, sourceUrl, config: { fontName, variableAxes, fontFaceRule }, fontDefinition: { axes, defaults, ranges, instances? } }` |
 | `affoKnownSerif` | User-defined serif font families | `["PT Serif", "Times New Roman"]` |
 | `affoKnownSans` | User-defined sans-serif font families | `["Inter", "Arial"]` |
 | `affoFontFaceOnlyDomains` | Domains requiring FontFace-only loading; absent-setting default shown | `["x.com"]` |
@@ -147,6 +147,7 @@ and are excluded from local-storage exports and cloud sync.
 | `gfFamilyListCache` | Cached Google Fonts family names for popup picker hydration without loading full axis metadata | `["Inter", "Roboto"]` |
 | `gfFamilyListTimestamp` | Timestamp for family-list cache age checks | `1699999999999` |
 | `affoCustomFontAxes` | Family-specific axis metadata for custom and local fonts, synced as `custom-font-axes.json` | `{"Example": [{"tag":"wght","min":100,"max":900,"defaultValue":400}]}` |
+| `affoLocalFontMetadata` | Device-only map of selected local families to parsed metadata | `{ "Example": { axes, defaults, ranges, instances? } }` |
 | `affoLocalFonts` | User-managed local desktop font family names | `["Iowan Old Style", "Aptos"]` |
 | `affoCustomFontsCss` | Custom font @font-face CSS override | `"@font-face { ... }"` |
 | `affoAggressiveDomains` | Domains where CSS uses `!important`; absent-setting default shown | `["www.thedeepview.com"]` |
@@ -287,6 +288,7 @@ undefined  // No font configured (not null or empty object)
   "lineHeight": 1.5,                  // Line height (only if set)
   "letterSpacing": 0.05,             // Letter spacing in em (only if set; 0 is valid)
   "fontWeight": 400,                  // Requested CSS weight (only if set; independent of wght)
+  "fontOpticalSizing": "auto",        // Explicit "auto" or "none". Omit for Default.
   "fontStyle": "italic",              // Static style (only if set; "normal" is omitted)
   "fontColor": "#333333",             // Font color (only if set, NOT 'default')
   "fontSource": "local",              // Only for user-managed local desktop fonts
@@ -347,7 +349,7 @@ Pinned custom font family names, parsed from the effective CSS (override or pack
 
 ### LOCAL_FONTS
 
-User-managed local desktop font family names from `affoLocalFonts`. These are shown separately in the picker and are not auto-enumerated from the host system.
+User-managed local desktop font family names from `affoLocalFonts`. These appear separately in the picker. Users can type names or add selected scan results. Scanning starts only from Settings. The local metadata map is pruned when the family list is saved.
 
 ```javascript
 [
@@ -361,7 +363,7 @@ User-managed local desktop font family names from `affoLocalFonts`. These are sh
 
 Map of custom and local family names to definitions. The popup reads overrides from `affoCustomFontAxes` (initially `custom-fonts-axes-starter.json`). In Settings → Custom CSS, selecting a font file stages its `fvar` metadata for the selected saved local family. Save writes the edited metadata. The file itself stays in memory.
 
-For custom web fonts without manual metadata, the popup requests axes on selection. The background returns `{ axes, defaults, ranges }` for the preferred normal face. The popup adds slider steps and keeps the result in memory. Local families have `fontSource: "local"` in place of `fontFaceRule`.
+For custom web fonts, the popup requests axes on selection. The background returns `{ axes, defaults, ranges, instances? }` across all faces. Each instance contains `{ name, coordinates, fontStyle? }`, where `coordinates` maps axis tags to numbers and `fontStyle` may be `"italic"`. The preferred face supplies defaults. Manual entries override detected ranges and defaults for matching tags. The popup adds slider steps and keeps the result in memory. Local families have `fontSource: "local"` in place of `fontFaceRule`.
 
 ```javascript
 {
@@ -370,6 +372,7 @@ For custom web fonts without manual metadata, the popup requests axes on selecti
     "defaults": { "wght": 400 },
     "ranges": { "wght": [100, 900] },
     "steps": { "wght": 1 },
+    "instances": [{ "name": "Bold", "coordinates": { "wght": 700 } }],
     "fontFaceRule": "@font-face { ... }"
   }
 }

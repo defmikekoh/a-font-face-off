@@ -1,6 +1,6 @@
 # Privacy Policy for A Font Face-off
 
-Last updated: February 28, 2026
+Last updated: December 12, 2026
 
 ## Summary
 
@@ -25,10 +25,15 @@ The extension does not include advertising SDKs, does not profile users for ads,
 - Stored locally: Yes, for maintaining the sync connection.
 - Transmitted off-device: Yes, only to the user-selected sync provider as required for sync operations.
 
+4. Optional local font discovery
+
+When you start a scan, the extension reads font names and variable font metadata from installed fonts with browser permission or from files you select. Scans run on your device. The extension keeps metadata for selected families in local storage. Font files and the scan inventory stay on your device. Saved favorites, site settings and the manual axis editor can include family names or axis values and participate in optional sync.
+
 ## Optional network requests
 
 The extension can request remote resources needed for functionality:
-- Google Fonts CSS/font files
+- Google Fonts CSS/font files, including named instance lookups
+- Font files from custom CSS sources when you select a family or check custom fonts
 - Google Fonts metadata endpoint
 - Google OAuth/Google Drive APIs (if Google Drive sync is enabled)
 - User-configured WebDAV endpoint (if WebDAV sync is enabled)

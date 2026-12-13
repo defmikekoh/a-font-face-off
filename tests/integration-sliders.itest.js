@@ -169,3 +169,75 @@ test('local font file import stages metadata and saves only the axes', async () 
         await teardown(driver, profileDir);
     }
 });
+
+test('folder discovery, named instances, optical sizing and preview-only axis interpolation', async () => {
+    const { driver, profileDir } = await setup();
+    try {
+        await openPopup(driver);
+        const options = await popupExec(driver, "return browser.runtime.getURL('options.html');");
+        await closePopup(driver);
+        const page = await driver.getCurrentUrl();
+        await driver.get(options);
+        await driver.executeScript("document.getElementById('customTab').click();");
+        await driver.wait(() => driver.executeScript("return !!document.getElementById('custom-axes-editor').value"), 5000);
+        await driver.executeScript(`
+            const input = document.getElementById('local-folder');
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([new Uint8Array(arguments[0])], 'local.ttf'));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change'));
+        `, Array.from(new Uint8Array(require('./variable-font-fixture').buildNamedTestFont())));
+        await driver.wait(() => driver.executeScript("return document.querySelector('#local-scan-list input')?.value === 'Named VF'"), 5000);
+        await driver.executeScript(`
+            for (const id of ['select-all-variable','add-local-selection','save-local-fonts']) document.getElementById(id).click();
+        `);
+        await driver.wait(() => driver.executeScript("return !!document.getElementById('local-fonts-status').textContent"), 5000);
+        await driver.get(page);
+        await openPopup(driver);
+        const result = await popupExec(driver, `return (async () => {
+            await performModeSwitch('faceoff');
+            await loadFont('top', 'Named VF');
+            const find = s => document.querySelector('#top-font-controls ' + s);
+            const change = (el,value,type='change') => {
+                el.value = value;
+                el.dispatchEvent(new Event(type, { bubbles: true }));
+            };
+            const select = find('.instance-controls select');
+            const name = select.options[1].textContent;
+            change(find('#top-optical-sizing'), 'none');
+            change(select, '0');
+            const preset = buildPayload('top');
+            const style = document.getElementById('top-font-text').style;
+            const optical = style.fontOpticalSizing;
+            find('details').open = true;
+            find('[data-set="a"]').click();
+            change(find('#top-wght'), '400', 'input');
+            flushSliderEffects('top');
+            find('[data-set="b"]').click();
+            change(find('.axis-mix'), '50', 'input');
+            const middle = style.fontVariationSettings;
+            const unchanged = buildPayload('top').variableAxes.wght;
+            find('.axis-use').click();
+            const applied = buildPayload('top');
+            find('.axis-play').click();
+            await new Promise(r => setTimeout(r, 300));
+            const moving = Number(find('.axis-mix').value);
+            find('.axis-cancel').click();
+            const restored = style.fontVariationSettings;
+            find('[data-control="optical-sizing"].axis-reset-btn').click();
+            return { name, preset, optical, middle, unchanged, applied, moving, restored, reset: buildPayload('top') };
+        })();`);
+        assert.equal(result.name, 'Display Bold');
+        assert.deepEqual(result.preset.variableAxes, { wght: 700, opsz: 72 });
+        assert.equal(result.preset.fontOpticalSizing, 'none');
+        assert.equal(result.optical, 'none');
+        assert.match(result.middle, /"wght" 550/);
+        assert.equal(result.unchanged, 400);
+        assert.equal(result.applied.variableAxes.wght, 550);
+        assert.ok(result.moving > 0);
+        assert.match(result.restored, /"wght" 550/);
+        assert.equal(result.reset.fontOpticalSizing, undefined);
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});

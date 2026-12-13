@@ -177,6 +177,7 @@ function _whatFont() {
             this.fonts = this.element.css('font-family');
             this.weight = this.element.css('font-weight');
             this.style = this.element.css('font-style');
+            this.opticalSizing = computedStyle.getPropertyValue('font-optical-sizing');
             this.size = TypeInfo.roundFloatWithPxUnit(this.element.css('font-size'));
             this.lineHeight = TypeInfo.roundFloatWithPxUnit(this.element.css('line-height'));
             this.letterSpacing = this.element.css('letter-spacing');
@@ -1049,6 +1050,7 @@ function _whatFont() {
                     fontName: typeInfo.current,
                     fontWeight: isFinite(fontWeight) ? fontWeight : null,
                     fontStyle: typeInfo.style,
+                    fontOpticalSizing: typeInfo.opticalSizing,
                     variableAxes: transferAxes,
                     fontFaceRules: collectFontFaceRules(typeInfo.current),
                     capturedFontFaces: collectCapturedFontFaces(typeInfo.current),

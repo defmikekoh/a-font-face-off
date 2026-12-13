@@ -32,6 +32,15 @@ I created this extension because looking at the Spectral font on my Android tabl
 - Add your own font-face css at-rules in the options UI. Can even be a variable font!
 - No advertising SDKs or third-party analytics trackers — all code is open source
 
+## Exploring variable fonts
+
+1. In the picker, change **All fonts** to **Variable fonts** or an axis such as `wdth`. Search narrows the results further. **Check custom fonts** fetches the configured families to include their detected axes.
+2. Under **Variable Axes**, choose a named instance if the file provides one. For Google Fonts, click **Find named instances** to read the web font on demand.
+3. Open **Animate axes** and press **Play** for a quick preview. To compare two designs, adjust the sliders and press **Set A**, then adjust them again and press **Set B**. Drag the blend slider or pause playback and choose **Use blend** to keep those coordinates. **Cancel** restores the preview.
+4. **Optical sizing** offers Default, Auto, and Off. Reset the manual `opsz` slider to let the browser follow this setting.
+
+In **Settings → Custom CSS**, use **Scan installed fonts** where available, or **Scan font folder** to inspect files locally. Choose variable families, click **Add selected to editor**, then **Save**. The extension uses the installed fonts by name. A folder scan does not install fonts.
+
 ## Less Obvious Features
 
 - **Current SIL fonts** — The full version 7 releases of Andika (sans), Charis (serif), and Gentium (serif) from [SIL International](https://software.sil.org/) are preconfigured and fetched at runtime from a GitHub mirror. Google Fonts currently provides older version 6.101 releases (under the names Andika, Charis SIL, and Gentium Plus), which lack newer OpenType improvements and can render some IPA tone-letter and combining-diacritic sequences incorrectly.

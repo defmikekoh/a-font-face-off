@@ -99,6 +99,7 @@
       config.fontSize ||
       config.fontSizeScale ||
       config.fontWeight ||
+      config.fontOpticalSizing ||
       config.fontStyle ||
       config.lineHeight ||
       config.letterSpacing != null ||
@@ -122,6 +123,7 @@
     if (appliedConfig.lineHeight) comparisonConfig.lineHeight = appliedConfig.lineHeight;
     if (appliedConfig.letterSpacing != null) comparisonConfig.letterSpacing = appliedConfig.letterSpacing;
     if (appliedConfig.fontWeight) comparisonConfig.fontWeight = appliedConfig.fontWeight;
+    if (appliedConfig.fontOpticalSizing) comparisonConfig.fontOpticalSizing = appliedConfig.fontOpticalSizing;
     if (appliedConfig.fontStyle) comparisonConfig.fontStyle = appliedConfig.fontStyle;
     if (appliedConfig.fontColor) comparisonConfig.fontColor = appliedConfig.fontColor;
     if (appliedConfig.fontFaceRule) comparisonConfig.fontFaceRule = appliedConfig.fontFaceRule;
@@ -135,6 +137,7 @@
     if (config && config.lineHeight !== null && config.lineHeight !== undefined) active.add('line-height');
     if (config && config.letterSpacing != null) active.add('letter-spacing');
     if (config && config.fontWeight !== null && config.fontWeight !== undefined) active.add('weight');
+    if (config && config.fontOpticalSizing) active.add('optical-sizing');
     if (config && config.fontStyle === 'italic') active.add('style');
     if (config && config.fontColor && config.fontColor !== 'default') active.add('color');
     return active;
@@ -153,6 +156,7 @@
 
     var font1 = config1.fontName || null;
     var font2 = config2.fontName || null;
+    if (config1.fontOpticalSizing !== config2.fontOpticalSizing) return false;
     if (font1 !== font2) return false;
 
     var activeControls1 = getActiveControlsFromConfig(config1);

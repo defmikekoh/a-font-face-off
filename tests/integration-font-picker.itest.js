@@ -50,6 +50,29 @@ test('font picker reuses rows, filters sections and rail, and refreshes favorite
         assert.ok(jump.scroll > 0);
         assert.ok(Math.abs(jump.scroll - jump.anchor) <= 1);
 
+        await popupExec(driver, `
+            const filter = document.getElementById('font-picker-filter');
+            filter.value = '*';
+            filter.dispatchEvent(new Event('change'));
+        `);
+        await driver.wait(() => popupExec(driver, `return !!document.querySelector('#font-picker-filter option[value="CASL"]');`), 15000);
+        const filtered = await popupExec(driver, `
+            const filter = document.getElementById('font-picker-filter');
+            const input = document.getElementById('font-picker-search');
+            filter.value = 'wdth';
+            filter.dispatchEvent(new Event('change'));
+            input.value = 'Roboto';
+            input.dispatchEvent(new Event('input'));
+            const names = Array.from(document.querySelectorAll('.font-picker-item:not([hidden])'), node => node.textContent);
+            input.value = '';
+            filter.value = '';
+            filter.dispatchEvent(new Event('change'));
+            return names;
+        `);
+        assert.ok(filtered.includes('Roboto Flex'));
+        assert.ok(!filtered.includes('Roboto Slab'));
+        assert.ok(filtered.every(name => name.includes('Roboto')));
+
         // Exercise the shared click listener with a real selectable row.
         await popupExec(driver, `
             const item = Array.from(document.querySelectorAll('.font-picker-item')).find(n => n.textContent === 'Lora');

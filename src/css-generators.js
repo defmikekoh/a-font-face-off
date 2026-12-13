@@ -234,7 +234,7 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
     if (!payload) return '';
 
     const imp = aggressive ? ' !important' : '';
-    const hasAnyProperties = payload.fontName || payload.fontSize || payload.lineHeight || payload.letterSpacing != null || payload.fontWeight || payload.fontStyle || payload.fontColor || (payload.variableAxes && Object.keys(payload.variableAxes).length > 0);
+    const hasAnyProperties = payload.fontName || payload.fontSize || payload.lineHeight || payload.letterSpacing != null || payload.fontOpticalSizing || payload.fontWeight || payload.fontStyle || payload.fontColor || (payload.variableAxes && Object.keys(payload.variableAxes).length > 0);
     if (!hasAnyProperties) return '';
 
     // Body Contact CSS selector (broad selector targeting all body text, including bold elements for font-family)
@@ -264,6 +264,7 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
         decl.push(`letter-spacing:${payload.letterSpacing}em${imp}`);
     }
     // Registered axes → high-level CSS properties
+    if (payload.fontOpticalSizing) decl.push(`font-optical-sizing:${payload.fontOpticalSizing}${imp}`);
     const effectiveWdth = getEffectiveWidth(payload);
     if (effectiveWdth !== null) {
         decl.push(`font-stretch:${effectiveWdth}%${imp}`);
@@ -354,6 +355,10 @@ function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
     }
     if (payload.letterSpacing != null && isFinite(payload.letterSpacing)) {
         styleRule += ` letter-spacing: ${payload.letterSpacing}em${imp};`;
+        hasStyleRuleProps = true;
+    }
+    if (payload.fontOpticalSizing) {
+        styleRule += ` font-optical-sizing: ${payload.fontOpticalSizing}${imp};`;
         hasStyleRuleProps = true;
     }
     const effectiveWdth = getEffectiveWidth(payload);
@@ -476,6 +481,7 @@ function generateThirdManInCSS(fontType, payload, aggressive) {
 
     // Other properties apply only to body text elements
     const otherProps = [];
+    if (payload.fontOpticalSizing) otherProps.push(`font-optical-sizing: ${payload.fontOpticalSizing}${imp}`);
     if (payload.fontSize && isFinite(payload.fontSize)) {
         otherProps.push(`font-size: ${payload.fontSize}px${imp}`);
     }

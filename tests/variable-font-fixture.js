@@ -26,3 +26,34 @@ function buildVariableTestFont() {
 }
 
 module.exports = { buildVariableTestFont };
+
+function buildNamedTestFont() {
+    const family = Buffer.from('Named VF', 'utf16le').swap16();
+    const instance = Buffer.from('Display Bold', 'utf16le').swap16();
+    const names = Buffer.alloc(30 + family.length + instance.length);
+    names.writeUInt16BE(2, 2);
+    names.writeUInt16BE(30, 4);
+    for (const [index, id, size, offset] of [[0, 16, family.length, 0], [1, 256, instance.length, family.length]]) {
+        [3, 1, 0x409, id, size, offset].forEach((value, k) => names.writeUInt16BE(value, 6 + index * 12 + k * 2));
+    }
+    family.copy(names, 30);
+    instance.copy(names, 30 + family.length);
+    const font = Buffer.alloc(112 + names.length);
+    Buffer.from(buildVariableTestFont()).copy(font, 0, 0, 28);
+    font.writeUInt16BE(2, 4);
+    font.writeUInt32BE(44, 20);
+    font.writeUInt32BE(68, 24);
+    font.write('name', 28);
+    font.writeUInt32BE(112, 36);
+    font.writeUInt32BE(names.length, 40);
+    Buffer.from(buildVariableTestFont()).copy(font, 44, 28);
+    font.writeUInt16BE(1, 56);
+    font.writeUInt16BE(12, 58);
+    font.writeUInt16BE(256, 100);
+    font.writeInt32BE(700 * 65536, 104);
+    font.writeInt32BE(72 * 65536, 108);
+    names.copy(font, 112);
+    return font.buffer.slice(font.byteOffset, font.byteOffset + font.length);
+}
+
+module.exports.buildNamedTestFont = buildNamedTestFont;

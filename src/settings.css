@@ -703,3 +703,17 @@ li button {
     aspect-ratio: 1;
     margin: auto;
 }
+
+#local-scan-list {
+    max-height: 15rem;
+    overflow: auto;
+    margin-block: .5rem;
+}
+#local-scan-list label {
+    display: flex;
+    gap: .5rem;
+    padding: .4rem;
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+#scan-installed-fonts[hidden], #local-scan-results[hidden] { display: none; }

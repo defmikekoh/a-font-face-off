@@ -199,3 +199,19 @@ describe('popup-panel-utils Third Man In difference counting', () => {
         })), 1);
     });
 });
+
+it('distinguishes automatic, disabled and unspecified optical sizing', () => {
+    const auto = { fontName: 'Test', fontOpticalSizing: 'auto' };
+    const off = { ...auto, fontOpticalSizing: 'none' };
+    assert.equal(popupPanelUtils.configsEqual(auto, off), false);
+    assert.equal(popupPanelUtils.configsEqual(auto, { fontName: 'Test' }), false);
+    assert.equal(popupPanelUtils.configsEqual(off, popupPanelUtils.buildAppliedComparisonConfig(off)), true);
+    assert.equal(globalThis.normalizeConfig({ ...auto, fontOpticalSizing: 'bad' }).fontOpticalSizing, undefined);
+});
+
+it('interpolates fractional and zero coordinates via defaults, leaving untouched tags absent', () => {
+    const { interpolate } = require('../src/axis-preview');
+    const def = { axes: ['wght', 'slnt', 'TEST', 'opsz'], defaults: { wght: 400, slnt: 0, TEST: 0.5, opsz: 14 } };
+    assert.deepEqual(interpolate(def, { slnt: 0, wght: 900 }, { slnt: -5, TEST: 0 }, 0.5),
+        { wght: 650, slnt: -2.5, TEST: 0.25 });
+});

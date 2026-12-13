@@ -245,6 +245,7 @@ async function loadModeSettings(options = {}) {
 
             // Reset all form controls to default values
             const fontSelect = document.getElementById('body-font-select');
+            resetBasicControl('body', 'optical-sizing');
             const colorSelect = document.getElementById('body-font-color');
             const sizeSlider = document.getElementById('body-font-size');
             const lineSlider = document.getElementById('body-line-height');
@@ -378,7 +379,7 @@ async function loadModeSettings(options = {}) {
                 const config = modeState[stateKey];
                 if (config && config.fontName) {
                     await applyFontConfig(position, config);
-                } else if (config && (config.fontSize || config.fontSizeScale || config.lineHeight || config.letterSpacing != null || config.fontWeight || config.fontStyle || config.fontColor || config.variableAxes)) {
+                } else if (config && (config.fontSize || config.fontSizeScale || config.lineHeight || config.letterSpacing != null || config.fontOpticalSizing || config.fontWeight || config.fontStyle || config.fontColor || config.variableAxes)) {
                     await applyFontConfig(position, { ...config, fontName: defaultFont });
                 } else {
                     await loadFont(position, defaultFont, { suppressImmediateSave: true });
@@ -882,6 +883,7 @@ let pendingFaceoffPageFontDraft = null;
 // Axis metadata for custom variable fonts, populated from affoCustomFontAxes storage.
 // Format: { fontName: { axes: ['wght', ...], defaults: { wght: 400 }, ranges: { wght: { min, max } } } }
 let CUSTOM_FONT_AXES = {};
+let localFontMetadata = {};
 
 function parseCustomFontsFromCss(cssText) {
     const blocks = String(cssText || '').match(/@font-face\s*{[\s\S]*?}/gi) || [];
@@ -957,7 +959,10 @@ function rememberLocalFontName(fontName) {
     if (!fontName || String(fontName).toLowerCase() === 'default') return;
     if (hasCustomFontFaceDefinition(fontName)) return;
     if (!LOCAL_FONTS.includes(fontName)) LOCAL_FONTS.push(fontName);
-    fontDefinitions[fontName] = { ...axisControls(CUSTOM_FONT_AXES[fontName]), fontSource: 'local' };
+    const local = localFontMetadata[fontName];
+    fontDefinitions[fontName] = {
+        ...axisControls(CUSTOM_FONT_AXES[fontName] || local), instances: local?.instances || [], fontSource: 'local'
+    };
 }
 
 function shouldMarkFontAsLocal(fontName, config) {
@@ -970,7 +975,7 @@ async function ensureCustomFontsLoaded() {
     if (!customFontsPromise) {
         customFontsPromise = (async () => {
             try {
-                const stored = await browser.storage.local.get(['affoCustomFontsCss', 'affoCustomFontAxes', 'affoLocalFonts']);
+                const stored = await browser.storage.local.get(['affoCustomFontsCss', 'affoCustomFontAxes', 'affoLocalFonts', 'affoLocalFontMetadata']);
                 let cssText = stored.affoCustomFontsCss;
                 if (!cssText) {
                     const url = browser.runtime.getURL('custom-fonts-starter.css');
@@ -1008,6 +1013,7 @@ async function ensureCustomFontsLoaded() {
                     });
                 } catch (_e) { /* sil-fonts.css missing or failed */ }
 
+                localFontMetadata = stored.affoLocalFontMetadata || {};
                 LOCAL_FONTS = getLocalFontsFromStorageValue(stored.affoLocalFonts);
                 LOCAL_FONTS.forEach(name => {
                     rememberLocalFontName(name);
@@ -1164,7 +1170,13 @@ function discoverCustomAxes(definition) {
         const request = browser.runtime.sendMessage({
             type: 'affoCustomFontAxes', fontFaceRule: definition.fontFaceRule
         }).then(metadata => {
-            if (metadata?.axes?.length) Object.assign(definition, axisControls(metadata));
+            if (metadata?.axes?.length) {
+                const axes = [...new Set([...definition.axes, ...metadata.axes])];
+                Object.assign(definition, axisControls({
+                    axes, defaults: { ...metadata.defaults, ...definition.defaults },
+                    ranges: { ...metadata.ranges, ...definition.ranges }
+                }), { instances: metadata.instances || [] });
+            }
         }).catch(error => {
             customAxisRequests.delete(definition);
             affoDebugWarn('Custom font axis discovery failed', error);
@@ -1681,6 +1693,7 @@ function getCurrentUIConfig(position) {
     const fontSizeControl = document.getElementById(`${position}-font-size`);
     const lineHeightControl = document.getElementById(`${position}-line-height`);
     const letterSpacingControl = document.getElementById(`${position}-letter-spacing`);
+    const opticalSizing = document.querySelector(`#${position}-font-controls [data-control="optical-sizing"]:not(.unset) select`)?.value;
     const fontWeightControl = document.getElementById(`${position}-font-weight`);
     const fontStyleControl = document.getElementById(`${position}-font-style`);
     const fontColorControl = document.getElementById(`${position}-font-color`);
@@ -1723,7 +1736,7 @@ function getCurrentUIConfig(position) {
         const styleGroup = document.querySelector(`#${position}-font-controls .control-group[data-control="style"]`);
         const colorGroup = document.querySelector(`#${position}-font-controls .control-group[data-control="color"]`);
 
-        const hasActiveControls = (sizeGroup && !sizeGroup.classList.contains('unset')) ||
+        const hasActiveControls = opticalSizing || (sizeGroup && !sizeGroup.classList.contains('unset')) ||
                                  (lineHeightGroup && !lineHeightGroup.classList.contains('unset')) ||
                                  (letterSpacingGroup && !letterSpacingGroup.classList.contains('unset')) ||
                                  (weightGroup && !weightGroup.classList.contains('unset')) ||
@@ -1815,6 +1828,7 @@ function getCurrentUIConfig(position) {
     }
     if (activeLineHeight) config.lineHeight = parseFloat(lineHeight);
     if (activeLetterSpacing && letterSpacing != null) config.letterSpacing = parseFloat(letterSpacing);
+    if (opticalSizing) config.fontOpticalSizing = opticalSizing;
     if (activeWeight) config.fontWeight = Number(fontWeight);
     if (activeStyle && fontStyle === 'italic') config.fontStyle = 'italic';
     if (activeColor && fontColor !== 'default') config.fontColor = fontColor;
@@ -1942,6 +1956,7 @@ async function applyFontConfig(position, config) {
         }
         if (letterSpacingCtrl) letterSpacingCtrl.value = config.letterSpacing != null ? config.letterSpacing : 0;
         restoreBasicWeight(position, config.fontWeight);
+        document.getElementById(`${position}-optical-sizing`).value = config.fontOpticalSizing || '';
         if (fontStyleControl) fontStyleControl.value = config.fontStyle || 'normal';
         if (fontColorControl) {
             // Set to saved color if present, otherwise set to 'default' to clear any stale values
@@ -1988,6 +2003,7 @@ async function applyFontConfig(position, config) {
                                    control === 'line-height' ? 'line-height' :
                                    control === 'letter-spacing' ? 'letter-spacing' :
                                    control === 'weight' ? 'weight' :
+                                   control === 'optical-sizing' ? 'optical-sizing' :
                                    control === 'style' ? 'style' :
                                    control === 'color' ? 'color' : null;
 
@@ -2002,7 +2018,7 @@ async function applyFontConfig(position, config) {
         });
 
         // Also ensure all non-active controls are marked as unset
-        ['font-size', 'line-height', 'letter-spacing', 'weight', 'style', 'color'].forEach(control => {
+        ['font-size', 'line-height', 'letter-spacing', 'weight', 'style', 'optical-sizing', 'color'].forEach(control => {
             if (!activeControlsFromConfig.has(control)) {
                 const controlGroup = document.querySelector(`#${position}-font-controls .control-group[data-control="${control}"]`);
                 if (controlGroup) {
@@ -2186,16 +2202,20 @@ async function loadFont(position, fontName, options = {}) {
         } else {
             ensureCustomFontInjected(fontName);
             const definition = fontDefinitions[fontName];
-            if (definition?.fontFaceRule && !CUSTOM_FONT_AXES[fontName] && !isEphemeralPageFontName(fontName)) {
+            if (definition?.fontFaceRule && !isEphemeralPageFontName(fontName)) {
                 const discovery = discoverCustomAxes(definition);
                 const savedAxes = options?.restoreAxes || getFontMemory(position)?.[fontName]?.variableAxes;
                 if (savedAxes && Object.keys(savedAxes).length) {
                     await discovery;
-                } else if (!definition.axes.length) {
+                } else if (!definition.instances) {
                     // Do not block the preview or a font switch on a CDN request.
                     discovery.then(() => {
                         if (definition.axes.length && isCurrentFontLoadRequest(position, requestId) &&
-                            getCurrentFontName(position) === fontName) generateFontControls(position, fontName);
+                            getCurrentFontName(position) === fontName) {
+                            const active = getCurrentUIConfig(position)?.variableAxes;
+                            generateFontControls(position, fontName);
+                            restoreAxisControls(position, active);
+                        }
                     });
                 }
             }
@@ -2312,7 +2332,11 @@ function ensureCss2AxisRanges() {
     });
 }
 
+const axisPreviewStops = new Map();
+
 function generateFontControls(position, fontName) {
+    axisPreviewStops.get(position)?.();
+    axisPreviewStops.delete(position);
     const axesContainer = document.getElementById(`${position}-axes-container`);
     // Pull dynamic defs when available
     const fontDef = dynamicFontDefinitions[fontName] || fontDefinitions[fontName];
@@ -2324,6 +2348,25 @@ function generateFontControls(position, fontName) {
     if (!fontDef || fontDef.axes.length === 0) {
         axesContainer.innerHTML = '<p class="no-axes">This font has no variable axes.</p>';
         return;
+    }
+
+    const preview = document.getElementById(`${position}-font-text`);
+    if (preview) {
+        const google = !fontDef.fontFaceRule && fontDef.fontSource !== 'local';
+        axisPreviewStops.set(position, globalThis.AFFOAxisPreview.mount({
+            container: axesContainer, definition: fontDef, preview,
+            current: () => getCurrentUIConfig(position)?.variableAxes || {},
+            fetchInstances: google ? () => browser.runtime.sendMessage({ type: 'affoGoogleFontInstances', fontName }) : null,
+            commit(axes, style) {
+                restoreAxisControls(position, axes);
+                if (style) {
+                    const select = document.getElementById(`${position}-font-style`);
+                    select.value = style;
+                    select.closest('.control-group').classList.toggle('unset', style !== 'italic');
+                }
+                updateSliderEffects(position, true);
+            }
+        }));
     }
 
     // Create controls for each axis
@@ -2410,6 +2453,7 @@ function generateFontControls(position, fontName) {
         input.min = range[0];
         input.max = range[1];
         input.step = step;
+        input.defaultValue = defaultValue;
         input.value = defaultValue;
 
         sliderRow.appendChild(input);
@@ -2530,7 +2574,7 @@ async function applyFontToPage(position, config) {
 
         // Allow configurations with font properties even without fontName
         if (!config.fontName) {
-            const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontColor;
+            const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontOpticalSizing || config.fontColor;
             if (!hasOtherProperties) {
                 affoDebugLog('applyFontToPage: No valid config found (needs fontName or other properties)');
                 return false;
@@ -2655,7 +2699,7 @@ async function applyThirdManInFont(fontType, config) {
 
         // Allow configurations with font properties even without fontName
         if (!config.fontName) {
-            const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontColor;
+            const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontOpticalSizing || config.fontColor;
             if (!hasOtherProperties) {
                 affoDebugLog('applyThirdManInFont: No valid config found (needs fontName or other properties)');
                 return false;
@@ -2776,6 +2820,7 @@ function buildPayload(position, providedConfig = null) {
     if (cfg.lineHeight != null) payload.lineHeight = Number(cfg.lineHeight);
     if (cfg.letterSpacing != null) payload.letterSpacing = Number(cfg.letterSpacing);
     if (cfg.fontWeight != null) payload.fontWeight = Number(cfg.fontWeight);
+    if (cfg.fontOpticalSizing) payload.fontOpticalSizing = cfg.fontOpticalSizing;
     if (cfg.fontStyle === 'italic') payload.fontStyle = 'italic';
     if (cfg.fontColor) payload.fontColor = cfg.fontColor;
     if (shouldMarkFontAsLocal(cfg.fontName, cfg)) payload.fontSource = 'local';
@@ -2850,6 +2895,7 @@ function restoreFontSettings(position, fontName) {
     const basicControls = [
         { key: 'lineHeight', controlId: `${position}-line-height`, textId: `${position}-line-height-text`, dataControl: 'line-height' },
         { key: 'letterSpacing', controlId: `${position}-letter-spacing`, textId: `${position}-letter-spacing-text`, dataControl: 'letter-spacing' },
+        { key: 'fontOpticalSizing', controlId: `${position}-optical-sizing`, textId: null, dataControl: 'optical-sizing' },
         { key: 'fontStyle', controlId: `${position}-font-style`, textId: null, dataControl: 'style' },
     ];
 
@@ -2899,8 +2945,12 @@ function restoreAxisControls(position, axes) {
         const value = axes?.[axis];
         const active = Number.isFinite(value);
         group.classList.toggle('unset', !active);
-        if (!active) return;
         const slider = document.getElementById(`${position}-${axis}`);
+        if (!active) {
+            slider.value = slider.defaultValue;
+            document.getElementById(`${position}-${axis}-text`).value = slider.value;
+            return;
+        }
         // A page or favorite can specify a finer coordinate than the UI step.
         slider.value = value;
         if (Number(slider.value) !== value && value >= Number(slider.min) && value <= Number(slider.max)) {
@@ -2938,10 +2988,12 @@ function updateStyleAxesHint(position, config) {
 }
 
 function applyFont(position, { saveState = true } = {}) {
+    axisPreviewStops.get(position)?.();
     const cfg = getCurrentUIConfig(position);
     if (position === 'line') globalThis.AFFOLineChangePopup.updateButtons();
     updateWeightOverrideHint(position, cfg);
     updateStyleAxesHint(position, cfg);
+    document.getElementById(`${position}-optical-hint`)?.classList.toggle('hidden', cfg?.variableAxes?.opsz == null);
     const textElement = document.getElementById(`${position}-font-text`);
     const nameElement = document.getElementById(`${position}-font-name`);
     if (!textElement || !nameElement) return;
@@ -2973,6 +3025,7 @@ function applyFont(position, { saveState = true } = {}) {
     if (cfg.fontSizeScale != null) style += ` font-size: ${cfg.fontSizeScale}%;`;
     else if (cfg.fontSize) style += ` font-size: ${cfg.fontSize}px;`;
     if (cfg.lineHeight) style += ` line-height: ${cfg.lineHeight};`;
+    if (cfg.fontOpticalSizing) style += ` font-optical-sizing: ${cfg.fontOpticalSizing};`;
     if (cfg.letterSpacing != null) style += ` letter-spacing: ${cfg.letterSpacing}em;`;
     const requestedCssWeight = getRequestedCssWeight(cfg);
     if (requestedCssWeight !== null) style += ` font-weight: ${requestedCssWeight};`;
@@ -3095,6 +3148,7 @@ async function loadPendingFaceoffPageFontDraft() {
 
         fontDefinitions[config.fontName] = {
             ...axisControls({ axes, defaults, ranges }),
+            instances: rawDefinition.instances || [],
             fontFaceRule: config.fontFaceRule
         };
         ephemeralPageFontNames.add(config.fontName);
@@ -3430,6 +3484,7 @@ function markPanelAsSroulette(position, pool) {
     const preview = document.getElementById(`${position}-font-text`);
 
     resetPanelControlsForSroulette(position);
+    generateFontControls(position, null);
 
     if (panel) panel.classList.add('sroulette-applied');
     if (display) {
@@ -3540,6 +3595,9 @@ const favorites = AFFOFavorites.create({
 const fontPicker = AFFOFontPicker.create({
     get gfMetadata() { return gfMetadata; },
     get gfFamilyList() { return gfFamilyList; },
+    get fontDefinitions() { return fontDefinitions; },
+    ensureCss2AxisRanges,
+    discoverCustomAxes,
     ensureGfFamilyList,
     ensureCustomFontsLoaded,
     get CUSTOM_FONTS() { return CUSTOM_FONTS; },
@@ -3799,6 +3857,14 @@ function setupBasicFontControls() {
 
     // Font-weight slider handlers (no text input)
     ALL_POSITIONS.forEach(pos => setupSliderControl(pos, 'font-weight'));
+
+    ALL_POSITIONS.forEach(position => {
+        const select = document.getElementById(`${position}-optical-sizing`);
+        select.addEventListener('change', () => {
+            select.closest('.control-group').classList.toggle('unset', !select.value);
+            updateSliderEffects(position, true);
+        });
+    });
 
     // Font style change handlers
     ALL_POSITIONS.forEach(position => {
@@ -4135,6 +4201,7 @@ const BASIC_CONTROL_DEFAULTS = {
     'line-height': { id: 'line-height', value: 1.5, suffix: '' },
     'letter-spacing': { id: 'letter-spacing', value: 0, suffix: 'em' },
     weight: { id: 'font-weight', value: 400, suffix: '' },
+    'optical-sizing': { id: 'optical-sizing', value: '' },
     style: { id: 'font-style', value: 'normal' },
     color: { id: 'font-color', value: 'default' }
 };
@@ -4165,6 +4232,7 @@ function resetBasicPanelControls(position, options = {}) {
 }
 
 function resetPanelAxes(position) {
+    axisPreviewStops.get(position)?.();
     const display = document.getElementById(`${position}-font-display`);
     const fontName = display ? String(display.textContent || '').trim() : '';
     const fontDef = fontName ? getEffectiveFontDefinition(fontName) : null;
@@ -4405,7 +4473,7 @@ function restoreUIFromDomainStorage() {
                 const savedFont = domainData[fontType];
 
                 // Check if saved font has any meaningful properties
-                const hasValidSavedFont = savedFont && (savedFont.fontName || savedFont.fontSize || savedFont.fontSizeScale || savedFont.fontWeight || savedFont.fontStyle || savedFont.lineHeight || savedFont.letterSpacing != null || savedFont.fontColor);
+                const hasValidSavedFont = savedFont && (savedFont.fontName || savedFont.fontSize || savedFont.fontSizeScale || savedFont.fontWeight || savedFont.fontStyle || savedFont.lineHeight || savedFont.letterSpacing != null || savedFont.fontOpticalSizing || savedFont.fontColor);
 
                 if (hasValidSavedFont) {
                     affoDebugLog(`🔄 restoreUIFromDomainStorage: Restoring ${fontType} font: ${savedFont.fontName}`);
@@ -4625,6 +4693,7 @@ async function switchMode(newMode, forceInit = false, options = {}) {
 }
 
 async function performModeSwitch(newMode, options = {}) {
+    axisPreviewStops.forEach(stop => stop());
     cancelSliderEffects();
     affoDebugLog(`🔄 performModeSwitch: Switching from ${currentViewMode} to ${newMode}`);
 
@@ -5181,7 +5250,7 @@ function applyPanelConfiguration(panelId) {
 
     // Allow configurations with font properties even without fontName for body and third-man-in modes
     if (!config.fontName) {
-        const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontColor;
+        const hasOtherProperties = config.fontSize || config.fontSizeScale || config.fontWeight || config.fontStyle || config.lineHeight || config.letterSpacing != null || config.fontOpticalSizing || config.fontColor;
         if (!hasOtherProperties) {
             affoDebugLog('applyPanelConfiguration: No valid config found (needs fontName or other properties)');
             return Promise.resolve(false);
@@ -5489,6 +5558,7 @@ function unsetAllPanelControls(panelId) {
         fontTextElement.style.fontStyle = '';
         fontTextElement.style.lineHeight = '';
         fontTextElement.style.letterSpacing = '';
+        fontTextElement.style.fontOpticalSizing = '';
         fontTextElement.style.color = '';
     }
 
@@ -5500,6 +5570,7 @@ function unsetAllPanelControls(panelId) {
 
     // Reset slider/text/value controls to defaults
     resetFontForPosition(panelId);
+    generateFontControls(panelId, null);
 
     // Unset all control groups
     const controlGroups = document.querySelectorAll(`#${panelId}-font-controls .control-group`);

@@ -348,6 +348,83 @@
     return fromTextarea(text);
   }
 
+  // Scans are user-initiated. Only metadata for saved families leaves
+  // this page, and it stays in device-local storage.
+  let localMetadata = {};
+  const scannedFonts = new Map();
+
+  async function scanFonts(getFonts) {
+    const status = document.getElementById('local-scan-status');
+    const results = document.getElementById('local-scan-results');
+    const list = document.getElementById('local-scan-list');
+    const buttons = ['scan-installed-fonts', 'scan-font-folder'].map(id => document.getElementById(id));
+    buttons.forEach(button => { button.disabled = true; });
+    results.hidden = true;
+    list.replaceChildren();
+    scannedFonts.clear();
+    status.textContent = 'Reading font metadata…';
+    try {
+      const fonts = await getFonts();
+      let skipped = 0;
+      for (const [index, font] of fonts.entries()) {
+        if (index % 10 === 0) status.textContent = `Checking ${index + 1} of ${fonts.length}…`;
+        try {
+          const file = font.blob ? await font.blob() : font;
+          const faces = await AFFOPageFontUtils.readLocalFaces(await file.arrayBuffer());
+          for (const face of faces) {
+            const family = faces.length > 1 ? face.family : font.family || face.family;
+            if (!family || !face.axes.length) continue;
+            if (face.instances && faces.length === 1 && /italic/i.test(font.style || '')) {
+              face.instances.forEach(item => { item.fontStyle = 'italic'; });
+            }
+            const previous = scannedFonts.get(family);
+            scannedFonts.set(family, AFFOPageFontUtils.combineFaces(previous ? [previous, face] : [face]));
+          }
+        } catch (_) { skipped++; }
+      }
+      for (const name of [...scannedFonts.keys()].sort()) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = name;
+        label.append(input, name + ' · ' + scannedFonts.get(name).axes.join(', '));
+        list.append(label);
+      }
+      results.hidden = !scannedFonts.size;
+      status.textContent = `Found ${scannedFonts.size} variable families.` + (skipped ? ` Could not read ${skipped} files.` : '');
+    } catch (error) {
+      status.textContent = 'Font scan failed. ' + error.message;
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+
+  function setupFontScan() {
+    const installed = document.getElementById('scan-installed-fonts');
+    installed.hidden = typeof window.queryLocalFonts !== 'function';
+    installed.addEventListener('click', () => scanFonts(() => window.queryLocalFonts()));
+    const folder = document.getElementById('local-folder');
+    document.getElementById('scan-font-folder').addEventListener('click', () => folder.click());
+    folder.addEventListener('change', () => {
+      const fonts = Array.from(folder.files).filter(file => /\.(ttf|otf|ttc|otc|woff2?)$/i.test(file.name));
+      folder.value = '';
+      scanFonts(() => fonts);
+    });
+    document.getElementById('select-all-variable').addEventListener('click', () => {
+      document.querySelectorAll('#local-scan-list input').forEach(input => { input.checked = true; });
+    });
+    document.getElementById('add-local-selection').addEventListener('click', () => {
+      const editor = document.getElementById('local-fonts-editor');
+      const names = normalizeLocalFontsInput(editor.value);
+      for (const input of document.querySelectorAll('#local-scan-list input:checked')) {
+        names.push(input.value);
+        localMetadata[input.value] = scannedFonts.get(input.value);
+      }
+      editor.value = toTextarea(normalizeLocalFontsInput(names));
+      document.getElementById('local-scan-status').textContent = 'Review the family list and save to apply.';
+    });
+  }
+
   function updateLocalAxisFamilies(fonts) {
     const select = document.getElementById('local-axis-family');
     select.replaceChildren(...fonts.map(name => new window.Option(name, name)));
@@ -360,7 +437,7 @@
     if (!file || !family) return;
     const status = document.getElementById('axes-status');
     try {
-      const metadata = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(await file.arrayBuffer());
+      const metadata = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(await file.arrayBuffer(), { includeFamily: true });
       if (!metadata.axes.length) {
         status.textContent = 'No readable variable axes in this file.';
         return;
@@ -371,6 +448,7 @@
         tag, min: metadata.ranges[tag][0], max: metadata.ranges[tag][1], defaultValue: metadata.defaults[tag]
       }));
       editor.value = JSON.stringify({ ...data, [family]: axes }, null, 2);
+      localMetadata[family] = AFFOPageFontUtils.combineFaces([metadata]);
       status.textContent = `Read ${axes.length} axes for ${family}. Review and save to apply.`;
     } catch (error) {
       status.textContent = error.message;
@@ -383,7 +461,8 @@
     if (localFontsLoaded) return;
     const editor = document.getElementById('local-fonts-editor');
     if (!editor) return;
-    const stored = await browser.storage.local.get('affoLocalFonts');
+    const stored = await browser.storage.local.get(['affoLocalFonts', 'affoLocalFontMetadata']);
+    localMetadata = stored.affoLocalFontMetadata || {};
     const fonts = normalizeLocalFontsInput(stored.affoLocalFonts || []);
     editor.value = toTextarea(fonts);
     updateLocalAxisFamilies(fonts);
@@ -394,7 +473,9 @@
     const editor = document.getElementById('local-fonts-editor');
     const status = document.getElementById('local-fonts-status');
     const fonts = normalizeLocalFontsInput(editor.value);
-    await browser.storage.local.set({ affoLocalFonts: fonts });
+    const saved = new Set(fonts);
+    localMetadata = Object.fromEntries(Object.entries(localMetadata).filter(([name]) => saved.has(name)));
+    await browser.storage.local.set({ affoLocalFonts: fonts, affoLocalFontMetadata: localMetadata });
     editor.value = toTextarea(fonts);
     updateLocalAxisFamilies(fonts);
     status.textContent = 'Saved!';
@@ -766,7 +847,7 @@
     const status = document.getElementById('axes-status');
     try {
       const result = validateAxesJson(editor.value);
-      await browser.storage.local.set({ affoCustomFontAxes: result.data });
+      await browser.storage.local.set({ affoCustomFontAxes: result.data, affoLocalFontMetadata: localMetadata });
       // Re-format the editor with pretty-printed JSON
       if (Object.keys(result.data).length > 0) {
         editor.value = JSON.stringify(result.data, null, 2);
@@ -1796,6 +1877,7 @@
   document.addEventListener('DOMContentLoaded', function(){
     initTabs();
     load();
+    setupFontScan();
     const localAxisFile = document.getElementById('local-axis-file');
     document.getElementById('read-local-axes').addEventListener('click', () => localAxisFile.click());
     localAxisFile.addEventListener('change', readLocalAxes);

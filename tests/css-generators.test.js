@@ -428,3 +428,15 @@ describe('css-generators percent font-size scaling', () => {
         assert.equal(css, '');
     });
 });
+
+it('emits optical sizing independently of explicit opsz and omits unset values', () => {
+    for (const generate of [generateBodyCSS, generateBodyContactCSS, generateThirdManInCSS.bind(null, 'sans')]) {
+        const config = { fontName: 'Example', variableAxes: { opsz: 28 } };
+        assert.doesNotMatch(generate(config, true), /font-optical-sizing/);
+        for (const value of ['none', 'auto']) {
+            const css = generate({ ...config, fontOpticalSizing: value }, true);
+            assert.match(css, new RegExp('font-optical-sizing:\\s*' + value + ' !important'));
+            assert.match(css, /"opsz" 28/);
+        }
+    }
+});

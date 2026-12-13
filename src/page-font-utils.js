@@ -178,7 +178,44 @@
     throw new Error('UIntBase128 exceeds five bytes');
   }
 
-  function parseFvarTable(bytes, tableOffset, tableLength) {
+  // OpenType Unicode and Windows name records use UTF-16BE. Prefer English
+  // when available and keep the first localized name otherwise.
+  function readNames(table) {
+    var names = new Map();
+    if (!table || table.length < 6) return names;
+    var count = readUint16(table, 2);
+    var storage = readUint16(table, 4);
+    if (6 + count * 12 > table.length) return names;
+    for (var i = 0; i < count; i++) {
+      var at = 6 + i * 12;
+      var platform = readUint16(table, at);
+      var language = readUint16(table, at + 4);
+      var id = readUint16(table, at + 6);
+      var size = readUint16(table, at + 8);
+      var start = storage + readUint16(table, at + 10);
+      if ((platform !== 0 && platform !== 3) || !size || size % 2 ||
+          size > 2048 || start + size > table.length || (names.has(id) && language !== 0x409)) continue;
+      var value = '';
+      for (var j = start; j < start + size; j += 2) value += String.fromCharCode(readUint16(table, j));
+      if (value.trim()) names.set(id, value.trim());
+    }
+    return names;
+  }
+
+  function parseVariableTables(tables, includeFamily) {
+    if (!tables.fvar) return emptyAxisDefinition();
+    var names = readNames(tables.name);
+    var definition = parseFvarTable(tables.fvar, 0, tables.fvar.length, names);
+    if (includeFamily) {
+      definition.family = names.get(16) || names.get(1);
+      if (definition.instances && /italic/i.test(names.get(17) || names.get(2) || '')) {
+        definition.instances.forEach(item => { item.fontStyle = 'italic'; });
+      }
+    }
+    return definition;
+  }
+
+  function parseFvarTable(bytes, tableOffset, tableLength, names) {
     requireBytes(bytes, tableOffset, tableLength);
     if (tableLength < 16 || readUint16(bytes, tableOffset) !== 1) {
       return emptyAxisDefinition();
@@ -213,28 +250,48 @@
       definition.ranges[tag] = [minimum, maximum];
       definition.defaults[tag] = defaultValue;
     }
+    var count = readUint16(bytes, tableOffset + 12);
+    var size = readUint16(bytes, tableOffset + 14);
+    var start = axesStart + axesLength;
+    if (axisCount === definition.axes.length && size >= 4 + axisCount * 4 &&
+        start + count * size <= tableOffset + tableLength && count <= 4096) {
+      for (var index = 0; index < count; index++) {
+        var record = start + index * size;
+        var name = names.get(readUint16(bytes, record));
+        if (!name) continue;
+        var coordinates = {};
+        definition.axes.forEach(function(tag, axis) {
+          coordinates[tag] = clamp(readFixed(bytes, record + 4 + axis * 4), definition.ranges[tag]);
+        });
+        if (!definition.instances) definition.instances = [];
+        definition.instances.push({ name: name, coordinates: coordinates });
+      }
+    }
     return definition;
   }
 
-  function parseSfntAxisDefinition(bytes) {
-    if (bytes.byteLength < 12) return emptyAxisDefinition();
-    var signature = readTag(bytes, 0);
+  function parseSfntAxisDefinition(bytes, includeFamily, offset = 0) {
+    if (bytes.byteLength < offset + 12) return emptyAxisDefinition();
+    var signature = readTag(bytes, offset);
     if (signature !== '\x00\x01\x00\x00' && signature !== 'OTTO' &&
         signature !== 'true' && signature !== 'typ1') {
       return emptyAxisDefinition();
     }
 
-    var numTables = readUint16(bytes, 4);
+    var numTables = readUint16(bytes, offset + 4);
     if (numTables === 0 || numTables > MAX_FONT_TABLES) return emptyAxisDefinition();
-    requireBytes(bytes, 12, numTables * 16);
+    var tables = {};
+    requireBytes(bytes, offset + 12, numTables * 16);
     for (var i = 0; i < numTables; i++) {
-      var recordOffset = 12 + (i * 16);
-      if (readTag(bytes, recordOffset) !== 'fvar') continue;
+      var recordOffset = offset + 12 + (i * 16);
+      var tag = readTag(bytes, recordOffset);
+      if (tag !== 'fvar' && tag !== 'name') continue;
       var tableOffset = readUint32(bytes, recordOffset + 8);
       var tableLength = readUint32(bytes, recordOffset + 12);
-      return parseFvarTable(bytes, tableOffset, tableLength);
+      requireBytes(bytes, tableOffset, tableLength);
+      tables[tag] = bytes.subarray(tableOffset, tableOffset + tableLength);
     }
-    return emptyAxisDefinition();
+    return parseVariableTables(tables, includeFamily);
   }
 
   async function decompressWoffTable(compressedBytes, expectedLength, decompressDeflate) {
@@ -264,7 +321,7 @@
     return bytes;
   }
 
-  async function parseWoffAxisDefinition(bytes, decompressDeflate) {
+  async function parseWoffAxisDefinition(bytes, decompressDeflate, includeFamily) {
     if (bytes.byteLength < 44 || readTag(bytes, 0) !== 'wOFF') {
       return emptyAxisDefinition();
     }
@@ -273,10 +330,12 @@
     if (declaredLength !== bytes.byteLength || numTables === 0 || numTables > MAX_FONT_TABLES) {
       throw new Error('Invalid WOFF header');
     }
+    var tables = {};
     requireBytes(bytes, 44, numTables * 20);
     for (var i = 0; i < numTables; i++) {
       var recordOffset = 44 + (i * 20);
-      if (readTag(bytes, recordOffset) !== 'fvar') continue;
+      var tag = readTag(bytes, recordOffset);
+      if (tag !== 'fvar' && tag !== 'name') continue;
       var tableOffset = readUint32(bytes, recordOffset + 4);
       var compressedLength = readUint32(bytes, recordOffset + 8);
       var originalLength = readUint32(bytes, recordOffset + 12);
@@ -285,16 +344,17 @@
         throw new Error('Invalid WOFF table length');
       }
       if (compressedLength === originalLength) {
-        return parseFvarTable(bytes, tableOffset, originalLength);
+        tables[tag] = bytes.subarray(tableOffset, tableOffset + originalLength);
+        continue;
       }
       var table = await decompressWoffTable(
         bytes.subarray(tableOffset, tableOffset + compressedLength),
         originalLength,
         decompressDeflate
       );
-      return table.byteLength ? parseFvarTable(table, 0, table.byteLength) : emptyAxisDefinition();
+      tables[tag] = table;
     }
-    return emptyAxisDefinition();
+    return parseVariableTables(tables, includeFamily);
   }
 
   async function decompressWoff2Data(compressedBytes, expectedLength, decompressBrotli) {
@@ -302,18 +362,14 @@
     if (typeof decompressBrotli === 'function') {
       decompressed = await decompressBrotli(compressedBytes, expectedLength);
     } else {
-      if (typeof DecompressionStream !== 'function' ||
-          typeof Blob !== 'function' || typeof Response !== 'function') {
-        return new Uint8Array(0);
+      var decoder;
+      try { decoder = new DecompressionStream('brotli'); } catch (_) { /* Chromium */ }
+      if (decoder) {
+        var stream = new Blob([compressedBytes]).stream().pipeThrough(decoder);
+        decompressed = await new Response(stream).arrayBuffer();
+      } else {
+        decompressed = root.AFFOBrotliDecode(compressedBytes, expectedLength);
       }
-      var stream;
-      try {
-        stream = new Blob([compressedBytes]).stream()
-          .pipeThrough(new DecompressionStream('brotli'));
-      } catch (_) {
-        return new Uint8Array(0);
-      }
-      decompressed = await new Response(stream).arrayBuffer();
     }
 
     var bytes = toUint8Array(decompressed);
@@ -324,7 +380,7 @@
     return bytes;
   }
 
-  async function parseWoff2AxisDefinition(bytes, decompressBrotli) {
+  async function parseWoff2AxisDefinition(bytes, decompressBrotli, includeFamily) {
     if (bytes.byteLength < 48 || readTag(bytes, 0) !== 'wOF2') {
       return emptyAxisDefinition();
     }
@@ -373,6 +429,7 @@
       decompressedLength += storedLength;
     }
 
+    if (!entries.some(entry => entry.tag === 'fvar')) return emptyAxisDefinition();
     requireBytes(bytes, cursor.offset, totalCompressedSize);
     var compressedBytes = bytes.subarray(cursor.offset, cursor.offset + totalCompressedSize);
     var tableData = await decompressWoff2Data(
@@ -382,13 +439,13 @@
     );
     if (tableData.byteLength === 0) return emptyAxisDefinition();
 
-    for (var j = 0; j < entries.length; j++) {
-      var entry = entries[j];
-      if (entry.tag === 'fvar' && !entry.transformed) {
-        return parseFvarTable(tableData, entry.offset, entry.length);
+    var tables = {};
+    for (var entry of entries) {
+      if ((entry.tag === 'fvar' || entry.tag === 'name') && !entry.transformed) {
+        tables[entry.tag] = tableData.subarray(entry.offset, entry.offset + entry.length);
       }
     }
-    return emptyAxisDefinition();
+    return parseVariableTables(tables, includeFamily);
   }
 
   async function buildFontBinaryAxisDefinition(fontData, options) {
@@ -398,19 +455,34 @@
       if (readTag(bytes, 0) === 'wOF2') {
         return await parseWoff2AxisDefinition(
           bytes,
-          options && options.decompressBrotli
+          options && options.decompressBrotli, options && options.includeFamily
         );
       }
       if (readTag(bytes, 0) === 'wOFF') {
         return await parseWoffAxisDefinition(
           bytes,
-          options && options.decompressDeflate
+          options && options.decompressDeflate, options && options.includeFamily
         );
       }
-      return parseSfntAxisDefinition(bytes);
+      return parseSfntAxisDefinition(bytes, options && options.includeFamily);
     } catch (_) {
       return emptyAxisDefinition();
     }
+  }
+
+  async function readLocalFaces(data) {
+    const bytes = toUint8Array(data);
+    if (bytes.length < 12) return [];
+    if (readTag(bytes, 0) !== 'ttcf') {
+      return [await buildFontBinaryAxisDefinition(bytes, { includeFamily: true })];
+    }
+    // Collection table offsets are relative to the whole file.
+    const count = readUint32(bytes, 8);
+    if (count > MAX_FONT_TABLES) return [];
+    requireBytes(bytes, 12, count * 4);
+    const offsets = new Set();
+    for (let i = 0; i < count; i++) offsets.add(readUint32(bytes, 12 + 4 * i));
+    return Array.from(offsets, offset => parseSfntAxisDefinition(bytes, true, offset));
   }
 
   function mergeAxisDefinitions(primary, fallback) {
@@ -432,7 +504,36 @@
         definition.defaults[axis] = clamp(defaultValue, definition.ranges[axis]);
       });
     });
+    if (primary && primary.instances) definition.instances = primary.instances;
     return definition;
+  }
+
+  // A family's controls span the union of all faces. Keep defaults from
+  // the preferred face and deduplicate repeated language subsets.
+  function combineFaces(faces) {
+    var result = emptyAxisDefinition();
+    var seen = new Set();
+    for (var face of faces) {
+      for (var tag of face.axes) {
+        var range = face.ranges[tag];
+        if (!result.ranges[tag]) {
+          result.axes.push(tag);
+          result.ranges[tag] = range.slice();
+          result.defaults[tag] = face.defaults[tag];
+        } else {
+          var prior = result.ranges[tag];
+          result.ranges[tag] = [Math.min(prior[0], range[0]), Math.max(prior[1], range[1])];
+        }
+      }
+      for (var instance of face.instances || []) {
+        var key = JSON.stringify(instance);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!result.instances) result.instances = [];
+        result.instances.push(instance);
+      }
+    }
+    return result;
   }
 
   function buildFontFaceAxisDefinition(block) {
@@ -633,6 +734,8 @@
     normalizeFontFamilyName: normalizeFontFamilyName,
     rankStylesheetUrls: rankStylesheetUrls,
     mergeAxisDefinitions: mergeAxisDefinitions,
+    combineFaces: combineFaces,
+    readLocalFaces: readLocalFaces,
     replaceFontFaceUrl: replaceFontFaceUrl,
     resolveFontFaceUrls: resolveFontFaceUrls,
     selectBestFontFaceRule: selectBestFontFaceRule
