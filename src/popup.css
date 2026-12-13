@@ -3590,6 +3590,8 @@ body.view-line-change #line-rink { display: flex; flex-direction: column; flex: 
     color: #425475;
     font-size: 12px;
 }
+#font-filter-status { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#font-filter-stop { min-width: 64px; }
 .axis-tools {
     padding: 8px;
     margin: 8px 0;
@@ -3599,7 +3601,7 @@ body.view-line-change #line-rink { display: flex; flex-direction: column; flex: 
     border-radius: 8px;
     font-size: 12px;
 }
-.axis-tools select, #font-picker-filter, .axis-tools button, #font-filter-scan {
+.axis-tools select, #font-picker-filter, .axis-tools button, #font-filter-scan, #font-filter-stop {
     background: white;
     color: #23467a;
     font: inherit;
@@ -3612,7 +3614,7 @@ body.view-line-change #line-rink { display: flex; flex-direction: column; flex: 
 }
 .axis-tools select { width: 100%; }
 .axis-tools summary { cursor: pointer; font-weight: 600; padding-block: 6px; }
-.axis-tools button:hover, #font-filter-scan:hover { background: #e0edff; }
+.axis-tools button:hover, #font-filter-scan:hover, #font-filter-stop:hover { background: #e0edff; }
 .axis-tools button:disabled { cursor: default; opacity: .55; }
 .axis-tools input[type="range"] { width: 100%; margin: 8px 0; }
 .axis-tools output { display: block; padding: 5px 0; overflow-wrap: anywhere; }

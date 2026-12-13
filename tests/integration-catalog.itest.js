@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { setup, teardown, openPopup, closePopup, popupExec } = require('./selenium-helper');
-const { buildNamedTestFont } = require('./variable-font-fixture');
+const { buildNamedTestFont, buildNamedWoff2 } = require('./variable-font-fixture');
 
 test('custom catalog retrieves one family, reuses discovery, and invalidates only changed rules', async () => {
     const server = createServer((req, res) => {
@@ -99,6 +99,81 @@ test('Google family selection leaves the complete popup axis index for explicit 
         assert.ok(result.selected.includes('GRAD'));
         assert.deepEqual(result.selected.sort(), result.indexed.sort());
     } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('picker skips verified families, reads embedded axes, reports files left and stops active downloads', async () => {
+    const requests = [];
+    let aborted = false;
+    const server = createServer((req, res) => {
+        requests.push(req.url);
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (req.url === '/slow' && !aborted) {
+            res.on('close', () => { aborted = true; });
+            return;
+        }
+        res.end(Buffer.from(buildNamedTestFont()));
+    });
+    const { driver, profileDir } = await setup();
+    const popup = script => popupExec(driver, script);
+    const click = id => popup(`document.getElementById('${id}').click()`);
+    const status = () => popup("return document.getElementById('font-filter-status').textContent");
+    const catalog = () => popup("return browser.runtime.sendMessage({type:'affoCatalog'})");
+    const openPicker = async () => {
+        await openPopup(driver);
+        await click('top-font-display');
+        await driver.wait(() => popup("return document.getElementById('font-picker-modal').classList.contains('visible')"), 5000);
+        await popup(`const filter = document.getElementById('font-picker-filter');
+            filter.value = '*';
+            filter.dispatchEvent(new Event('change'));`);
+        await driver.wait(() => popup("return !!document.querySelector('#font-picker-filter option[value=CASL]')"), 10000);
+    };
+    try {
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const url = 'http://127.0.0.1:' + server.address().port;
+        const data = 'data:font/woff2;base64,' + buildNamedWoff2().toString('base64');
+        const face = (name, src) => `@font-face { font-family: "${name}"; src: url("${src}"); }`;
+        const css = face('Embedded', data) + face('Embedded', data) +
+            face('Remote', url + '/first') + face('Remote', url + '/slow') + face('Last', url + '/last');
+        await openPicker();
+        const initial = await catalog();
+        assert.ok(initial.every(entry => entry.bundled && Array.isArray(entry.tags)));
+        assert.equal(initial.reduce((sum, entry) => sum + entry.files, 0), 77);
+        await click('font-filter-scan');
+        await driver.wait(async () => (await status()).includes('Already checked'), 3000);
+        const info = await popup("return browser.runtime.sendMessage({type:'getFontCacheInfo'})");
+        assert.equal(info.count, 0);
+        await popup(`return browser.storage.local.set({affoCustomFontsCss:${JSON.stringify(css)}}).then(() => true)`);
+        await driver.wait(async () => (await catalog()).some(entry => entry.name === 'Embedded' && entry.files === 1), 5000);
+        await closePopup(driver);
+        await openPicker();
+        await click('font-filter-scan');
+        await driver.wait(async () => requests.includes('/slow') && (await status()).includes('2 files left'), 5000);
+        assert.match(await status(), /Remote.*2 families/);
+        await click('font-filter-stop');
+        await driver.wait(() => aborted, 4000);
+        assert.match(await status(), /Stopped/);
+        assert.deepEqual(requests, ['/first', '/slow']);
+        const saved = await popup("return browser.runtime.sendMessage({type:'affoCatalogFamily',fontName:'Embedded'})");
+        assert.deepEqual(saved.metadata.ranges.opsz, [9, 100]);
+        assert.equal(saved.metadata.instances[0].name, 'Display Bold');
+        assert.equal((await catalog()).find(entry => entry.name === 'Remote').tags, undefined);
+        await click('font-filter-scan');
+        await driver.wait(async () => (await status()).startsWith('Checked'), 8000);
+        assert.deepEqual(requests, ['/first', '/slow', '/slow', '/last']);
+        await closePopup(driver);
+        await openPicker();
+        await click('font-filter-scan');
+        await driver.wait(async () => (await status()).includes('Already checked'), 3000);
+        assert.equal(requests.length, 4);
+        await popup("return browser.runtime.sendMessage({type:'clearFontCache'})");
+        const cleared = await catalog();
+        assert.ok(cleared.filter(item => item.bundled).every(item => item.tags.length === 0));
+        assert.equal(cleared.find(item => item.name === 'Embedded').tags, undefined);
+    } finally {
+        server.closeAllConnections();
+        server.close();
         await teardown(driver, profileDir);
     }
 });

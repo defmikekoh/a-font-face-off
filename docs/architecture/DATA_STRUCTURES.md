@@ -393,7 +393,7 @@ The background owns the local IndexedDB database `affo-family-catalog`. Its
 
 | Key | Value |
 | --- | --- |
-| `index` | Extension version and ordered `entries` with family name, SHA-256 hash of the family's rules, and optional discovered axis tags. A dirty flag marks an interrupted refresh. |
+| `index` | Catalog schema, extension version and ordered `entries`. Each entry has a family name, SHA-256 rule hash and file count. Optional `tags` hold discovered axes. An empty array identifies a verified static family. The `bundled` flag marks packaged results. A dirty flag marks an interrupted refresh. |
 | `rule:<name>` | All effective CSS rules for one family in source order. |
 | `axes:<name>` | Completed discovery results before manual overrides, including named instances when available. |
 
@@ -401,8 +401,19 @@ The first lookup builds a missing, dirty or outdated catalog. Changes to
 `affoCustomFontsCss` trigger a refresh. Unchanged families keep their discovery
 results. Changed and removed families lose their cached axes in the same
 transaction as the rule update. A late discovery must match the current hash.
-Clearing the font cache also clears discovered metadata. An upstream binary
-change at the same URL requires clearing the cache to repeat discovery.
+Schema 2 invalidates older descriptor-only results for embedded fonts.
+
+The picker sends `affoScanCustomFonts` with pending family names over an
+`affo-inspection` port. Each progress message reports a file or the
+metadata for one family. The background batches up to eight completed
+`{ name, hash, metadata }` records per IndexedDB transaction. It rechecks
+hashes, writes matching axis records and updates the index once. Completion
+or disconnect flushes the remaining verified records. Individual family
+selection still saves immediately.
+
+Clearing the font cache removes user discovery results and preserves packaged
+results. An upstream change at the same URL requires clearing the cache for
+a user font or regenerating packaged metadata for a bundled font.
 
 Import, export and sync continue to use the original CSS. The catalog consumes
 additional local disk space. Neither domain nor persisted popup settings need

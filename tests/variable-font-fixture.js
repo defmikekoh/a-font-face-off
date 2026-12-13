@@ -57,3 +57,24 @@ function buildNamedTestFont() {
 }
 
 module.exports.buildNamedTestFont = buildNamedTestFont;
+
+// Force fvar across a 16 KiB decoder window and place name after an
+// unrelated 128 KiB table. Both tables must survive selective extraction.
+module.exports.buildNamedWoff2 = function buildNamedWoff2() {
+    const zlib = require('node:zlib');
+    const sfnt = Buffer.from(buildNamedTestFont());
+    const tables = Buffer.concat([Buffer.alloc(16380), sfnt.subarray(44, 112),
+        Buffer.alloc(131072, 42), sfnt.subarray(112)]);
+    const compressed = zlib.brotliCompressSync(tables, {
+        params: { [zlib.constants.BROTLI_PARAM_LGWIN]: 14 }
+    });
+    const directory = Buffer.from([0, 0xff, 0x7c, 47, 68, 48, 0x88, 0x80, 0, 5, sfnt.length - 112]);
+    const header = Buffer.alloc(48);
+    header.write('wOF2');
+    header.writeUInt32BE(0x10000, 4);
+    header.writeUInt32BE(header.length + directory.length + compressed.length, 8);
+    header.writeUInt16BE(4, 12);
+    header.writeUInt32BE(76 + tables.length, 16);
+    header.writeUInt32BE(compressed.length, 20);
+    return Buffer.concat([header, directory, compressed]);
+};

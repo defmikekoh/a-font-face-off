@@ -1131,9 +1131,9 @@ function cancelInspection(owner) {
     inspections.get(owner)?.();
 }
 
-function inspectFont(owner, message) {
+function inspectFont(owner, message, onProgress) {
     cancelInspection(owner);
-    const job = AFFOMessaging.inspectFont(message);
+    const job = AFFOMessaging.inspectFont(message, onProgress);
     inspections.set(owner, job.cancel);
     return job.promise.finally(() => {
         if (inspections.get(owner) === job.cancel) inspections.delete(owner);
@@ -1148,14 +1148,29 @@ function mergeDiscoveredAxes(definition, metadata) {
     }), { instances: metadata.instances || [] });
 }
 
-async function discoverCustomAxes(fontName, owner = 'picker') {
+function scanCustomFonts(names, onProgress) {
+    return inspectFont('picker', { type: 'affoScanCustomFonts', names }, progress => {
+        const { fontName, metadata } = progress;
+        if (metadata && fontDefinitions[fontName]?.catalog) {
+            mergeDiscoveredAxes(fontDefinitions[fontName], metadata);
+        }
+        onProgress(progress);
+    });
+}
+
+async function discoverCustomAxes(fontName, owner) {
     const definition = fontDefinitions[fontName];
-    if (!definition?.catalog || definition.instances) return;
+    if (!definition?.catalog) return false;
     try {
-        const metadata = await inspectFont(owner, { type: 'affoCustomFontAxes', fontName });
-        if (metadata) mergeDiscoveredAxes(definition, metadata);
+        const metadata = await inspectFont(owner, {
+            type: 'affoCustomFontAxes', fontName
+        });
+        if (!metadata) return false;
+        mergeDiscoveredAxes(definition, metadata);
+        return !metadata.incomplete;
     } catch (error) {
         affoDebugWarn('Custom font axis discovery failed', error);
+        return false;
     }
 }
 
@@ -1274,30 +1289,17 @@ function ensureGfFamilyList() {
     }
     if (gfFamilyListPromise) return gfFamilyListPromise;
 
-    // Only read the slim family-name list here. The full ~2.4MB axis metadata
-    // (gfMetadataCache) is loaded lazily by ensureGfMetadata() when a variable
-    // font's axis ranges are actually needed — pulling it in on popup open just to
-    // populate the font selects forced a multi-MB structured-clone deserialize.
+    // Older builds cached the standalone list even when the registry was
+    // missing or from a different update. Only reuse names saved alongside it.
     gfFamilyListPromise = browser.storage.local.get([
-        'gfFamilyListCache',
-        'gfFamilyListTimestamp'
-    ]).then(data => {
-        const now = Date.now();
-        const familyListAge = now - (data.gfFamilyListTimestamp || 0);
-        const cachedFamilyList = normalizeGfFamilyListPayload(data.gfFamilyListCache);
-        if (cachedFamilyList.length && familyListAge < GF_METADATA_CACHE_MAX_AGE_MS) {
-            gfFamilyList = cachedFamilyList;
-            return gfFamilyList;
-        }
-
-        return fetchBundledGfFamilyList().then(list => {
-            gfFamilyList = list;
-            browser.storage.local.set({
-                gfFamilyListCache: gfFamilyList,
-                gfFamilyListTimestamp: now
-            }).catch(e => affoDebugWarn('Failed to cache GF family list:', e));
-            return gfFamilyList;
-        });
+        'gfFamilyListCache', 'gfFamilyListTimestamp', 'gfMetadataTimestamp'
+    ]).then(async data => {
+        const age = Date.now() - (data.gfFamilyListTimestamp || 0);
+        const cached = normalizeGfFamilyListPayload(data.gfFamilyListCache);
+        const paired = data.gfFamilyListTimestamp === data.gfMetadataTimestamp;
+        gfFamilyList = paired && cached.length && age < GF_METADATA_CACHE_MAX_AGE_MS
+            ? cached : await fetchBundledGfFamilyList();
+        return gfFamilyList;
     }).catch(e => {
         affoDebugWarn('GF family list load failed; falling back to full metadata:', e);
         return ensureGfMetadata().then(() => {
@@ -3072,9 +3074,7 @@ function ensureCustomFontInjected(fontName) {
                     return match;
                 }
                 try {
-                    const binary = atob(parsed[2].replace(/\s+/g, ''));
-                    const bytes = new Uint8Array(binary.length);
-                    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                    const bytes = AFFOMessaging.decodeBinaryResponseData(parsed[2]);
                     const blob = new Blob([bytes], { type: parsed[1].toLowerCase() });
                     const url = URL.createObjectURL(blob);
                     urls.push(url);
@@ -3586,7 +3586,7 @@ const fontPicker = AFFOFontPicker.create({
     get gfFamilyList() { return gfFamilyList; },
     get fontDefinitions() { return fontDefinitions; },
     ensureCss2AxisRanges,
-    discoverCustomAxes,
+    scanCustomFonts,
     cancelInspection,
     ensureGfFamilyList,
     ensureCustomFontsLoaded,

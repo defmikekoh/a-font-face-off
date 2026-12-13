@@ -6,7 +6,7 @@
  - Strips XSSI prefix ")]}'\n" if present
  - Removes unused fields (popularity, trending, defaultSort)
  - Sorts classifications arrays for stable git diffs
- - Writes pretty-printed JSON to data/gf-axis-registry.json
+ - Writes the axis registry and lightweight picker list from the same snapshot
 */
 
 const fs = require('fs');
@@ -14,6 +14,7 @@ const path = require('path');
 
 const OUT_DIR = path.join(process.cwd(), 'src', 'data');
 const OUT_FILE = path.join(OUT_DIR, 'gf-axis-registry.json');
+const LIST_FILE = path.join(OUT_DIR, 'gf-family-list.json');
 const SRC_URL = process.env.GF_METADATA_URL || 'https://fonts.google.com/metadata/fonts';
 
 async function main() {
@@ -51,9 +52,15 @@ async function main() {
       });
     }
 
+    const families = [...new Set(obj.familyMetadataList.map(font => font.family || font.name).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'en'));
+    if (!families.length) throw new Error('Metadata has no Google font families');
+
     if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
     const pretty = JSON.stringify(obj, null, 2) + '\n';
     fs.writeFileSync(OUT_FILE, pretty);
+    fs.writeFileSync(LIST_FILE, JSON.stringify({ families }, null, 2) + '\n');
+    console.log(`Wrote ${LIST_FILE} (${families.length} families)`);
     console.log(`Wrote ${OUT_FILE} (${pretty.length} bytes) from ${SRC_URL}`);
     console.log(`Stripped ${strippedCount} unused fields (${fieldsToRemove.join(', ')})`);
   } catch (err) {

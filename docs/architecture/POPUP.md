@@ -17,6 +17,12 @@ popup globals in either module, so accidental cross-file dependencies are errors
 
 ### Font-picker search
 
+`npm run gf:update` generates the lightweight picker list and full axis registry
+from the same snapshot. The picker reuses stored names only when their timestamp
+matches the metadata timestamp and the cache is fresh. Otherwise it opens with
+the bundled names. Loading the variable filter reconciles the open picker with
+the full registry and keeps existing rows when only the order differs.
+
 Favorites initialization, the picker and Sroulette share a single favorites read per popup until favorites or their order change in storage.
 
 The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search uses pre-normalized family names and changes `hidden` only where visibility differs. Empty sections and their alphabet links are hidden together; selection and alphabet jumps use delegated click handlers. Section positions are read only when a jump is requested, removing the previous layout reads after every search. Rows remain in DOM while filtered and are released with the popup document.

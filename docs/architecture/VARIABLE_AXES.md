@@ -12,6 +12,66 @@
 
 The picker loads the Google variable tag index on the first filter request. It combines exact, case-sensitive axis matching with case-insensitive family search. Custom and local definitions take precedence over Google metadata. Selecting a custom family or pressing **Check custom fonts** saves completed discovery in the local family catalog. Future picker sessions can filter by those tags without loading family CSS. Ordinary Google font selection looks up one family and uses the axis registry without constructing the filter index.
 
+**Check custom fonts** reads the current catalog first and skips verified
+families, including static ones, before fetching any family rules. A file in
+the progress display is one distinct list of alternative sources within a
+family. The background tries supported sources in declaration order and
+counts that list once. For base64 data URLs it decodes the binary locally
+and uses the WOFF2, WOFF, TTF or OTF parser without a network request.
+**Stop**, closing the picker or selecting **All fonts** cancels the active
+inspection. A later scan reuses completed families and retries incomplete
+ones. CSS ranges supplement binary metadata and manual overrides still win.
+
+### First-scan memory use
+
+For embedded files the background decodes the header and a bounded table
+directory prefix. A valid directory without `fvar` identifies a static
+face without decoding the remaining payload. CSS ranges still apply.
+Variable fonts require the complete binary. The background uses
+`Uint8Array.fromBase64` when available.
+
+WOFF2 has one compressed stream. Both the native Brotli path and the
+packaged decoder consume it to the end and verify its declared output
+length (up to 64 MiB). Only untransformed `fvar` and `name` table bytes
+are copied out. The packaged decoder reuses one set of scratch arrays
+and a ring buffer up to 1 MiB plus 37 bytes of decoder slack. A nested
+decode gets separate storage. Larger windows and failed decodes are
+discarded.
+
+The background shares up to 128 recent SHA-256 keyed binary metadata
+results across embedded and remote aliases. It keeps the raw axis
+definition separate from each family's CSS and manual overrides.
+Failed parses are evicted. Clearing the font cache clears this map.
+
+**Check custom fonts** uses one inspection port. Where the background
+supports dedicated workers, the first uncached parse starts
+`font-inspection-worker.js`. Embedded buffers transfer ownership.
+Remote files are cloned because pending cache writes or other readers
+may share them. The worker returns verified metadata or null. The
+receiver restores verification after structured cloning. Only completed
+worker results enter the shared cache so disconnecting a scan cannot
+cancel a different consumer's parse. The worker terminates on completion,
+error or disconnect. Chromium MV3 service workers without a Worker
+constructor run the same parser inline.
+
+Picker scans pause after 1 MiB of binary work or 16 ms of inspection,
+with delays capped at 24 ms. A quiet interval resets the budget. The
+pauses allow input and other browser work to run between files. They
+do not force garbage collection or interrupt a synchronous decode.
+
+### Updating bundled metadata
+
+Run `npm run fonts:bundled-axes` after changes to `sil-fonts.css`,
+`custom-fonts-starter.css` or the binaries at their URLs. The generator
+checks every font and writes `src/data/bundled-axes.json` only after
+successful verification. It records the rules' SHA-256 digest, face count,
+axis ranges, defaults and any named instances. Matching families use the
+packaged results even after a cache clear. Edited rules undergo normal
+discovery. For offline regeneration, set `AFFO_FONT_DIR` to a directory
+of binaries named by the lowercase hex SHA-256 digest of each URL.
+
+### Presets and animation
+
 The parser resolves OpenType `fvar` instance names against Unicode and Windows records in the `name` table. It matches coordinates in binary axis order. Google web fonts are inspected on demand using a representative subset per style. Some web subsets omit instance records. Presets activate the matching axes, including explicit default values. Configurations store the coordinates, so no instance lookup is needed on restore.
 
 `axis-preview.js` keeps A and B in memory per panel. Unset coordinates use the family default when the other endpoint sets them. Coordinates absent at both ends stay absent. Only the preview element changes during playback and scrubbing. **Use blend** updates the active sliders and follows the usual save path. Switching modes, changing the selection or canceling stops playback.

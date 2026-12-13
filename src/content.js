@@ -3580,12 +3580,7 @@
     var base64Data = value.slice(commaIndex + 1).replace(/\s+/g, '');
     if (!base64Data) return null;
 
-    var binaryString = atob(base64Data);
-    var bytes = new Uint8Array(binaryString.length);
-    for (var i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes.buffer;
+    return AFFOMessaging.decodeBinaryResponseData(base64Data);
   }
 
   function tryCustomFontFaceAPI(fontName, fontFaceRule, fontConfig) {

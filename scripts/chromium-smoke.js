@@ -232,6 +232,19 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         const rules = await worker.evaluate('browser.declarativeNetRequest.getDynamicRules()');
         assert.ok(rules.some(rule => rule.id === 81001 && rule.condition.requestDomains.includes('blocked.example')));
         record('Chromium JavaScript-blocking rule', { ruleCount: rules.length });
+        if (desktop) {
+            const { buildNamedWoff2 } = require('../tests/variable-font-fixture');
+            const css = `@font-face { font-family: ScanTest; src: url("data:font/woff2;base64,${buildNamedWoff2().toString('base64')}"); }`;
+            await popup.evaluate(`browser.storage.local.set({affoCustomFontsCss:${JSON.stringify(css)}})`);
+            await until(() => popup.evaluate(`browser.runtime.sendMessage({type:'affoCatalog'}).then(items =>
+                items.some(entry => entry.name === 'ScanTest'))`), 'custom font catalog');
+            const scan = await popup.evaluate(`AFFOMessaging.inspectFont({type:'affoScanCustomFonts',names:['ScanTest']}).promise`);
+            assert.equal(scan.incomplete, 0);
+            const family = await popup.evaluate(`browser.runtime.sendMessage({type:'affoCatalogFamily',fontName:'ScanTest'})`);
+            assert.equal(family.metadata.instances[0].name, 'Display Bold');
+            assert.deepEqual(family.metadata.ranges.opsz, [9, 100]);
+            record('Custom WOFF2 scan and saved axes in the MV3 service worker');
+        }
         const whatfont = await worker.evaluate(`handleAffoRuntimeMessage({type:'affoEnsureWhatFontScripts'},{tab:{id:${tabId}},frameId:0})`);
         assert.equal(whatfont.success, true);
         assert.equal(await page.evaluate(`!!document.getElementById('__whatfont_shadow_host')?.shadowRoot?.querySelector('.__whatfont_control')`), true);

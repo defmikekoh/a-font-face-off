@@ -79,3 +79,11 @@ it('requests every variable tag in the bundled registry, including Bitcount numb
         for (const tag of tags) assert.ok(requested.includes(tag), family.family + ' ' + tag);
     }
 });
+
+it('ships exactly the Google registry families in the lightweight picker list', () => {
+    const { familyMetadataList } = require('../src/data/gf-axis-registry.json');
+    const { families } = require('../src/data/gf-family-list.json');
+    const expected = new Set(familyMetadataList.map(font => font.family || font.name));
+    assert.equal(families.length, expected.size);
+    assert.deepEqual(new Set(families), expected);
+});

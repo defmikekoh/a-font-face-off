@@ -1,0 +1,139 @@
+{
+  "Cheltenham Classic": {
+    "hash": "5d28eef851e3d1238ce9c96d4598b1d1e3101a7c1c6f4cd14c761e1586fdd3ac",
+    "files": 6,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Lil Grotesk": {
+    "hash": "0066cb5bcb7fc74ea8edb8accbb60c35a8edda3bf79e7eb671d08c178be70203",
+    "files": 1,
+    "metadata": {
+      "axes": [
+        "wght"
+      ],
+      "defaults": {
+        "wght": 400
+      },
+      "ranges": {
+        "wght": [
+          100,
+          900
+        ]
+      },
+      "instances": [
+        {
+          "name": "Thin",
+          "coordinates": {
+            "wght": 100
+          }
+        },
+        {
+          "name": "ExtraLight",
+          "coordinates": {
+            "wght": 200
+          }
+        },
+        {
+          "name": "Light",
+          "coordinates": {
+            "wght": 300
+          }
+        },
+        {
+          "name": "Regular",
+          "coordinates": {
+            "wght": 400
+          }
+        },
+        {
+          "name": "Medium",
+          "coordinates": {
+            "wght": 500
+          }
+        },
+        {
+          "name": "SemiBold",
+          "coordinates": {
+            "wght": 600
+          }
+        },
+        {
+          "name": "Bold",
+          "coordinates": {
+            "wght": 700
+          }
+        },
+        {
+          "name": "ExtraBold",
+          "coordinates": {
+            "wght": 800
+          }
+        },
+        {
+          "name": "Black",
+          "coordinates": {
+            "wght": 900
+          }
+        }
+      ]
+    }
+  },
+  "Andika": {
+    "hash": "bc0dc3210b8822d68a246cefbb25b7298c71bfcb5dcb4859d8ddba4deab69c20",
+    "files": 8,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Charis": {
+    "hash": "1814b9ce0e25bdfb80fd0793211c04b13ae2a49e56eb1352e4e9a1e4088aa6eb",
+    "files": 8,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Gentium": {
+    "hash": "1e3d940be3e1f0a6004e90e61a0272a0b8714ac7d81366aa099ee7f30286179b",
+    "files": 10,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Iosevka Fixed SS05": {
+    "hash": "97e804c31aebfadec7d96b061b3decf9870cf8330b20d599912db8c813c2fd1a",
+    "files": 18,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Ioskeley Mono": {
+    "hash": "720ba4523c1ad2a26518f2c081913b92e769f3b54f7102b4f45a07ac938b775f",
+    "files": 12,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  },
+  "Julia Mono": {
+    "hash": "07ca1b2fd17ff3a1f62eaa56114b92785f7f85e904db43e8e54697836eb08015",
+    "files": 14,
+    "metadata": {
+      "axes": [],
+      "defaults": {},
+      "ranges": {}
+    }
+  }
+}

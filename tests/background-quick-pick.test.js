@@ -123,6 +123,8 @@ function loadBackground(seed = {}, options = {}) {
         crypto: globalThis.crypto,
         TextEncoder: globalThis.TextEncoder,
         AbortController: globalThis.AbortController,
+        atob: globalThis.atob,
+        Uint8Array, // Share the parser’s realm for decoded ArrayBuffers.
         URL: globalThis.URL,
         URLSearchParams,
         btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
@@ -139,6 +141,8 @@ function loadBackground(seed = {}, options = {}) {
         generateThirdManInCSS: () => '/* css */'
     });
 
+    const messaging = fs.readFileSync(path.join(__dirname, '..', 'src', 'messaging-utils.js'), 'utf8');
+    vm.runInContext(messaging, context);
     const configSourcePath = path.join(__dirname, '..', 'src', 'config-utils.js');
     const blockJavascriptUtilsPath = path.join(__dirname, '..', 'src', 'block-javascript-utils.js');
     const runtimeSourcePath = path.join(__dirname, '..', 'src', 'background-font-runtime.js');
@@ -324,6 +328,28 @@ describe('background WhatFont Face-off draft', () => {
         }, {});
         assert.deepEqual(result.ranges, { wght: [100, 1000], opsz: [9, 100], wdth: [80, 120] });
         assert.equal(result.rule, undefined);
+    });
+
+    it('inspects embedded sources in order, keeps independent faces and leaves malformed fonts retryable', async () => {
+        let downloads = 0;
+        const { context } = loadBackground({}, {
+            fetch: async () => { downloads++; throw new Error('unexpected remote request'); }
+        });
+        const inspect = fontFaceRule => context.self.affoHandleRuntimeMessage({
+            type: 'affoCustomFontAxes', fontFaceRule
+        }, {});
+        const data = bytes => 'url("data:font/ttf;base64,' + Buffer.from(bytes).toString('base64') + '")';
+        const broken = 'url("data:font/woff2;base64,!bad!")';
+        const invalid = await inspect(`@font-face { src: ${broken}; font-weight: 200 700; }`);
+        assert.equal(invalid.incomplete, true);
+        assert.deepEqual(invalid.ranges.wght, [200, 700]);
+        const result = await inspect(`
+            @font-face { src: ${data(buildVariableTestFont())}; }
+            @font-face { font-style: italic; src: ${broken}, ${data(buildNamedTestFont())}, url("https://example.com/fallback.ttf"); }`);
+        assert.ok(!result.incomplete);
+        assert.deepEqual(result.ranges.opsz, [9, 100]);
+        assert.equal(result.instances[0].fontStyle, 'italic');
+        assert.equal(downloads, 0);
     });
 
     it('merges distinct faces and deduplicates repeated sources and instances', async () => {
@@ -718,6 +744,8 @@ it('limits inspections to two and drops queued and in-flight work on disconnect'
     let connect;
     const started = [];
     const replies = [];
+    let bothReceived;
+    const finished = new Promise(resolve => { bothReceived = resolve; });
     const pending = [];
     loadBackground({}, {
         onConnect(listener) { connect = listener; },
@@ -736,7 +764,10 @@ it('limits inspections to two and drops queued and in-flight work on disconnect'
             name: 'affo-inspection',
             onMessage: { addListener(fn) { send = fn; } },
             onDisconnect: { addListener(fn) { close = fn; } },
-            postMessage(message) { replies.push([id, message.result?.axes]); }
+            postMessage(message) {
+                replies.push([id, message.result?.axes]);
+                if (replies.length === 2) bothReceived();
+            }
         });
         send({ type: 'affoCustomFontAxes', fontFaceRule: `@font-face { src: url("${url}"); }` });
         return close;
@@ -749,7 +780,106 @@ it('limits inspections to two and drops queued and in-flight work on disconnect'
     await tick();
     assert.deepEqual(started, [urls[0], urls[1], urls[3]]);
     pending.forEach(finish => finish());
-    await tick();
+    await finished;
     assert.deepEqual(replies.map(([id]) => id).sort(), [1, 3]);
     assert.ok(replies.every(([, axes]) => axes.includes('wght')));
+});
+
+it('shares parsed bytes across embedded and remote aliases while keeping CSS separate', async () => {
+    const bytes = buildNamedTestFont();
+    const { context } = loadBackground({}, {
+        fetch: async () => ({ ok: true, arrayBuffer: async () => bytes })
+    });
+    let parses = 0;
+    context.AFFOPageFontUtils = {
+        ...AFFOPageFontUtils,
+        buildFontBinaryAxisDefinition(data) {
+            parses++;
+            return AFFOPageFontUtils.buildFontBinaryAxisDefinition(data);
+        }
+    };
+    const inspect = (name, source, extra) => context.self.affoHandleRuntimeMessage({
+        type: 'affoCustomFontAxes',
+        fontFaceRule: `@font-face { font-family: "${name}"; src: url("${source}"); ${extra} }`
+    }, {});
+    const [first, second] = await Promise.all([
+        inspect('First', 'data:font/ttf;base64,' + Buffer.from(bytes).toString('base64'), 'font-style: italic;'),
+        inspect('Second', 'https://example.com/file.ttf', 'font-stretch: 80% 120%;')
+    ]);
+    assert.equal(parses, 1);
+    assert.equal(first.instances[0].fontStyle, 'italic');
+    assert.equal(second.instances[0].fontStyle, undefined);
+    assert.equal(first.ranges.wdth, undefined);
+    assert.deepEqual(second.ranges.wdth, [80, 120]);
+    await inspect('Third', 'data:font/ttf;base64,' + Buffer.from(buildVariableTestFont()).toString('base64'), '');
+    assert.equal(parses, 2);
+});
+
+it('paces scans by byte volume and elapsed work, resetting after idle time', () => {
+    const { context } = loadBackground();
+    const pause = context.scanPauseMs;
+    assert.equal(pause(0, 1, 600000), 0);
+    assert.equal(pause(2, 3, 600000), 5);
+    assert.equal(pause(4, 12, 1), 0);
+    assert.equal(pause(80, 88, 1), 0);
+    assert.equal(pause(88, 96, 1), 4);
+    assert.equal(pause(96, 200, 1), 24);
+});
+
+it('scans in batches, transfers only owned buffers and verifies cloned worker results', async () => {
+    const remote = buildVariableTestFont();
+    const { context } = loadBackground({}, {
+        fetch: async () => ({ ok: true, arrayBuffer: async () => remote })
+    });
+    const transfers = [];
+    let stopped = 0;
+    context.Worker = class {
+        postMessage(data, transfer) {
+            transfers.push(transfer.length);
+            const copy = globalThis.structuredClone(data, { transfer });
+            AFFOPageFontUtils.buildFontBinaryAxisDefinition(copy).then(result => {
+                this.onmessage({ data: AFFOPageFontUtils.hasVerifiedAxes(result) ? globalThis.structuredClone(result) : null });
+            });
+        }
+        terminate() { stopped++; }
+    };
+    const writes = [];
+    const embedded = 'data:font/ttf;base64,' + Buffer.from(buildNamedTestFont()).toString('base64');
+    context.AFFOFontCatalog = {
+        lookup(name) {
+            const url = name === 'remote' ? 'https://example.com/font.ttf' : embedded;
+            return { rule: `@font-face { font-family: "${name}"; src: url("${url}"); }`, hash: name };
+        },
+        saveBatch(records) { writes.push(records.length); }
+    };
+    const names = [...Array.from({ length: 9 }, (_, i) => 'alias' + i), 'remote'];
+    const progress = [];
+    const result = await context.scanCustomFonts(names, new globalThis.AbortController().signal, event => progress.push(event));
+    assert.equal(result.incomplete, 0);
+    assert.deepEqual(transfers, [1, 0]);
+    assert.ok(remote.byteLength > 0);
+    assert.deepEqual(writes, [8, 2]);
+    assert.equal(progress.filter(event => event.file).length, 10);
+    assert.equal(progress[1].metadata.instances[0].name, 'Display Bold');
+    assert.equal(stopped, 1);
+    assert.equal(AFFOPageFontUtils.hasVerifiedAxes(AFFOPageFontUtils.fromWorkerResult(null)), false);
+});
+
+it('terminates an active scan worker on disconnect without saving a partial family', async () => {
+    const { context } = loadBackground();
+    const controller = new globalThis.AbortController();
+    let stopped = 0;
+    context.Worker = class {
+        postMessage() { controller.abort(); }
+        terminate() { stopped++; }
+    };
+    context.AFFOFontCatalog = {
+        lookup() {
+            const data = Buffer.from(buildNamedTestFont()).toString('base64');
+            return { rule: `@font-face { src: url("data:font/ttf;base64,${data}"); }` };
+        },
+        saveBatch() { assert.fail('partial family saved'); }
+    };
+    await assert.rejects(context.scanCustomFonts(['a'], controller.signal, () => {}), { name: 'AbortError' });
+    assert.equal(stopped, 1);
 });

@@ -87,6 +87,10 @@ retired family can register it again.
 
 The extension popup converts embedded WOFF2, WOFF, TTF, and OTF base64 font URLs from `data:` to correctly typed `blob:` URLs before injecting their `@font-face` rules. The manifest allows both `data:` and `blob:` in `font-src`, but Firefox extension popups have not rendered the raw `data:` font rules reliably. This is an extension-popup compatibility workaround, not a general claim that Firefox cannot load `data:` fonts.
 
-Popup path: `atob` → `Uint8Array` → typed `Blob` → `URL.createObjectURL`, handled by `ensureCustomFontInjected()` in `popup.js`.
+The popup and content script share `AFFOMessaging.decodeBinaryResponseData`.
+It decodes Base64 directly into bytes where supported and uses `atob` on
+older engines. In the popup, `ensureCustomFontInjected()` creates a typed
+`Blob` and registers its object URL. [First-scan memory use](VARIABLE_AXES.md#first-scan-memory-use)
+describes the separate metadata inspection path.
 
 FontFace-only page path: avoids CSS font URLs entirely. `tryCustomFontFaceAPI()` decodes the same base64 payload to an ArrayBuffer and passes it to `new FontFace(...)`.

@@ -208,7 +208,7 @@ let makeBrotliDecode = () => {
     if (s.runningState !== 0) {
       return makeError(s, -26);
     }
-    s.blockTrees = new Int32Array(3091);
+    s.blockTrees = scratch(s, 'blockTrees', Int32Array, 3091);
     s.blockTrees[0] = 7;
     s.distRbIdx = 3;
     let /** @type {number} */ result = calculateDistanceAlphabetLimit(s, 0x7FFFFFFC, 3, 120);
@@ -216,8 +216,8 @@ let makeBrotliDecode = () => {
       return result;
     }
     const /** @type {number} */ maxDistanceAlphabetLimit = result;
-    s.distExtraBits = new Int8Array(maxDistanceAlphabetLimit);
-    s.distOffset = new Int32Array(maxDistanceAlphabetLimit);
+    s.distExtraBits = scratch(s, 'distExtraBits', Int8Array, maxDistanceAlphabetLimit);
+    s.distOffset = scratch(s, 'distOffset', Int32Array, maxDistanceAlphabetLimit);
     result = initBitReader(s);
     if (result < 0) {
       return result;
@@ -760,7 +760,7 @@ let makeBrotliDecode = () => {
       return;
     }
     const /** @type {number} */ ringBufferSizeWithSlack = newSize + 37;
-    const /** @type {!Int8Array} */ newBuffer = new Int8Array(ringBufferSizeWithSlack);
+    const /** @type {!Int8Array} */ newBuffer = scratch(s, 'ringBuffer', Int8Array, ringBufferSizeWithSlack);
     const /** @type {!Int8Array} */ oldBuffer = s.ringBuffer;
     if (oldBuffer.length !== 0) {
       newBuffer.set(oldBuffer.subarray(0, s.ringBufferSize), 0);
@@ -1034,7 +1034,10 @@ let makeBrotliDecode = () => {
   function writeRingBuffer(s) {
     const /** @type {number} */ toWrite = Math.min(s.outputLength - s.outputUsed, s.ringBufferBytesReady - s.ringBufferBytesWritten);
     if (toWrite !== 0) {
-      s.output.set(s.ringBuffer.subarray(s.ringBufferBytesWritten, s.ringBufferBytesWritten + toWrite), s.outputOffset + s.outputUsed);
+      const chunk = s.ringBuffer.subarray(s.ringBufferBytesWritten, s.ringBufferBytesWritten + toWrite);
+      // AFFO consumes synchronously before this ring window is overwritten.
+      if (s.consume) s.consume(chunk);
+      else s.output.set(chunk, s.outputOffset + s.outputUsed);
       s.outputUsed += toWrite;
       s.ringBufferBytesWritten += toWrite;
     }
@@ -1919,9 +1922,9 @@ let makeBrotliDecode = () => {
    * @return {number}
    */
   function initBitReader(s) {
-    s.byteBuffer = new Int8Array(4160);
+    s.byteBuffer = scratch(s, 'byteBuffer', Int8Array, 4160);
     s.accumulator32 = 0;
-    s.shortBuffer = new Int16Array(2080);
+    s.shortBuffer = scratch(s, 'shortBuffer', Int16Array, 2080);
     s.bitOffset = 32;
     s.halfOffset = 2048;
     s.endOfStreamReached = 0;
@@ -2416,6 +2419,18 @@ let makeBrotliDecode = () => {
   /** @typedef {!Int8Array} */
   let ByteBuffer;
 
+  // AFFO: pool one synchronous decoder workspace, never input, output,
+  // or stream state. A nested decode gets its own independent workspace.
+  let idle;
+  function scratch(s, key, Type, size) {
+    const buffer = s.workspace[key];
+    if (buffer && buffer.length >= size) {
+      delete s.workspace[key];
+      return buffer.subarray(0, size).fill(0);
+    }
+    return new Type(size);
+  }
+
   /**
    * @param {!Int8Array} bytes
    * @param {?Options=} options
@@ -2423,6 +2438,8 @@ let makeBrotliDecode = () => {
    */
   function decode(bytes, options) {
     let /** @type {!State} */ s = new State();
+    s.workspace = idle || {};
+    idle = null;
     s.input = new InputStream(bytes);
     initState(s);
     if (options) {
@@ -2430,44 +2447,34 @@ let makeBrotliDecode = () => {
           /** @type {?Int8Array} */ (options["customDictionary"]);
       if (customDictionary) attachDictionaryChunk(s, customDictionary);
     }
-    let /** @type {number} */ totalOutput = 0;
-    let /** @type {!Array<!Int8Array>} */ chunks = [];
-    while (true) {
-      let /** @type {!Int8Array} */ chunk = new Int8Array(16384);
-      chunks.push(chunk);
-      s.output = chunk;
-      s.outputOffset = 0;
-      s.outputLength = 16384;
-      s.outputUsed = 0;
-      decompress(s);
-      totalOutput += s.outputUsed;
-      if (totalOutput > options.maxOutput) throw new Error('Brotli output exceeds WOFF2 size');
-      if (s.outputUsed < 16384) break;
-    }
+    // The WOFF2 directory has already supplied a bounded output size.
+    // One sentinel byte distinguishes an exact fit from an oversized stream.
+    s.consume = options.consume;
+    const output = s.consume ? null : new Int8Array(options.maxOutput + 1);
+    s.output = output;
+    s.outputOffset = 0;
+    s.outputLength = options.maxOutput + 1;
+    s.outputUsed = 0;
+    decompress(s);
+    if (s.outputUsed > options.maxOutput) throw new Error('Brotli output exceeds WOFF2 size');
+    const used = s.outputUsed;
     close(s);
     closeInput(s);
-    let /** @type {!Int8Array} */ result = new Int8Array(totalOutput);
-    let /** @type {number} */ offset = 0;
-    for (let /** @type {number} */ i = 0; i < chunks.length; ++i) {
-      let /** @type {!Int8Array} */ chunk = chunks[i];
-      let /** @type {number} */ end = Math.min(totalOutput, offset + 16384);
-      let /** @type {number} */ len = end - offset;
-      if (len < 16384) {
-        result.set(chunk.subarray(0, len), offset);
-      } else {
-        result.set(chunk, offset);
-      }
-      offset += len;
+    // Large windows are single-use. Discard the workspace on any error.
+    idle = { byteBuffer: s.byteBuffer, shortBuffer: s.shortBuffer,
+      blockTrees: s.blockTrees, distOffset: s.distOffset, distExtraBits: s.distExtraBits };
+    if (s.ringBuffer.buffer.byteLength <= 1024 * 1024 + 37) {
+      idle.ringBuffer = new Int8Array(s.ringBuffer.buffer);
     }
-    return result;
+    return output?.subarray(0, used);
   }
 
   return decode;
 };
 
 let decode;
-globalThis.AFFOBrotliDecode = (bytes, maxOutput) => {
+globalThis.AFFOBrotliDecode = (bytes, maxOutput, consume) => {
   decode ||= makeBrotliDecode();
-  return decode(new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), { maxOutput });
+  return decode(new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), { maxOutput, consume });
 };
 })();

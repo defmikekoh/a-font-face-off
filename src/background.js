@@ -2833,7 +2833,91 @@ function scheduleInspection(run, signal) {
   });
 }
 
-async function readFamilyAxes(css, google = false, signal) {
+// Firefox's background document can create a dedicated worker. The
+// Chromium MV3 service worker has no Worker constructor. Keep that path
+// inline, with the same decoder, validation, pacing and cancellation.
+function createScanParser(signal) {
+  if (typeof globalThis.Worker !== 'function') return null;
+  let worker;
+  let rejectCurrent;
+  function close() {
+    worker?.terminate();
+    worker = null;
+    rejectCurrent?.(signal.reason);
+    signal.removeEventListener('abort', close);
+  }
+  signal.addEventListener('abort', close, { once: true });
+  async function parse(data, owned) {
+    signal.throwIfAborted();
+    worker ||= new globalThis.Worker(browser.runtime.getURL('font-inspection-worker.js'));
+    try {
+      return await new Promise((resolve, reject) => {
+        rejectCurrent = reject;
+        worker.onmessage = event => resolve(AFFOPageFontUtils.fromWorkerResult(event.data));
+        worker.onerror = worker.onmessageerror = () => {
+          worker.terminate();
+          worker = null;
+          reject(new Error('Font worker failed'));
+        };
+        // Only a freshly decoded embedded buffer belongs to this scan.
+        // Remote buffers can still be queued for cache writes or in use by a tab.
+        worker.postMessage(data, owned ? [data] : []);
+      });
+    } finally {
+      rejectCurrent = null;
+      if (worker) worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    }
+  }
+  return { parse, close };
+}
+
+// Cache only raw binary metadata. Aliases can have different CSS ranges,
+// style descriptors and manual settings even when they share a file.
+const binaryAxes = new Map();
+const MAX_BINARY_AXIS_ENTRIES = 128;
+async function inspectBinary(data, signal, parser, owned = false) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  signal?.throwIfAborted();
+  const key = String.fromCharCode(...digest);
+  let pending = binaryAxes.get(key);
+  if (pending) {
+    binaryAxes.delete(key);
+  } else {
+    // A cancellable worker owns its in-flight parse. Share only its
+    // completed result so stopping this scan cannot abort another consumer.
+    pending = parser ? Promise.resolve(await parser.parse(data, owned))
+      : AFFOPageFontUtils.buildFontBinaryAxisDefinition(data);
+    if (binaryAxes.size >= MAX_BINARY_AXIS_ENTRIES) binaryAxes.delete(binaryAxes.keys().next().value);
+  }
+  binaryAxes.set(key, pending);
+  let definition;
+  try {
+    definition = await pending;
+    return definition;
+  } finally {
+    if (!AFFOPageFontUtils.hasVerifiedAxes(definition) && binaryAxes.get(key) === pending) binaryAxes.delete(key);
+  }
+}
+
+// Share the budget across families so single-face families also yield. Slow network
+// reads already give the event loop time to run.
+let scanBytes = 0;
+let scanWork = 0;
+let lastScanEnd = 0;
+function scanPauseMs(start, end, bytes) {
+  if (start - lastScanEnd > 50) scanBytes = scanWork = 0;
+  lastScanEnd = end;
+  scanBytes += bytes;
+  scanWork += end - start;
+  // Yield after a MiB or a frame of work. Allow 4 ms per MiB or
+  // one quarter of the work time, capped even for a single large file.
+  if (scanBytes < 1024 * 1024 && scanWork < 16) return 0;
+  const delay = Math.min(24, Math.ceil(Math.max(scanBytes / (256 * 1024), scanWork / 4)));
+  scanBytes = scanWork = 0;
+  return delay;
+}
+
+async function readFamilyAxes(css, google = false, signal, onProgress, parser) {
   const rules = AFFOPageFontUtils.extractFontFaceBlocks(css);
   const preferred = AFFOPageFontUtils.selectBestFontFaceRule(rules, 400, 'normal');
   if (preferred) rules.unshift(...rules.splice(rules.indexOf(preferred), 1));
@@ -2850,11 +2934,33 @@ async function readFamilyAxes(css, google = false, signal) {
   const results = [];
   const sources = new Map();
   let complete = true;
+  let lastYield = performance.now();
   for (const rule of selected) {
+    // Decoding embedded faces may only schedule microtasks. Let Firefox
+    // deliver disconnects and progress updates between files in a large family.
+    if (signal && performance.now() - lastYield >= 8) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      lastYield = performance.now();
+    }
     signal?.throwIfAborted();
-    const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
-    const key = JSON.stringify(urls);
-    if (!sources.has(key)) sources.set(key, await readFontSource(rule, false, signal));
+    const urls = google ? AFFOPageFontUtils.extractRemoteFontUrls(rule) : AFFOPageFontUtils.inspectionSources(rule);
+    const key = urls.join('\n');
+    if (!sources.has(key)) {
+      const source = await readFontSource(rule, false, signal, urls, parser);
+      sources.set(key, source);
+      if (urls.length && onProgress) {
+        signal?.throwIfAborted();
+        onProgress();
+        if (source.started != null) {
+          const delay = scanPauseMs(source.started, performance.now(), source.bytes);
+          if (delay) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            signal?.throwIfAborted();
+            lastYield = performance.now();
+          }
+        }
+      }
+    }
     const { fontDefinition } = sources.get(key);
     if (urls.length && !AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) complete = false;
     const face = AFFOPageFontUtils.mergeAxisDefinitions(
@@ -2868,11 +2974,24 @@ async function readFamilyAxes(css, google = false, signal) {
   return { metadata: AFFOPageFontUtils.combineFaces(results), complete };
 }
 
-async function readFontSource(rule, embed, signal) {
+async function readFontSource(rule, embed, signal, sources, parser) {
   signal?.throwIfAborted();
-  const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
+  const urls = sources || AFFOPageFontUtils.extractRemoteFontUrls(rule);
   for (const url of urls) {
     try {
+      // Embedded custom sources never enter the network or the URL cache.
+      if (/^data:/i.test(url)) {
+        const started = performance.now();
+        const { data, fontDefinition: staticFace } = AFFOPageFontUtils.inspectEmbeddedFont(
+          url.slice(url.indexOf(',') + 1), AFFOMessaging.decodeBinaryResponseData
+        );
+        if (staticFace) return { fontDefinition: staticFace, started, bytes: 0 };
+        const bytes = data.byteLength;
+        const fontDefinition = await inspectBinary(data, signal, parser, true);
+        signal?.throwIfAborted();
+        if (AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) return { fontDefinition, started, bytes };
+        continue;
+      }
       const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: true }, signal);
       signal?.throwIfAborted();
       if (!response || !response.ok || !response.data) continue;
@@ -2880,9 +2999,12 @@ async function readFontSource(rule, embed, signal) {
         affoDebugWarn('[AFFO Background] Page font response has an unsupported binary signature:', url);
         continue;
       }
-      const fontDefinition = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(response.data);
+      const started = performance.now();
+      const fontDefinition = sources ? await inspectBinary(response.data, signal, parser)
+        : await AFFOPageFontUtils.buildFontBinaryAxisDefinition(response.data);
       signal?.throwIfAborted();
-      if (!embed) return { fontDefinition };
+      if (sources && !AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) continue;
+      if (!embed) return { fontDefinition, started, bytes: response.data.byteLength };
       const dataUrl = arrayBufferToPageFontDataUrl(response.data, url);
       return {
         rule: AFFOPageFontUtils.replaceFontFaceUrl(rule, url, dataUrl),
@@ -2890,7 +3012,7 @@ async function readFontSource(rule, embed, signal) {
       };
     } catch (e) {
       signal?.throwIfAborted();
-      affoDebugWarn('[AFFO Background] Page font binary fetch failed:', url, e);
+      affoDebugWarn('[AFFO Background] Font inspection failed:', /^data:/i.test(url) ? 'embedded font' : url, e);
     }
   }
   return {
@@ -3016,7 +3138,7 @@ async function resolvePageFont(msg, sender, signal) {
   return { success: true, sourceTabId, domain, fontName };
 }
 
-async function inspectFamily(msg, signal) {
+async function inspectFamily(msg, signal, scan) {
   signal?.throwIfAborted();
   if (msg.type === 'affoGoogleFontInstances') {
     const url = await AFFOBackgroundFontRuntime.resolveCss2Url(msg.fontName, { fallbackWhenMissing: false });
@@ -3026,12 +3148,42 @@ async function inspectFamily(msg, signal) {
     const { metadata } = await readFamilyAxes(response.data, true, signal);
     return metadata.instances || [];
   }
-  const entry = msg.fontName && await AFFOFontCatalog.lookup(msg.fontName);
+  const entry = msg.fontName && await AFFOFontCatalog.lookup(msg.fontName, { inspection: true });
   if (entry?.metadata) return entry.metadata;
-  const { metadata, complete } = await readFamilyAxes(entry?.rule || msg.fontFaceRule || '', false, signal);
+  const { metadata, complete } = await readFamilyAxes(entry?.rule || msg.fontFaceRule || '', false, signal, scan?.onFile, scan?.parser);
   signal?.throwIfAborted();
-  if (entry && complete) await AFFOFontCatalog.save(msg.fontName, entry.hash, metadata);
-  return metadata;
+  if (entry && complete) {
+    const record = { name: msg.fontName, hash: entry.hash, metadata };
+    if (scan) scan.batch.push(record);
+    else await AFFOFontCatalog.saveBatch([record]);
+  }
+  return complete ? metadata : { ...metadata, incomplete: true };
+}
+
+// Keep one port for a scan. Each family still yields its queue slot to
+// interactive requests. Never persist a partial family on Stop or disconnect.
+async function scanCustomFonts(names, signal, report) {
+  const scan = { batch: [], parser: createScanParser(signal), onFile: () => report({ file: true }) };
+  const { batch } = scan;
+  let incomplete = 0;
+  async function flush() {
+    if (batch.length) await AFFOFontCatalog.saveBatch(batch.splice(0));
+  }
+  try {
+    for (const fontName of names) {
+      signal.throwIfAborted();
+      const metadata = await scheduleInspection(() =>
+        inspectFamily({ fontName }, signal, scan), signal);
+      signal.throwIfAborted();
+      if (metadata.incomplete) incomplete++;
+      report({ fontName, metadata });
+      if (batch.length >= 8) await flush();
+    }
+    return { incomplete };
+  } finally {
+    scan.parser?.close();
+    await flush();
+  }
 }
 
 // Disconnecting the request port (including closing the popup) releases
@@ -3045,7 +3197,10 @@ browser.runtime.onConnect?.addListener(port => {
     const run = msg.type === 'affoInspectPageFontAxes'
       ? () => resolvePageFont(msg, port.sender, signal)
       : () => inspectFamily(msg, signal);
-    scheduleInspection(run, signal).then(
+    const request = msg.type === 'affoScanCustomFonts'
+      ? scanCustomFonts(msg.names, signal, progress => port.postMessage({ progress }))
+      : scheduleInspection(run, signal);
+    request.then(
       result => { if (!signal.aborted) port.postMessage({ result }); },
       error => { if (!signal.aborted) port.postMessage({ error: error.message }); }
     );
@@ -3075,6 +3230,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
     }
 
     if (msg.type === 'clearFontCache') {
+      binaryAxes.clear();
       await AFFOBackgroundFontRuntime.clearCache();
       await globalThis.AFFOFontCatalog?.clearAxes();
       return { ok: true };

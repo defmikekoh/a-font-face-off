@@ -345,3 +345,24 @@ test('popup sizing distinguishes Chromium Android panels from Firefox and explic
         assert.deepEqual(classes,expected);
     }
 });
+
+test('binary decoding uses the direct byte API when available and supports older engines', () => {
+    let calls = 0;
+    class DirectBytes extends Uint8Array {
+        static fromBase64(data) {
+            calls++;
+            return new DirectBytes(Buffer.from(data, 'base64'));
+        }
+    }
+    const direct = vm.createContext({ Uint8Array: DirectBytes });
+    const legacy = vm.createContext({
+        Uint8Array: class extends Uint8Array { static fromBase64 = undefined; },
+        atob: globalThis.atob
+    });
+    for (const context of [direct, legacy]) {
+        vm.runInContext(read('messaging-utils.js'), context);
+        const data = context.AFFOMessaging.decodeBinaryResponseData('AAH+ /w==');
+        assert.deepEqual([...new Uint8Array(data)], [0, 1, 254, 255]);
+    }
+    assert.equal(calls, 1);
+});

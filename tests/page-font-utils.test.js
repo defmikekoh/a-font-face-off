@@ -389,3 +389,90 @@ describe('named instances and local collections', () => {
         assert.equal(result.instances, undefined);
     });
 });
+
+describe('embedded directory inspection', () => {
+    const { inspectEmbeddedFont, hasVerifiedAxes } = require('../src/page-font-utils');
+    const decode = text => Uint8Array.from(Buffer.from(text, 'base64')).buffer;
+
+    it('reads only a prefix for static WOFF2, WOFF, TTF and OTF files', () => {
+        for (const type of ['wOF2', 'wOFF', 'OTTO', '\x00\x01\x00\x00']) {
+            const font = Buffer.alloc(128 * 1024);
+            font.write(type, 'binary');
+            if (type.startsWith('w')) {
+                font.writeUInt32BE(font.length, 8);
+                font.writeUInt16BE(1, 12);
+                if (type === 'wOF2') {
+                    font.writeUInt32BE(4, 20);
+                    font.set([1, 4], 48);
+                } else {
+                    font.write('head', 44);
+                    font.writeUInt32BE(64, 48);
+                    font.writeUInt32BE(4, 52);
+                    font.writeUInt32BE(4, 56);
+                }
+            } else {
+                font.writeUInt16BE(1, 4);
+                font.write('head', 12);
+                font.writeUInt32BE(28, 20);
+                font.writeUInt32BE(4, 24);
+            }
+            const encoded = font.toString('base64');
+            const result = inspectEmbeddedFont(encoded, text => {
+                assert.ok(text.length <= 100, type + ' decoded the payload');
+                return decode(text);
+            });
+            assert.ok(hasVerifiedAxes(result.fontDefinition));
+            assert.deepEqual(result.fontDefinition.axes, []);
+            assert.throws(() => inspectEmbeddedFont(encoded.slice(0, -7) + '!AAAAAA', decode));
+        }
+    });
+
+    it('decodes complete variable files and rejects truncated directories and payloads', () => {
+        for (const bytes of [buildTestWoff(), buildTestWoff2()]) {
+            const encoded = bytes.toString('base64');
+            const wrapped = encoded.slice(0, 8) + '\n' + encoded.slice(8).replace(/=+$/, '');
+            assert.deepEqual(Buffer.from(inspectEmbeddedFont(wrapped, decode).data), bytes);
+            assert.throws(() => inspectEmbeddedFont(encoded.slice(0, -4), decode));
+            assert.throws(() => inspectEmbeddedFont(encoded.slice(0, 16), decode));
+        }
+    });
+
+    it('bounds the packaged decoder at exact output sizes including chunk boundaries', () => {
+        require('../src/vendor/brotli/decode');
+        for (const size of [16383, 16384, 16385, 229384]) {
+            const data = Buffer.alloc(size, 42);
+            const compressed = zlib.brotliCompressSync(data);
+            const result = globalThis.AFFOBrotliDecode(compressed, size);
+            assert.deepEqual(Buffer.from(result), data);
+            assert.throws(() => globalThis.AFFOBrotliDecode(compressed, size - 1), /exceeds/);
+        }
+    });
+});
+
+it('extracts split WOFF2 tables across ring wraps, validates the tail and isolates reused scratch', async () => {
+    require('../src/vendor/brotli/decode');
+    const { buildNamedWoff2 } = require('./variable-font-fixture');
+    const font = buildNamedWoff2();
+    const compressed = font.subarray(59);
+    const tables = zlib.brotliDecompressSync(compressed);
+    const chunks = [];
+    globalThis.AFFOBrotliDecode(compressed, tables.length, chunk => chunks.push(Buffer.from(chunk)));
+    assert.ok(chunks.length > 2);
+    assert.deepEqual(Buffer.concat(chunks), tables);
+    const def = await buildFontBinaryAxisDefinition(font);
+    assert.equal(def.instances[0].name, 'Display Bold');
+    assert.deepEqual(def.ranges.opsz, [9, 100]);
+    for (const delta of [-1, 1]) {
+        const malformed = Buffer.from(font);
+        malformed[58] += delta;
+        assert.deepEqual((await buildFontBinaryAxisDefinition(malformed)).axes, []);
+        assert.deepEqual(await buildFontBinaryAxisDefinition(font), def);
+    }
+    const other = zlib.brotliCompressSync(Buffer.alloc(4096, 9));
+    const replay = [];
+    globalThis.AFFOBrotliDecode(compressed, tables.length, chunk => {
+        globalThis.AFFOBrotliDecode(other, 4096);
+        replay.push(Buffer.from(chunk));
+    });
+    assert.deepEqual(Buffer.concat(replay), tables);
+});

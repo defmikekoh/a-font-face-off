@@ -118,6 +118,7 @@
 
   function decodeBinaryResponseData(data) {
     if (typeof data === 'string') {
+      if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(data).buffer;
       var binary = atob(data);
       var bytes = new Uint8Array(binary.length);
       for (var index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
@@ -130,7 +131,7 @@
 
   // One request per port. Closing a popup or detaching a card cancels
   // outstanding work even if no response can be delivered to the caller.
-  function inspectFont(message) {
+  function inspectFont(message, onProgress) {
     const port = browser.runtime.connect({ name: 'affo-inspection' });
     let cancel;
     const promise = new Promise((resolve, reject) => {
@@ -142,7 +143,10 @@
         else resolve(value);
       }
       cancel = () => finish(null);
-      port.onMessage.addListener(reply => finish(reply.result, reply.error));
+      port.onMessage.addListener(reply => {
+        if (cancel && reply.progress) onProgress?.(reply.progress);
+        else finish(reply.result, reply.error);
+      });
       port.onDisconnect.addListener(() => finish(null, 'Inspection disconnected'));
       port.postMessage(message);
     });

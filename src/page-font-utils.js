@@ -368,40 +368,65 @@
     return parseVariableTables(tables, includeFamily);
   }
 
-  async function decompressWoff2Data(compressedBytes, expectedLength, decompressBrotli) {
-    var decompressed;
+  // WOFF2 compresses all tables together. Consume the entire stream for
+  // validation, retaining only the ranges needed for axes and named instances.
+  async function readWoff2Tables(compressedBytes, expectedLength, entries, decompressBrotli) {
+    const tables = {};
+    const ranges = entries.filter(entry =>
+      (entry.tag === 'fvar' || entry.tag === 'name') && !entry.transformed);
+    for (const entry of ranges) {
+      if (tables[entry.tag]) throw new Error('Duplicate WOFF2 table');
+      tables[entry.tag] = new Uint8Array(entry.length);
+    }
+    let offset = 0;
+    function consume(chunk) {
+      const end = offset + chunk.length;
+      if (end > expectedLength) throw new Error('Brotli output exceeds WOFF2 size');
+      for (const entry of ranges) {
+        const start = Math.max(offset, entry.offset);
+        const stop = Math.min(end, entry.offset + entry.length);
+        if (start < stop) {
+          tables[entry.tag].set(chunk.subarray(start - offset, stop - offset), start - entry.offset);
+        }
+      }
+      offset = end;
+    }
+
     if (typeof decompressBrotli === 'function') {
-      decompressed = await decompressBrotli(compressedBytes, expectedLength);
+      consume(toUint8Array(await decompressBrotli(compressedBytes, expectedLength)));
     } else {
-      var decoder;
-      try { decoder = new DecompressionStream('brotli'); } catch (_) { /* Chromium */ }
+      let decoder;
+      try { decoder = new DecompressionStream('brotli'); } catch (_) { /* Use packaged decoder. */ }
       if (decoder) {
-        var stream = new Blob([compressedBytes]).stream().pipeThrough(decoder);
-        decompressed = await new Response(stream).arrayBuffer();
+        const stream = new Blob([compressedBytes]).stream().pipeThrough(decoder);
+        const reader = stream.getReader();
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            consume(value);
+          }
+        } catch (error) {
+          await reader.cancel();
+          throw error;
+        } finally {
+          reader.releaseLock();
+        }
       } else {
-        decompressed = root.AFFOBrotliDecode(compressedBytes, expectedLength);
+        root.AFFOBrotliDecode(compressedBytes, expectedLength, consume);
       }
     }
-
-    var bytes = toUint8Array(decompressed);
-    if (bytes.byteLength !== expectedLength ||
-        bytes.byteLength > MAX_WOFF2_DECOMPRESSED_SIZE) {
-      throw new Error('Unexpected WOFF2 decompressed size');
-    }
-    return bytes;
+    if (offset !== expectedLength) throw new Error('Unexpected WOFF2 decompressed size');
+    return tables;
   }
 
-  async function parseWoff2AxisDefinition(bytes, decompressBrotli, includeFamily) {
-    if (bytes.byteLength < 48 || readTag(bytes, 0) !== 'wOF2') {
-      return emptyAxisDefinition();
-    }
-
-    var flavor = readUint32(bytes, 4);
-    if (flavor === 0x74746366) return emptyAxisDefinition(); // Font collections are not needed for page fonts.
+  function readWoff2Directory(bytes, fileSize) {
+    requireBytes(bytes, 0, 48);
+    if (readUint32(bytes, 4) === 0x74746366) throw new Error('Unsupported WOFF2 collection');
     var declaredLength = readUint32(bytes, 8);
     var numTables = readUint16(bytes, 12);
     var totalCompressedSize = readUint32(bytes, 20);
-    if (declaredLength !== bytes.byteLength ||
+    if (declaredLength !== fileSize ||
         numTables === 0 || numTables > MAX_FONT_TABLES ||
         totalCompressedSize === 0) {
       throw new Error('Invalid WOFF2 header');
@@ -440,25 +465,58 @@
       decompressedLength += storedLength;
     }
 
+    if (cursor.offset + totalCompressedSize > fileSize) throw new Error('Truncated WOFF2 data');
+    return { entries, decompressedLength, totalCompressedSize, offset: cursor.offset };
+  }
+
+  async function parseWoff2AxisDefinition(bytes, decompressBrotli, includeFamily) {
+    const { entries, decompressedLength, totalCompressedSize, offset } = readWoff2Directory(bytes, bytes.byteLength);
     var fvar = entries.find(entry => entry.tag === 'fvar');
     if (!fvar) return parseVariableTables({}, includeFamily);
     if (fvar.transformed) return emptyAxisDefinition();
-    requireBytes(bytes, cursor.offset, totalCompressedSize);
-    var compressedBytes = bytes.subarray(cursor.offset, cursor.offset + totalCompressedSize);
-    var tableData = await decompressWoff2Data(
-      compressedBytes,
-      decompressedLength,
-      decompressBrotli
-    );
-    if (tableData.byteLength === 0) return emptyAxisDefinition();
+    var compressedBytes = bytes.subarray(offset, offset + totalCompressedSize);
+    const tables = await readWoff2Tables(compressedBytes, decompressedLength, entries, decompressBrotli);
+    return parseVariableTables(tables, includeFamily);
+  }
 
-    var tables = {};
-    for (var entry of entries) {
-      if ((entry.tag === 'fvar' || entry.tag === 'name') && !entry.transformed) {
-        tables[entry.tag] = tableData.subarray(entry.offset, entry.offset + entry.length);
+  // Read only whole base64 quartets. A WOFF2 directory entry needs at
+  // most a flag, explicit tag and two five-byte UIntBase128 lengths.
+  function inspectEmbeddedFont(payload, decode) {
+    const text = payload.replace(/[\t\n\f\r ]+/g, '');
+    const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+    const digits = text.length - padding;
+    if (digits % 4 === 1 || (padding && text.length % 4) ||
+        /[^A-Za-z0-9+/]/.test(text.slice(0, digits))) throw new Error('Invalid base64 font');
+    const size = Math.floor(digits * 3 / 4);
+    const prefix = length => new Uint8Array(decode(text.slice(0, Math.ceil(length / 3) * 4)));
+    const header = prefix(48);
+    const signature = readTag(header, 0);
+    const woff = signature === 'wOFF';
+    const woff2 = signature === 'wOF2';
+    if (!woff && !woff2 && !['\x00\x01\x00\x00', 'OTTO', 'true', 'typ1'].includes(signature)) {
+      throw new Error('Unknown embedded font format');
+    }
+    const count = readUint16(header, woff || woff2 ? 12 : 4);
+    if (!count || count > MAX_FONT_TABLES) throw new Error('Invalid font table count');
+    let variable = false;
+    if (woff2) {
+      const directory = readWoff2Directory(prefix(48 + 15 * count), size);
+      variable = directory.entries.some(entry => entry.tag === 'fvar');
+    } else {
+      if (woff && readUint32(header, 8) !== size) throw new Error('Invalid WOFF length');
+      const start = woff ? 44 : 12;
+      const stride = woff ? 20 : 16;
+      const end = start + stride * count;
+      const directory = prefix(end);
+      requireBytes(directory, 0, end);
+      for (let pos = start; pos < end; pos += stride) {
+        const offset = readUint32(directory, pos + (woff ? 4 : 8));
+        const length = readUint32(directory, pos + (woff ? 8 : 12));
+        if (offset + length > size) throw new Error('Truncated font table');
+        if (readTag(directory, pos) === 'fvar') variable = true;
       }
     }
-    return parseVariableTables(tables, includeFamily);
+    return variable ? { data: decode(text) } : { fontDefinition: parseVariableTables({}, false) };
   }
 
   async function buildFontBinaryAxisDefinition(fontData, options) {
@@ -602,6 +660,13 @@
     })[0].rule;
   }
 
+  // Custom CSS accepts embedded binaries. Page imports stay HTTP(S)-only.
+  function inspectionSources(block) {
+    return [...new Set(fontFaceUtils.extractFontFaceSources(block)
+      .filter(source => source.supported && /^(?:https?:\/\/|data:[^,]*;base64,)/i.test(source.url))
+      .map(source => source.url))];
+  }
+
   function extractRemoteFontUrls(block) {
     var urls = [];
     fontFaceUtils.extractFontFaceSources(block).forEach(function(source) {
@@ -735,12 +800,21 @@
     buildAdobeDynamicFontFaceRule: buildAdobeDynamicFontFaceRule,
     buildCapturedFontFaceRules: buildCapturedFontFaceRules,
     buildFontBinaryAxisDefinition: buildFontBinaryAxisDefinition,
+    // Only the packaged worker sends these results. Structured cloning
+    // loses WeakSet membership. Null means the decoder could not verify it.
+    fromWorkerResult(definition) {
+      if (!definition) return emptyAxisDefinition();
+      verifiedDefinitions.add(definition);
+      return definition;
+    },
     hasVerifiedAxes: definition => verifiedDefinitions.has(definition),
     detectFontBinaryFormat: detectFontBinaryFormat,
     cleanFontFamilyName: cleanFontFamilyName,
     buildFontFaceAxisDefinition: buildFontFaceAxisDefinition,
     extractFontFaceBlocks: extractFontFaceBlocks,
     extractMatchingFontFaceRules: extractMatchingFontFaceRules,
+    inspectionSources,
+    inspectEmbeddedFont,
     extractRemoteFontUrls: extractRemoteFontUrls,
     extractStylesheetImportUrls: extractStylesheetImportUrls,
     getFontFormat: fontFaceUtils.getFontFormat,

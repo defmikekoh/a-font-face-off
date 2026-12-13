@@ -15,6 +15,7 @@
     "build:chromium-smoke-mv3": "node scripts/build-chromium-smoke-mv3.js",
     "pack:chromium-smoke-crx": "node scripts/pack-chromium-crx.js --source-dir ztemp/chromium-smoke-mv3-src --key ztemp/chromium-smoke-key.pem --zip ztemp/chromium-smoke-mv3.zip --out web-ext-artifacts/affo-chromium-mv3-smoke.crx",
     "build:chromium-smoke-crx": "npm run build:chromium-smoke-mv3 && npm run pack:chromium-smoke-crx",
+    "fonts:bundled-axes": "node scripts/update-bundled-axes.js",
     "gf:update": "node scripts/update-gf-metadata.js",
     "lint": "eslint --no-warn-ignored src/*.js scripts/ tests/**/*.js .github/scripts/*.cjs",
     "inspect:android-firefox": "node scripts/android-firefox-inspect.js",

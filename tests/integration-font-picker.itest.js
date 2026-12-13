@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setup, teardown, openPopup, popupExec } = require('./selenium-helper');
+const { setup, teardown, openPopup, closePopup, popupExec } = require('./selenium-helper');
 
 test('font picker reuses rows, filters sections and rail, and refreshes favorites on reopening', async () => {
     const { driver, profileDir } = await setup();
@@ -96,6 +96,55 @@ test('font picker reuses rows, filters sections and rail, and refreshes favorite
         assert.equal(await popupExec(driver, `
             return Array.from(document.querySelectorAll('.font-picker-item')).filter(n => n.textContent === 'Inter').length;
         `), 1, 'Favorites should not also appear in alphabetical sections');
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('picker ignores stale standalone names and reconciles new metadata on the first filter', async () => {
+    const { driver, profileDir } = await setup();
+    const popup = script => popupExec(driver, script);
+    const open = async () => {
+        await openPopup(driver);
+        await popup("document.getElementById('top-font-display').click()");
+        await driver.wait(() => popup("return document.getElementById('font-picker-modal').classList.contains('visible')"), 5000);
+    };
+    const names = () => popup("return Array.from(document.querySelectorAll('.font-picker-item:not([hidden])'), row => row.textContent)");
+    const filter = async () => {
+        await popup(`const select = document.getElementById('font-picker-filter');
+            select.value = '*';
+            select.dispatchEvent(new Event('change'));`);
+        await driver.wait(() => popup("return !!document.querySelector('#font-picker-filter option[value=CASL]')"), 10000);
+        return (await names()).sort();
+    };
+    try {
+        await openPopup(driver);
+        await popup(`return browser.storage.local.set({
+            gfFamilyListCache: ['Obsolete List'], gfFamilyListTimestamp: Date.now(), gfMetadataTimestamp: 0
+        }).then(() => true)`);
+        await closePopup(driver);
+        await open();
+        const initial = new Set(await names());
+        const registry = require('../src/data/gf-axis-registry.json');
+        for (const { family } of registry.familyMetadataList) assert.ok(initial.has(family), family);
+        assert.ok(!initial.has('Obsolete List'));
+        // Simulate a registry refresh after the lightweight picker has opened.
+        await popup(`return (async () => {
+            const metadata = await fetch('data/gf-axis-registry.json').then(res => res.json());
+            const sample = metadata.familyMetadataList.find(font => font.family === 'Roboto Flex');
+            metadata.familyMetadataList.push({ ...sample, family: 'New Variable Family' });
+            await browser.storage.local.set({ gfMetadataCache: metadata, gfMetadataTimestamp: Date.now() });
+            return true;
+        })()`);
+        const first = await filter();
+        assert.ok(first.includes('New Variable Family'));
+        const { affoBuildCss2AxisRangesFromMetadata } = require('../src/font-url-utils');
+        for (const [name, info] of Object.entries(affoBuildCss2AxisRangesFromMetadata(registry))) {
+            if (info.variableTags.length) assert.ok(first.includes(name), name);
+        }
+        await closePopup(driver);
+        await open();
+        assert.deepEqual(await filter(), first);
     } finally {
         await teardown(driver, profileDir);
     }
