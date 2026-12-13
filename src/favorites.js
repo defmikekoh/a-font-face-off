@@ -16,7 +16,21 @@ function create(popup) {
 
     // ── Storage ─────────────────────────────────────────────────────────────────
 
+    let favoritesReady;
     function loadFavoritesFromStorage() {
+        if (!favoritesReady) favoritesReady = readFavorites();
+        return favoritesReady;
+    }
+
+    async function getPoolData() {
+        const [, data] = await Promise.all([
+            loadFavoritesFromStorage(),
+            browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans'])
+        ]);
+        return { ...data, affoFavorites: savedFavorites };
+    }
+
+    function readFavorites() {
         return browser.storage.local.get(['affoFavorites', 'affoFavoritesOrder']).then(result => {
             if (!result.affoFavorites) {
                 savedFavorites = {};
@@ -39,6 +53,7 @@ function create(popup) {
                 });
             }
         }).catch(error => {
+            favoritesReady = null;
             console.error('Error loading favorites:', error);
             savedFavorites = {};
             savedFavoritesOrder = [];
@@ -1010,6 +1025,9 @@ function create(popup) {
     }
 
     function setupEventListeners() {
+        browser.storage.onChanged.addListener((changes, area) => {
+            if (area === 'local' && (changes.affoFavorites || changes.affoFavoritesOrder)) favoritesReady = null;
+        });
         // Initialize favorites system
         loadFavoritesFromStorage();
 
@@ -1166,6 +1184,7 @@ function create(popup) {
 
     return {
         loadFavoritesFromStorage,
+        getPoolData,
         saveFavoritesToStorage,
         hasInCollection,
         getOrderedFavoriteNames,

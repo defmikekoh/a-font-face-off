@@ -1222,11 +1222,6 @@
   }
 
   // --- Custom font definitions ---
-  // Parse custom-fonts-starter.css (or user-customized version) to get @font-face rules on-demand
-  var customFontDefinitions = {};
-  var customFontsLoaded = false;
-  var customFontsPromise = null;
-
   function normalizeLocalFontsValue(value) {
     if (globalThis.AFFOLocalFontUtils && typeof AFFOLocalFontUtils.normalizeLocalFonts === 'function') {
       return AFFOLocalFontUtils.normalizeLocalFonts(value);
@@ -1247,82 +1242,6 @@
 
   function shouldTreatFontConfigAsLocal(fontConfig) {
     return !!(fontConfig && fontConfig.fontName && (isLocalFontConfig(fontConfig) || isConfiguredLocalFontName(fontConfig.fontName)));
-  }
-
-  function parseCustomFontsFromCss(cssText) {
-    var blocks = String(cssText || '').match(/@font-face\s*{[\s\S]*?}/gi) || [];
-    var byName = {};
-
-    blocks.forEach(function (block) {
-      var match = block.match(/font-family\s*:\s*(['"]?)([^;'"]+)\1\s*;/i);
-      if (!match) return;
-      var name = match[2].trim();
-      if (!name) return;
-      if (!byName[name]) {
-        byName[name] = [];
-      }
-      byName[name].push(block);
-    });
-
-    var defs = {};
-    Object.keys(byName).forEach(function (name) {
-      defs[name] = { fontFaceRule: byName[name].join('\n') };
-    });
-
-    return defs;
-  }
-
-  function ensureCustomFontsLoaded() {
-    if (customFontsLoaded) return Promise.resolve();
-    if (!customFontsPromise) {
-      customFontsPromise = browser.storage.local.get('affoCustomFontsCss').then(function (stored) {
-        var cssText = stored.affoCustomFontsCss;
-        var promises = [];
-
-        // Load packaged custom-fonts-starter.css if user hasn't customized
-        if (!cssText) {
-          promises.push(
-            fetch(browser.runtime.getURL('custom-fonts-starter.css'))
-              .then(function (response) { return response.text(); })
-              .then(function (text) {
-                var parsed = parseCustomFontsFromCss(text);
-                Object.assign(customFontDefinitions, parsed);
-              })
-              .catch(function (e) {
-                debugLog('[AFFO Content] Failed to load custom-fonts-starter.css:', e);
-              })
-          );
-        } else {
-          var parsed = parseCustomFontsFromCss(cssText);
-          Object.assign(customFontDefinitions, parsed);
-        }
-
-        // Always load built-in SIL/OFL fonts
-        promises.push(
-          fetch(browser.runtime.getURL('sil-fonts.css'))
-            .then(function (response) { return response.text(); })
-            .then(function (text) {
-              var parsed = parseCustomFontsFromCss(text);
-              Object.assign(customFontDefinitions, parsed);
-            })
-            .catch(function (e) {
-              debugLog('[AFFO Content] Failed to load sil-fonts.css:', e);
-            })
-        );
-
-        return Promise.all(promises).then(function () {
-          customFontsLoaded = true;
-          debugLog('[AFFO Content] Loaded custom font definitions:', Object.keys(customFontDefinitions));
-        });
-      }).catch(function (e) {
-        debugLog('[AFFO Content] Failed to load custom fonts:', e);
-      });
-    }
-    return customFontsPromise;
-  }
-
-  function getFontFaceRule(fontName) {
-    return customFontDefinitions[fontName] ? customFontDefinitions[fontName].fontFaceRule : null;
   }
 
   // --- Module-level selector & inline-apply helpers ---
@@ -3182,10 +3101,9 @@
     }
 
     // Create the loading promise and track it
-    var loadingPromise = ensureCustomFontsLoaded().then(function () {
+    var loadingPromise = browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName }).then(function (entry) {
       debugLog(`[AFFO Content] Loading font ${fontName} for ${fontType}, FontFace-only:`, shouldUseFontFaceOnly());
-      // Look up fontFaceRule from parsed custom font definitions
-      var fontFaceRule = getFontFaceRule(fontName);
+      var fontFaceRule = entry && entry.rule;
 
       debugLog(`[AFFO Content] Font config for ${fontName}:`, {
         fontName: fontConfig.fontName,

@@ -1,4 +1,4 @@
-/* global AFFOMessaging */
+/* global affoFindFamilyMetadata, affoBuildCss2EntryFromFamily, AFFOMessaging */
 // Dev-mode logging: build step sets AFFO_DEBUG = false for production
 var AFFO_DEBUG = true;
 function affoDebugLog() {
@@ -777,6 +777,7 @@ const dynamicFontDefinitions = {};
 const fontLoadRequestIds = {};
 
 function beginFontLoadRequest(position) {
+    cancelInspection(position);
     const requestId = (fontLoadRequestIds[position] || 0) + 1;
     fontLoadRequestIds[position] = requestId;
     return requestId;
@@ -872,7 +873,6 @@ async function reapplyThirdManInCSS(fontType, fontConfig) {
 let CUSTOM_FONTS = [];
 let LOCAL_FONTS = [];
 let fontDefinitions = {};
-let customFontsCssText = '';
 let customFontsLoaded = false;
 let customFontsPromise = null;
 const FACEOFF_PAGE_FONT_DRAFT_KEY = 'affoFaceoffPageFontDraft';
@@ -884,31 +884,6 @@ let pendingFaceoffPageFontDraft = null;
 // Format: { fontName: { axes: ['wght', ...], defaults: { wght: 400 }, ranges: { wght: { min, max } } } }
 let CUSTOM_FONT_AXES = {};
 let localFontMetadata = {};
-
-function parseCustomFontsFromCss(cssText) {
-    const blocks = String(cssText || '').match(/@font-face\s*{[\s\S]*?}/gi) || [];
-    const names = [];
-    const byName = new Map();
-
-    blocks.forEach(block => {
-        const match = block.match(/font-family\s*:\s*(['"]?)([^;'"]+)\1\s*;/i);
-        if (!match) return;
-        const name = match[2].trim();
-        if (!name) return;
-        if (!byName.has(name)) {
-            byName.set(name, []);
-            names.push(name);
-        }
-        byName.get(name).push(block);
-    });
-
-    const defs = {};
-    names.forEach(name => {
-        defs[name] = { ...axisControls(CUSTOM_FONT_AXES[name]), fontFaceRule: byName.get(name).join('\n') };
-    });
-
-    return { names, defs };
-}
 
 // Convert affoCustomFontAxes storage format to internal CUSTOM_FONT_AXES format.
 // Storage: { "Font Name": [{ tag, min, max, defaultValue }] }
@@ -942,7 +917,7 @@ function getLocalFontsFromStorageValue(value) {
 
 function hasCustomFontFaceDefinition(fontName) {
     const def = fontName ? fontDefinitions[fontName] : null;
-    return !!(def && def.fontFaceRule);
+    return !!(def && (def.catalog || def.fontFaceRule));
 }
 
 function isEphemeralPageFontName(fontName) {
@@ -975,14 +950,10 @@ async function ensureCustomFontsLoaded() {
     if (!customFontsPromise) {
         customFontsPromise = (async () => {
             try {
-                const stored = await browser.storage.local.get(['affoCustomFontsCss', 'affoCustomFontAxes', 'affoLocalFonts', 'affoLocalFontMetadata']);
-                let cssText = stored.affoCustomFontsCss;
-                if (!cssText) {
-                    const url = browser.runtime.getURL('custom-fonts-starter.css');
-                    const response = await fetch(url);
-                    cssText = await response.text();
-                }
-                customFontsCssText = cssText || '';
+                const [stored, catalog] = await Promise.all([
+                    browser.storage.local.get(['affoCustomFontAxes', 'affoLocalFonts', 'affoLocalFontMetadata']),
+                    browser.runtime.sendMessage({ type: 'affoCatalog' })
+                ]);
 
                 // Load custom font axes from storage (fall back to starter file)
                 let axesData = stored.affoCustomFontAxes;
@@ -997,21 +968,10 @@ async function ensureCustomFontsLoaded() {
                 }
                 CUSTOM_FONT_AXES = buildCustomFontAxes(axesData);
 
-                const parsed = parseCustomFontsFromCss(customFontsCssText);
-                CUSTOM_FONTS = parsed.names;
-                fontDefinitions = parsed.defs;
-
-                // Load built-in SIL/OFL fonts (always merged, not user-editable)
-                try {
-                    const silUrl = browser.runtime.getURL('sil-fonts.css');
-                    const silResponse = await fetch(silUrl);
-                    const silCss = await silResponse.text();
-                    const silParsed = parseCustomFontsFromCss(silCss);
-                    silParsed.names.forEach(name => {
-                        if (!fontDefinitions[name]) CUSTOM_FONTS.push(name);
-                        fontDefinitions[name] = silParsed.defs[name];
-                    });
-                } catch (_e) { /* sil-fonts.css missing or failed */ }
+                CUSTOM_FONTS = catalog.map(entry => entry.name);
+                fontDefinitions = Object.fromEntries(catalog.map(({ name, tags }) => [
+                    name, { ...axisControls(CUSTOM_FONT_AXES[name]), catalog: true, cachedTags: tags }
+                ]));
 
                 localFontMetadata = stored.affoLocalFontMetadata || {};
                 LOCAL_FONTS = getLocalFontsFromStorageValue(stored.affoLocalFonts);
@@ -1025,7 +985,6 @@ async function ensureCustomFontsLoaded() {
                 CUSTOM_FONTS = [];
                 LOCAL_FONTS = [];
                 fontDefinitions = {};
-                customFontsCssText = '';
                 customFontsLoaded = true;
             }
         })();
@@ -1144,8 +1103,9 @@ const AXIS_STEP_DEFAULTS = {
     SOFT: 0.1
 };
 
+let selectedAxisRegistry;
 function registryAxis(tag) {
-    return gfMetadata?.axisRegistry?.find?.(entry => entry.tag === tag);
+    return (gfMetadata?.axisRegistry || selectedAxisRegistry)?.find?.(entry => entry.tag === tag);
 }
 
 function axisControls(definition = { axes: [], defaults: {}, ranges: {} }) {
@@ -1164,26 +1124,39 @@ function axisControls(definition = { axes: [], defaults: {}, ranges: {} }) {
     return { axes, defaults, ranges, steps };
 }
 
-const customAxisRequests = new WeakMap();
-function discoverCustomAxes(definition) {
-    if (!customAxisRequests.has(definition)) {
-        const request = browser.runtime.sendMessage({
-            type: 'affoCustomFontAxes', fontFaceRule: definition.fontFaceRule
-        }).then(metadata => {
-            if (metadata?.axes?.length) {
-                const axes = [...new Set([...definition.axes, ...metadata.axes])];
-                Object.assign(definition, axisControls({
-                    axes, defaults: { ...metadata.defaults, ...definition.defaults },
-                    ranges: { ...metadata.ranges, ...definition.ranges }
-                }), { instances: metadata.instances || [] });
-            }
-        }).catch(error => {
-            customAxisRequests.delete(definition);
-            affoDebugWarn('Custom font axis discovery failed', error);
-        });
-        customAxisRequests.set(definition, request);
+// Each panel owns its outstanding inspection. Disconnect also notifies the
+// background if the browser destroys the popup during a fetch.
+const inspections = new Map();
+function cancelInspection(owner) {
+    inspections.get(owner)?.();
+}
+
+function inspectFont(owner, message) {
+    cancelInspection(owner);
+    const job = AFFOMessaging.inspectFont(message);
+    inspections.set(owner, job.cancel);
+    return job.promise.finally(() => {
+        if (inspections.get(owner) === job.cancel) inspections.delete(owner);
+    });
+}
+
+function mergeDiscoveredAxes(definition, metadata) {
+    const axes = [...new Set([...definition.axes, ...metadata.axes])];
+    Object.assign(definition, axisControls({
+        axes, defaults: { ...metadata.defaults, ...definition.defaults },
+        ranges: { ...metadata.ranges, ...definition.ranges }
+    }), { instances: metadata.instances || [] });
+}
+
+async function discoverCustomAxes(fontName, owner = 'picker') {
+    const definition = fontDefinitions[fontName];
+    if (!definition?.catalog || definition.instances) return;
+    try {
+        const metadata = await inspectFont(owner, { type: 'affoCustomFontAxes', fontName });
+        if (metadata) mergeDiscoveredAxes(definition, metadata);
+    } catch (error) {
+        affoDebugWarn('Custom font axis discovery failed', error);
     }
-    return customAxisRequests.get(definition);
 }
 
 // Canonical default values for common axes
@@ -1202,13 +1175,14 @@ async function getOrCreateFontDefinition(fontName) {
     // Use static fallback if present
     if (fontDefinitions[fontName]) return fontDefinitions[fontName];
 
-    // Ensure metadata is loaded
-    try { await ensureGfMetadata(); } catch (e) { affoDebugWarn('GF metadata load failed:', e); }
-
-    const axesFromMetadata = getAxesForFamilyFromMetadata(fontName);
-    // Build from runtime metadata map (no remote CSS/fvar probing)
-    try { await ensureCss2AxisRanges(); } catch (_) {}
-    const curated = css2AxisRanges && css2AxisRanges[fontName] ? css2AxisRanges[fontName] : null;
+    // The background already retains the registry for CSS URL resolution.
+    // Only the picker's explicit axis filter needs an all-family index.
+    const info = gfMetadata ? { family: affoFindFamilyMetadata(gfMetadata, fontName) }
+        : await browser.runtime.sendMessage({ type: 'affoGoogleFamilyInfo', fontName });
+    if (info?.axisRegistry) selectedAxisRegistry = info.axisRegistry;
+    const family = info?.family;
+    const curated = family ? affoBuildCss2EntryFromFamily(family) : null;
+    const axesFromMetadata = getAxesForFamilyFromMetadata(family);
 
     // Compose axes list from variable tags only. css2 `ital` may be present
     // solely to request static italic files and should not become a slider.
@@ -1238,20 +1212,7 @@ async function getOrCreateFontDefinition(fontName) {
     return def;
 }
 
-function getAxesForFamilyFromMetadata(fontName) {
-    if (!gfMetadata || !fontName) return [];
-    const lists = [
-        gfMetadata.familyMetadataList,
-        gfMetadata.familyMetadata,
-        gfMetadata.families
-    ].filter(Boolean);
-
-    let fam = null;
-    const target = String(fontName).toLowerCase();
-    for (const list of lists) {
-        fam = list.find(f => String(f.family || f.name || '').toLowerCase() === target);
-        if (fam) break;
-    }
+function getAxesForFamilyFromMetadata(fam) {
     if (!fam) return [];
 
     // Some metadata shapes: `axes`, `axesTags`, or array of objects with { tag }
@@ -1567,6 +1528,12 @@ function loadExtensionState() {
             affoDebugLog('Parsed state:', parsed);
             {
                 extensionState = parsed;
+                // Older UI snapshots could retain the entire selected family.
+                for (const mode of Object.values(extensionState)) {
+                    for (const config of Object.values(mode || {})) {
+                        if (config && typeof config === 'object') delete config.fontFaceRule;
+                    }
+                }
                 // Ensure new modes exist in loaded state
                 if (!extensionState['body-contact']) {
                     extensionState['body-contact'] = {};
@@ -1636,6 +1603,7 @@ async function saveExtensionStateImmediate() {
             continue;
         }
         if (config) {
+            delete config.fontFaceRule;
             extensionState[currentViewMode][stateKey] = config;
         } else {
             delete extensionState[currentViewMode][stateKey];
@@ -1909,6 +1877,7 @@ async function applyFontConfig(position, config) {
     }
     // Set font family; an unset family displays Default.
     if (config.fontName === null || String(config.fontName).toLowerCase() === 'default') {
+        beginFontLoadRequest(position);
         const disp = document.getElementById(`${position}-font-display`);
         const group = disp && disp.closest('.control-group');
         if (disp) { disp.textContent = 'Default'; disp.classList.add('placeholder'); }
@@ -2143,7 +2112,7 @@ function hideTooltip() {
     }
 }
 
-// getFamiliesFromMetadata, initializeGoogleFontsSelects, resolveFamilyCase,
+// getFamiliesFromMetadata, resolveFamilyCase,
 // setupFontPicker are now in font-picker.js
 
 // Font loading and management functions
@@ -2200,17 +2169,24 @@ async function loadFont(position, fontName, options = {}) {
             }
             if (!isCurrentFontLoadRequest(position, requestId)) return false;
         } else {
-            ensureCustomFontInjected(fontName);
             const definition = fontDefinitions[fontName];
-            if (definition?.fontFaceRule && !isEphemeralPageFontName(fontName)) {
-                const discovery = discoverCustomAxes(definition);
+            if (definition?.catalog && !definition.fontFaceRule) {
+                const entry = await browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName });
+                if (!isCurrentFontLoadRequest(position, requestId)) return false;
+                if (!entry?.rule) throw new Error('Missing custom font rule');
+                definition.fontFaceRule = entry.rule;
+                if (entry.metadata) mergeDiscoveredAxes(definition, entry.metadata);
+            }
+            ensureCustomFontInjected(fontName);
+            if (definition?.catalog && !definition.instances) {
+                const discovery = discoverCustomAxes(fontName, position);
                 const savedAxes = options?.restoreAxes || getFontMemory(position)?.[fontName]?.variableAxes;
                 if (savedAxes && Object.keys(savedAxes).length) {
                     await discovery;
-                } else if (!definition.instances) {
+                } else {
                     // Do not block the preview or a font switch on a CDN request.
                     discovery.then(() => {
-                        if (definition.axes.length && isCurrentFontLoadRequest(position, requestId) &&
+                        if (definition.instances && definition.axes.length && isCurrentFontLoadRequest(position, requestId) &&
                             getCurrentFontName(position) === fontName) {
                             const active = getCurrentUIConfig(position)?.variableAxes;
                             generateFontControls(position, fontName);
@@ -2307,7 +2283,7 @@ function buildCss2Url(fontName, _fontConfig) {
     }
 
     // Skip URL generation for custom/local fonts.
-    if ((fontDefinitions[fontName] && fontDefinitions[fontName].fontFaceRule) ||
+    if (hasCustomFontFaceDefinition(fontName) ||
         isLocalFontName(fontName) ||
         (_fontConfig && _fontConfig.fontSource === 'local')) {
         return Promise.resolve('');
@@ -2352,11 +2328,11 @@ function generateFontControls(position, fontName) {
 
     const preview = document.getElementById(`${position}-font-text`);
     if (preview) {
-        const google = !fontDef.fontFaceRule && fontDef.fontSource !== 'local';
+        const google = !hasCustomFontFaceDefinition(fontName) && fontDef.fontSource !== 'local';
         axisPreviewStops.set(position, globalThis.AFFOAxisPreview.mount({
             container: axesContainer, definition: fontDef, preview,
             current: () => getCurrentUIConfig(position)?.variableAxes || {},
-            fetchInstances: google ? () => browser.runtime.sendMessage({ type: 'affoGoogleFontInstances', fontName }) : null,
+            fetchInstances: google ? () => inspectFont(position, { type: 'affoGoogleFontInstances', fontName }) : null,
             commit(axes, style) {
                 restoreAxisControls(position, axes);
                 if (style) {
@@ -3049,22 +3025,6 @@ function applyFont(position, { saveState = true } = {}) {
 // enableFavoritesReorder, getDragAfterElement, persistFavoritesOrder,
 // generateFavoritePreview, generateDetailedFavoritePreview) are now in favorites.js
 
-// Inject custom font @font-face rules into the popup's head.
-async function injectCustomFonts() {
-    await ensureCustomFontsLoaded();
-    if (!customFontsCssText) return;
-
-    const styleId = 'affo-custom-fonts';
-    let styleElement = document.getElementById(styleId);
-    if (!styleElement) {
-        styleElement = document.createElement('style');
-        styleElement.id = styleId;
-        document.head.appendChild(styleElement);
-    }
-    styleElement.textContent = customFontsCssText;
-    affoDebugLog('Injected custom font @font-face rules for:', CUSTOM_FONTS);
-}
-
 // Lazily inject a custom font's @font-face CSS into the popup for preview.
 // Converts data: URLs to blob: URLs because Firefox extension popups
 // don't load data: URL fonts even with CSP font-src data:.
@@ -3598,6 +3558,7 @@ const fontPicker = AFFOFontPicker.create({
     get fontDefinitions() { return fontDefinitions; },
     ensureCss2AxisRanges,
     discoverCustomAxes,
+    cancelInspection,
     ensureGfFamilyList,
     ensureCustomFontsLoaded,
     get CUSTOM_FONTS() { return CUSTOM_FONTS; },
@@ -3644,8 +3605,8 @@ async function initializePopup() {
     // Run migration to clean up old data
     await migrateRemoveDuplicatedFields();
 
-    // Inject custom fonts first, before any font previews
-    await injectCustomFonts();
+    // Read the family index before resolving a local or custom selection.
+    await ensureCustomFontsLoaded();
     await loadPendingFaceoffPageFontDraft();
 
     await initializePopupPageContext();
@@ -4040,6 +4001,7 @@ function setupControlResetListeners() {
             const position = getPanelPositionFromElement(e.target);
 
             if (position) {
+                beginFontLoadRequest(position);
                 affoDebugLog('Position determined:', position);
                 const fontDisplay = document.getElementById(`${position}-font-display`);
                 const fontSelect = document.getElementById(`${position}-font-select`);
@@ -4132,28 +4094,17 @@ async function initializeFontSelections(popupInitializationPromise, initialFontR
     await initialFontRestorationPromise;
 
     const currentModeState = extensionState ? extensionState[currentViewMode] : null;
-    const topDesired = (currentModeState && currentModeState.topFont && currentModeState.topFont.fontName) ? fontPicker.resolveFamilyCase(currentModeState.topFont.fontName) : undefined;
-    const botDesired = (currentModeState && currentModeState.bottomFont && currentModeState.bottomFont.fontName) ? fontPicker.resolveFamilyCase(currentModeState.bottomFont.fontName) : undefined;
-    const ok = await fontPicker.initializeGoogleFontsSelects(topDesired, botDesired);
-    // Re-apply saved state once more to guarantee selection sticks even if the list was rebuilt
-    if (ok && extensionState) {
-        const currentModeState = extensionState[currentViewMode];
-        if (currentModeState) {
-            const topCfg = currentModeState.topFont;
-            const botCfg = currentModeState.bottomFont;
-            if (topCfg && topCfg.fontName) {
-                const resolved = fontPicker.resolveFamilyCase(topCfg.fontName);
-                if (resolved !== topCfg.fontName) {
-                    topCfg.fontName = resolved;
-                }
-                await applyFontConfig('top', topCfg);
-            }
-            if (botCfg && botCfg.fontName) {
-                const resolved = fontPicker.resolveFamilyCase(botCfg.fontName);
-                if (resolved !== botCfg.fontName) {
-                    botCfg.fontName = resolved;
-                }
-                await applyFontConfig('bottom', botCfg);
+    // Display buttons replaced the old <select> lists. Mode restoration
+    // already loaded both previews. Only reapply a corrected family name.
+    if (currentViewMode === 'faceoff' && currentModeState) {
+        await ensureGfFamilyList();
+        for (const position of ['top', 'bottom']) {
+            const config = currentModeState[position + 'Font'];
+            if (!config?.fontName || hasCustomFontFaceDefinition(config.fontName) || config.fontSource === 'local') continue;
+            const resolved = fontPicker.resolveFamilyCase(config.fontName);
+            if (resolved !== config.fontName) {
+                config.fontName = resolved;
+                await applyFontConfig(position, config);
             }
         }
     }
@@ -4232,6 +4183,7 @@ function resetBasicPanelControls(position, options = {}) {
 }
 
 function resetPanelAxes(position) {
+    beginFontLoadRequest(position);
     axisPreviewStops.get(position)?.();
     const display = document.getElementById(`${position}-font-display`);
     const fontName = display ? String(display.textContent || '').trim() : '';
@@ -4693,6 +4645,7 @@ async function switchMode(newMode, forceInit = false, options = {}) {
 }
 
 async function performModeSwitch(newMode, options = {}) {
+    for (const owner of inspections.keys()) beginFontLoadRequest(owner);
     axisPreviewStops.forEach(stop => stop());
     cancelSliderEffects();
     affoDebugLog(`🔄 performModeSwitch: Switching from ${currentViewMode} to ${newMode}`);

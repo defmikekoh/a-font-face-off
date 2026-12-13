@@ -1,4 +1,4 @@
-/* global sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont */
+/* global favorites, sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont */
 (() => {
     'use strict';
     const el = id => document.getElementById(id);
@@ -123,14 +123,14 @@
         updateButtons();
     }
 
-    async function selectPool(pool) {
+    async function selectPool(pool, data) {
         if (!AFFOSroulette.isPool(pool)) return;
         selectedPool = pool;
         el('line-font-controls').classList.add('sroulette-applied');
         el('line-font-display').textContent = AFFOSroulette.getPoolLabel(pool);
         el('line-font-display').dataset.affoSroulettePool = pool;
         el('line-font-display').classList.remove('placeholder');
-        const data = await browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoFavorites']);
+        data ||= await favorites.getPoolData();
         const config = data.affoSubstackRoulette === false ? null : pickPoolConfig(data, pool);
         if (config) await applyFontConfig('line', config);
         el('line-font-controls').classList.add('sroulette-applied');
@@ -193,8 +193,8 @@
         }));
         await selectSource();
         if (!mappings.some(item => item.source.toLowerCase() === selectedSource.toLowerCase())) {
-            const poolData = await browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoFavorites']);
-            if (AFFOSroulette.getValidPoolInfoFromData(poolData, 'serif').available) await selectPool('serif');
+            const poolData = await favorites.getPoolData();
+            if (AFFOSroulette.getValidPoolInfoFromData(poolData, 'serif').available) await selectPool('serif', poolData);
         }
         if (!state.families.length) el('line-status').textContent = 'No page text found.';
     }

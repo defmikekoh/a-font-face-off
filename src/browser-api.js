@@ -120,6 +120,8 @@
       openOptionsPage: /Android/i.test(global.navigator && global.navigator.userAgent || '')
         ? undefined : wrapMethod(chromeApi.runtime, 'openOptionsPage'),
       sendMessage: wrapMethod(chromeApi.runtime, 'sendMessage'),
+      connect: chromeApi.runtime.connect?.bind(chromeApi.runtime),
+      onConnect: chromeApi.runtime.onConnect,
       onMessage: wrapOnMessage(chromeApi.runtime.onMessage),
       onInstalled: chromeApi.runtime.onInstalled,
       onStartup: chromeApi.runtime.onStartup

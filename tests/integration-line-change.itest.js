@@ -465,3 +465,24 @@ test('Line Change edits shared rules without retagging owners or following repla
         await teardown(driver, profileDir);
     }
 });
+
+test('Line Change refreshes an idle source list after text and visibility changes', async () => {
+    const { driver, profileDir } = await setup();
+    const list = () => popupExec(driver, "return sendMessageToTargetTab({type:'affoLineChange',action:'list'})");
+    try {
+        await driver.executeScript(`
+            document.body.innerHTML = '<article style="font-family:Arial">' +
+                '<p>Paragraph</p>'.repeat(1000) +
+                '<p id="extra" hidden style="font-family:Verdana">Extra</p></article>';
+        `);
+        await openPopup(driver);
+        assert.deepEqual((await list()).families, ['Arial']);
+        assert.equal((await list()).preferredFamily, 'Arial');
+        await driver.executeScript("document.getElementById('extra').hidden = false");
+        assert.deepEqual((await list()).families, ['Arial', 'Verdana']);
+        await driver.executeScript("document.getElementById('extra').firstChild.data = 'x'.repeat(12000)");
+        assert.equal((await list()).preferredFamily, 'Verdana');
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});

@@ -155,3 +155,23 @@ test('explicit default axes appear in the favorite name and both previews', () =
     assert.match(favorites.generateConfigPreview('body'), /wght: 400, slnt: 0/);
     assert.match(favorites.generateDetailedFavoritePreview(config), /wght:400, slnt:0/);
 });
+
+test('popup setup, picker and pool queries share a single favorites read', async () => {
+    const previousBrowser = global.browser;
+    let reads = 0;
+    global.browser = { storage: { local: { get: async keys => {
+        if (!keys.includes('affoFavorites')) return {};
+        reads++;
+        return { affoFavorites: { A: { fontName: 'Inter' } }, affoFavoritesOrder: ['A'] };
+    } } } };
+    try {
+        const favorites = create({});
+        await Promise.all([favorites.loadFavoritesFromStorage(), favorites.getPoolData()]);
+        const data = await favorites.getPoolData();
+        assert.equal(data.affoFavorites.A.fontName, 'Inter');
+        assert.equal(reads, 1);
+    } finally {
+        if (previousBrowser === undefined) delete global.browser;
+        else global.browser = previousBrowser;
+    }
+});

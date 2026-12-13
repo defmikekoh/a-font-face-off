@@ -9,7 +9,7 @@
  * Modified for use in A Font Face-off browser extension.
  */
 /*jslint browser: true, regexp: true, white: true, newcap: false, nomen: true, plusplus: true, vars: true */
-/*global jQuery */
+/*global jQuery, AFFOMessaging */
 
 function _whatFont() {
     // Base Settings
@@ -675,6 +675,7 @@ function _whatFont() {
         restore: function() {
             $("body :visible").unbind("click.wf", panel.pin);
 
+            panel.panels.each(function() { this.cancelInspection?.(); });
             panel.panels.remove();
         },
 
@@ -1083,8 +1084,9 @@ function _whatFont() {
                     return face.status === 'loaded' && normalizeFamily(face.family) === family;
                 });
                 if (loaded && browserAPI && browserAPI.runtime && browserAPI.runtime.sendMessage) {
-                    browserAPI.runtime.sendMessage(pageFontRequest('affoInspectPageFontAxes'))
-                        .then(showSupport, function() { showSupport(null); });
+                    var inspection = AFFOMessaging.inspectFont(pageFontRequest('affoInspectPageFontAxes'));
+                    newPanel[0].cancelInspection = inspection.cancel;
+                    inspection.promise.then(showSupport, function() { showSupport(null); });
                 } else {
                     showSupport(null);
                 }
@@ -1144,6 +1146,7 @@ function _whatFont() {
 
             (function(newPanel) {
                 $(newPanel).find(".close_button").click(function(e) {
+                    newPanel[0].cancelInspection?.();
                     $(newPanel).remove();
 
                     e.stopPropagation();

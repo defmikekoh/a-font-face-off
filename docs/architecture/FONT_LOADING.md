@@ -17,7 +17,7 @@ Viewport restoration waits for three layout frames on visible pages. On hidden p
 A 4-stage pipeline ensures fonts load as early as possible:
 
 1. **Early background warming from `left-toolbar.js`** (`document_start`): Reads `affoApplyMap` from storage and sends `affoWarmFontFace` only for the saved mode's remote families: `body` for Body Contact or the present `serif`/`sans`/`mono` positions for TMI. The stored domain shape selects the mode in normal data; mixed legacy/synced entries use `affoCurrentView`, then legacy `affoCurrentMode`, and conservatively warm all present positions only when neither identifies an applied mode. The background resolves/fetches Google CSS and warms the configured current-weight Latin WOFF2 in IndexedDB. The warming step adds no page-level stylesheet. The main content runtime normally starts once head/body exist, so font loading and CSS application can begin while the page is still parsing. Apply After Parsing domains defer that runtime until parsing finishes.
-2. **Eager custom font reads in `content.js`** (module load): `ensureCustomFontsLoaded()` is kicked off immediately when the script loads, not lazily when first needed.
+2. **Family lookup**. The content script requests the selected family's rules from the background when loading a remote family. If the catalog has no matching entry, Google Fonts resolution proceeds.
 3. **Explicit face readiness in `content.js`**: Google CSS and selected font binaries are fetched through the background, then registered as `FontFace` objects on every domain. This avoids both load-bearing page `<link>` elements and site CSP restrictions on page-level font URLs. The reapply path then calls `document.fonts.load()` for the configured face plus the supplemental bold face. Custom paths use either their existing CSS rules or the same binary `FontFace` mechanism before the readiness check. It does not wait on `document.fonts.ready`, which could be delayed by unrelated site fonts.
 4. **Bounded stable visible swap**: AFFO keeps the page's current font styling while the configured face becomes ready, captures a readable element near the top of the viewport, applies the complete CSS change once, and restores that element's viewport offset over the next layout frames. Readiness is capped at five seconds for persisted page application; on error or timeout AFFO applies the configured family CSS and lets the browser use its fallback until the face becomes available. TMI CSS does not wait for the element walker to finish; it begins matching as markers are added. Popup-triggered applies use the same content-script preparation/anchor bridge before injecting user-origin CSS.
 
@@ -67,11 +67,9 @@ Variable-axis metadata is read from WOFF2, WOFF, TTF, and OTF binaries when an `
 
 ## Custom Font Architecture
 
-- **popup.js**: Parses `custom-fonts.css` + `ap-fonts.css` at startup → `fontDefinitions` map with `fontFaceRule`; the picker hydrates from bundled/cached `gf-family-list.json` and loads full Google Fonts metadata only when axis/CSS2 details are needed
-- **content.js**: Parses same files on-demand (first font load) → `customFontDefinitions` map with `fontFaceRule`
-- **Domain storage (affoApplyMap)**: Does NOT store `fontFaceRule` (eliminated duplication)
-- **UI state**: May include `fontFaceRule` from `getCurrentUIConfig` for in-popup behavior
-- **Favorites storage/sync**: Strips `fontFaceRule` to avoid duplicating multi-KB custom `@font-face` blocks in `affoFavorites`/`favorites.json`
+- The popup requests the family index from the background. It retrieves and registers CSS on first selection of each custom family. A popup can retain the families it has previewed until it closes.
+- The content script requests a single family via `affoCatalogFamily`. See [Derived family catalog](DATA_STRUCTURES.md#derived-family-catalog).
+- Live popup configs can include `fontFaceRule`. Saving UI state, domain settings or favorites strips the rule.
 - Embedded custom fonts may use WOFF2, WOFF, TTF, or OTF base64 data URLs. On FontFace-only domains (x.com), `tryCustomFontFaceAPI` detects the data MIME, decodes base64 → ArrayBuffer → FontFace.
 - On FontFace-only domains, custom families only load `@font-face` blocks whose `font-weight` range overlaps the current config weight or 700 (for bold descendants). Variable custom fonts preserve range descriptors like `font-weight: 100 900` when creating `FontFace` objects.
 

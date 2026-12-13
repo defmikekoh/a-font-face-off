@@ -1,4 +1,4 @@
-/* global AFFOPageFontUtils, AFFOMessaging */
+/* global AFFOPageFontUtils, AFFOMessaging, AFFOFontCatalog */
 // Dev-mode logging: build step sets AFFO_DEBUG = false for production
 var AFFO_DEBUG = true;
 function affoDebugLog() {
@@ -2803,7 +2803,37 @@ function arrayBufferToPageFontDataUrl(buffer, fontUrl) {
   return `data:${mimeType};base64,${btoa(parts.join(''))}`;
 }
 
-async function readFamilyAxes(css, google = false) {
+// Each job reads one binary at a time. Share both slots across all popups,
+// picker scans, WhatFont cards and page-font imports.
+const inspectionQueue = [];
+let runningInspections = 0;
+function pumpInspections() {
+  while (runningInspections < 2 && inspectionQueue.length) {
+    const job = inspectionQueue.shift();
+    job.signal?.removeEventListener('abort', job.cancel);
+    runningInspections++;
+    Promise.resolve().then(job.run).then(job.resolve, job.reject).finally(() => {
+      runningInspections--;
+      pumpInspections();
+    });
+  }
+}
+
+function scheduleInspection(run, signal) {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const job = { run, signal, resolve, reject };
+    job.cancel = () => {
+      inspectionQueue.splice(inspectionQueue.indexOf(job), 1);
+      reject(signal.reason);
+    };
+    signal?.addEventListener('abort', job.cancel, { once: true });
+    inspectionQueue.push(job);
+    pumpInspections();
+  });
+}
+
+async function readFamilyAxes(css, google = false, signal) {
   const rules = AFFOPageFontUtils.extractFontFaceBlocks(css);
   const preferred = AFFOPageFontUtils.selectBestFontFaceRule(rules, 400, 'normal');
   if (preferred) rules.unshift(...rules.splice(rules.indexOf(preferred), 1));
@@ -2819,38 +2849,39 @@ async function readFamilyAxes(css, google = false) {
   });
   const results = [];
   const sources = new Map();
-  let next = 0;
-  async function worker() {
-    while (next < selected.length) {
-      const index = next++;
-      const rule = selected[index];
-      const key = JSON.stringify(AFFOPageFontUtils.extractRemoteFontUrls(rule));
-      if (!sources.has(key)) sources.set(key, readFontSource(rule, false));
-      const { fontDefinition } = await sources.get(key);
-      const face = AFFOPageFontUtils.mergeAxisDefinitions(
-        fontDefinition, AFFOPageFontUtils.buildFontFaceAxisDefinition(rule)
-      );
-      if (face.instances && /font-style\s*:\s*italic/i.test(rule)) {
-        face.instances = face.instances.map(item => ({ ...item, fontStyle: 'italic' }));
-      }
-      results[index] = face;
+  let complete = true;
+  for (const rule of selected) {
+    signal?.throwIfAborted();
+    const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
+    const key = JSON.stringify(urls);
+    if (!sources.has(key)) sources.set(key, await readFontSource(rule, false, signal));
+    const { fontDefinition } = sources.get(key);
+    if (urls.length && !AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) complete = false;
+    const face = AFFOPageFontUtils.mergeAxisDefinitions(
+      fontDefinition, AFFOPageFontUtils.buildFontFaceAxisDefinition(rule)
+    );
+    if (face.instances && /font-style:\s*italic/i.test(rule)) {
+      face.instances = face.instances.map(item => ({ ...item, fontStyle: 'italic' }));
     }
+    results.push(face);
   }
-  await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
-  return AFFOPageFontUtils.combineFaces(results);
+  return { metadata: AFFOPageFontUtils.combineFaces(results), complete };
 }
 
-async function readFontSource(rule, embed) {
+async function readFontSource(rule, embed, signal) {
+  signal?.throwIfAborted();
   const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
   for (const url of urls) {
     try {
-      const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: true });
+      const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: true }, signal);
+      signal?.throwIfAborted();
       if (!response || !response.ok || !response.data) continue;
       if (!AFFOPageFontUtils.detectFontBinaryFormat(response.data)) {
         affoDebugWarn('[AFFO Background] Page font response has an unsupported binary signature:', url);
         continue;
       }
       const fontDefinition = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(response.data);
+      signal?.throwIfAborted();
       if (!embed) return { fontDefinition };
       const dataUrl = arrayBufferToPageFontDataUrl(response.data, url);
       return {
@@ -2858,6 +2889,7 @@ async function readFontSource(rule, embed) {
         fontDefinition
       };
     } catch (e) {
+      signal?.throwIfAborted();
       affoDebugWarn('[AFFO Background] Page font binary fetch failed:', url, e);
     }
   }
@@ -2867,7 +2899,8 @@ async function readFontSource(rule, embed) {
   };
 }
 
-async function resolvePageFont(msg, sender) {
+async function resolvePageFont(msg, sender, signal) {
+  signal?.throwIfAborted();
   const fontName = AFFOPageFontUtils.cleanFontFamilyName(msg.fontName);
   if (!fontName) return { success: false, error: 'Missing detected font family' };
 
@@ -2897,7 +2930,7 @@ async function resolvePageFont(msg, sender) {
       const url = stylesheetQueue[stylesheetIndex++];
       stylesheetFetchCount += 1;
       try {
-        const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: false });
+        const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: false }, signal);
         if (!response || !response.ok || typeof response.data !== 'string') continue;
         appendUniquePageFontRules(
           rules,
@@ -2910,6 +2943,7 @@ async function resolvePageFont(msg, sender) {
         importedUrls.forEach(importedUrl => queuedStylesheets.add(importedUrl));
         stylesheetQueue.splice(stylesheetIndex, 0, ...importedUrls);
       } catch (e) {
+        signal?.throwIfAborted();
         affoDebugWarn('[AFFO Background] Page font stylesheet fetch failed:', url, e);
       }
     }
@@ -2932,7 +2966,7 @@ async function resolvePageFont(msg, sender) {
 
   const selectedRule = AFFOPageFontUtils.selectBestFontFaceRule(rules, msg.fontWeight, msg.fontStyle);
   if (msg.type === 'affoInspectPageFontAxes') {
-    const { fontDefinition } = await readFontSource(selectedRule, false);
+    const { fontDefinition } = await readFontSource(selectedRule, false, signal);
     return AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)
       ? { success: true, axes: fontDefinition.axes, weightRange: fontDefinition.ranges.wght }
       : { success: false };
@@ -2982,6 +3016,42 @@ async function resolvePageFont(msg, sender) {
   return { success: true, sourceTabId, domain, fontName };
 }
 
+async function inspectFamily(msg, signal) {
+  signal?.throwIfAborted();
+  if (msg.type === 'affoGoogleFontInstances') {
+    const url = await AFFOBackgroundFontRuntime.resolveCss2Url(msg.fontName, { fallbackWhenMissing: false });
+    if (!url) return [];
+    const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: false }, signal);
+    if (!response?.ok) return [];
+    const { metadata } = await readFamilyAxes(response.data, true, signal);
+    return metadata.instances || [];
+  }
+  const entry = msg.fontName && await AFFOFontCatalog.lookup(msg.fontName);
+  if (entry?.metadata) return entry.metadata;
+  const { metadata, complete } = await readFamilyAxes(entry?.rule || msg.fontFaceRule || '', false, signal);
+  signal?.throwIfAborted();
+  if (entry && complete) await AFFOFontCatalog.save(msg.fontName, entry.hash, metadata);
+  return metadata;
+}
+
+// Disconnecting the request port (including closing the popup) releases
+// queued work and aborts the current fetch, even while awaiting its body.
+browser.runtime.onConnect?.addListener(port => {
+  if (port.name !== 'affo-inspection') return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  port.onDisconnect.addListener(() => controller.abort());
+  port.onMessage.addListener(msg => {
+    const run = msg.type === 'affoInspectPageFontAxes'
+      ? () => resolvePageFont(msg, port.sender, signal)
+      : () => inspectFamily(msg, signal);
+    scheduleInspection(run, signal).then(
+      result => { if (!signal.aborted) port.postMessage({ result }); },
+      error => { if (!signal.aborted) port.postMessage({ error: error.message }); }
+    );
+  });
+});
+
 async function handleAffoRuntimeMessage(msg, sender) {
     if (msg.type === 'affoOpenOptionsPage') {
       try {
@@ -3006,6 +3076,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
 
     if (msg.type === 'clearFontCache') {
       await AFFOBackgroundFontRuntime.clearCache();
+      await globalThis.AFFOFontCatalog?.clearAxes();
       return { ok: true };
     }
 
@@ -3130,20 +3201,16 @@ async function handleAffoRuntimeMessage(msg, sender) {
       });
     }
 
-    if (msg.type === 'affoCustomFontAxes') return readFamilyAxes(msg.fontFaceRule);
-
-    if (msg.type === 'affoGoogleFontInstances') {
-      const url = await AFFOBackgroundFontRuntime.resolveCss2Url(msg.fontName, { fallbackWhenMissing: false });
-      if (!url) return [];
-      const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: false });
-      if (!response?.ok) return [];
-      const metadata = await readFamilyAxes(response.data, true);
-      return metadata.instances || [];
+    if (msg.type === 'affoCatalog') return AFFOFontCatalog.list();
+    if (msg.type === 'affoCatalogFamily') return AFFOFontCatalog.lookup(msg.fontName);
+    if (msg.type === 'affoGoogleFamilyInfo') return AFFOBackgroundFontRuntime.getGoogleFamilyInfo(msg.fontName);
+    if (msg.type === 'affoCustomFontAxes' || msg.type === 'affoGoogleFontInstances') {
+      return scheduleInspection(() => inspectFamily(msg));
     }
 
     if (msg.type === 'affoPrepareFaceoffPageFont' || msg.type === 'affoInspectPageFontAxes') {
       try {
-        return await resolvePageFont(msg, sender);
+        return await scheduleInspection(() => resolvePageFont(msg, sender));
       } catch (e) {
         console.error('[AFFO Background] Could not prepare page font for Face-off:', e);
         return { success: false, error: e && e.message ? e.message : String(e) };
@@ -3559,6 +3626,10 @@ browser.runtime.onMessage.addListener((msg, sender) => handleAffoRuntimeMessage(
 // Listen for toolbar option changes and notify content scripts
 browser.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
+  const cssChange = changes[CUSTOM_FONTS_CSS_KEY];
+  if (cssChange && cssChange.newValue !== cssChange.oldValue && globalThis.AFFOFontCatalog) {
+    AFFOFontCatalog.replace(cssChange.newValue).catch(error => console.error('Font catalog refresh failed', error));
+  }
   const davIdentity = (config) => config && JSON.stringify([
     (config.serverUrl || '').trim().replace(/\/+$/, ''),
     config.anonymous ? '' : config.username || ''

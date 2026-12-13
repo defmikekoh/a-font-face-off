@@ -190,6 +190,14 @@ migrated; all domains start early unless explicitly added to the new list.
 
 ## Line Change
 
+With no active Line Change rules, highlights or painted elements, source
+listing counts visible text by first family and yields between batches.
+Concurrent requests share a scan. Only the sorted names and preferred family
+remain for up to 15 seconds. DOM mutations, stylesheet loads, resizing and
+settings changes invalidate the result. A change during a scan allows one
+retry. Active replacements still need the original source index.
+
+
 Line Change rules may target a concrete font config or a Sroulette pool intent.
 Pool intents are sampled from the corresponding favorite pool at runtime and are
 not replaced with the sampled config in storage.

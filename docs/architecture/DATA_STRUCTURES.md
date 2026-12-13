@@ -378,19 +378,27 @@ For custom web fonts, the popup requests axes on selection. The background retur
 }
 ```
 
-### customFontDefinitions (content.js)
+### Derived family catalog
 
-Content script maintains its own parsed custom font definitions by fetching and parsing `custom-fonts.css` and `ap-fonts.css` on-demand (first font load). This eliminates the need to store `fontFaceRule` in domain storage (`affoApplyMap`). When a custom font is applied, content.js looks up the `fontFaceRule` by `fontName` from its parsed definitions.
+The background owns the local IndexedDB database `affo-family-catalog`. Its
+`catalog` object store contains three kinds of records.
 
-```javascript
-{
-  "GuardianTextEgyptian": {
-    "fontFaceRule": "@font-face { ... }"
-  }
-}
-```
+| Key | Value |
+| --- | --- |
+| `index` | Extension version and ordered `entries` with family name, SHA-256 hash of the family's rules, and optional discovered axis tags. A dirty flag marks an interrupted refresh. |
+| `rule:<name>` | All effective CSS rules for one family in source order. |
+| `axes:<name>` | Completed discovery results before manual overrides, including named instances when available. |
 
-**Note:** Domain storage no longer includes `fontFaceRule`. This prevents multi-KB @font-face rules from being duplicated across all domains using the same custom font.
+The first lookup builds a missing, dirty or outdated catalog. Changes to
+`affoCustomFontsCss` trigger a refresh. Unchanged families keep their discovery
+results. Changed and removed families lose their cached axes in the same
+transaction as the rule update. A late discovery must match the current hash.
+Clearing the font cache also clears discovered metadata. An upstream binary
+change at the same URL requires clearing the cache to repeat discovery.
+
+Import, export and sync continue to use the original CSS. The catalog consumes
+additional local disk space. Neither domain nor persisted popup settings need
+a copy of the rules.
 
 ## Panel State Tracking
 

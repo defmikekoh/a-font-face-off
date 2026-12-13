@@ -29,73 +29,6 @@ function create(popup) {
         return [];
     }
 
-    async function initializeGoogleFontsSelects(preferredTop, preferredBottom) {
-        try {
-            await popup.ensureGfFamilyList();
-            await popup.ensureCustomFontsLoaded();
-            // Start from Google families
-            let families = getKnownGoogleFamilies();
-            // Ensure favorites are included
-            try { favorites.loadFavoritesFromStorage(); } catch (e) {}
-            const favNames = Array.from(new Set(
-                Object.values(favorites.getSavedFavorites() || {})
-                    .map(cfg => cfg && cfg.fontName)
-                    .filter(Boolean)
-            ));
-            // Merge custom fonts, local fonts, favorites, and Google list
-            const set = new Set();
-            const combined = [];
-            [...popup.CUSTOM_FONTS, ...popup.LOCAL_FONTS, ...favNames, ...families].forEach(name => {
-                if (!name) return;
-                if (!set.has(name)) { set.add(name); combined.push(name); }
-            });
-            families = combined.sort((a, b) => a.localeCompare(b));
-
-            // If we failed to get a non-empty list, keep existing options intact
-            if (!families || families.length === 0) {
-                affoDebugWarn('Google Fonts metadata returned no families; keeping existing dropdown options');
-                return;
-            }
-
-            const selects = [
-                { sel: document.getElementById('top-font-select'), want: preferredTop },
-                { sel: document.getElementById('bottom-font-select'), want: preferredBottom }
-            ];
-            selects.forEach(({ sel, want }) => {
-                if (!sel) return;
-                const current = sel.value || want || '';
-                // Only rebuild if we have a non-empty list
-                if (families.length > 0) {
-                    // Clear existing options
-                    while (sel.firstChild) sel.removeChild(sel.firstChild);
-                    // Build options
-                    families.forEach(name => {
-                        const opt = document.createElement('option');
-                        opt.value = name;
-                        opt.textContent = name;
-                        sel.appendChild(opt);
-                    });
-                    // Restore selection if present in list, else default to first
-                    const desired = (want && families.includes(want)) ? want : current;
-                    if (desired && families.includes(desired)) {
-                        sel.value = desired;
-                    } else if (desired && !families.includes(desired)) {
-                        // Preserve a prior custom/current value by adding it explicitly
-                        const opt = document.createElement('option');
-                        opt.value = desired;
-                        opt.textContent = desired;
-                        sel.insertBefore(opt, sel.firstChild);
-                        sel.value = desired;
-                    }
-                }
-            });
-            return true;
-        } catch (e) {
-            affoDebugWarn('Failed to populate Google Fonts list:', e);
-            return false;
-        }
-    }
-
     function resolveFamilyCase(name) {
         if (!name) return name;
         const families = getKnownGoogleFamilies();
@@ -139,7 +72,8 @@ function create(popup) {
         let indexRequest;
 
         function axesFor(name) {
-            return popup.fontDefinitions[name]?.axes ?? googleAxes?.get(name) ?? [];
+            const def = popup.fontDefinitions[name];
+            return def?.cachedTags ? [...def.axes, ...def.cachedTags] : def?.axes ?? googleAxes?.get(name) ?? [];
         }
 
         function updateFilters() {
@@ -157,6 +91,7 @@ function create(popup) {
         }
 
         filter.addEventListener('change', async () => {
+            if (!filter.value) popup.cancelInspection('picker');
             filterInfo.hidden = !filter.value;
             listEl.scrollTop = 0;
             lastQuery = null;
@@ -174,7 +109,7 @@ function create(popup) {
                 for (const name of popup.CUSTOM_FONTS) {
                     if (!modal.classList.contains('visible') || !filter.value) break;
                     status.textContent = 'Checking ' + name + '…';
-                    await popup.discoverCustomAxes(popup.fontDefinitions[name]);
+                    await popup.discoverCustomAxes(name);
                 }
             } finally {
                 scan.disabled = false;
@@ -197,9 +132,7 @@ function create(popup) {
             if (typeof popup.gfFamilyList === 'undefined' || !Array.isArray(popup.gfFamilyList) || popup.gfFamilyList.length === 0) {
                 try { await popup.ensureGfFamilyList(); } catch (e) { affoDebugWarn('GF family list load failed:', e); }
             }
-            // Refresh before caching the catalog for this opening.
-            await favorites.loadFavoritesFromStorage();
-            const poolData = await browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoFavorites']);
+            const poolData = await favorites.getPoolData();
             const pools = ['serif', 'sans'].filter(pool => AFFOSroulette.getValidPoolInfoFromData(poolData, pool).available);
             popup.currentPools = ['body', 'serif', 'sans', 'mono', 'line'].includes(position) ? pools : [];
             const gf = getKnownGoogleFamilies();
@@ -228,6 +161,7 @@ function create(popup) {
         }
 
         function close() {
+            popup.cancelInspection('picker');
             modal.classList.remove('visible');
             document.getElementById(`${currentPosition}-font-display`)?.setAttribute('aria-expanded', 'false');
         }
@@ -496,7 +430,6 @@ function create(popup) {
 
     return {
         getFamiliesFromMetadata,
-        initializeGoogleFontsSelects,
         resolveFamilyCase,
         setupFontPicker
     };

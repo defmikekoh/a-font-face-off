@@ -67,7 +67,9 @@
                 button.disabled = true;
                 button.textContent = 'Reading font…';
                 try {
-                    definition.instances = await fetchInstances();
+                    const loaded = await fetchInstances();
+                    if (!loaded) { button.disabled = false; button.textContent = 'Find named instances'; return; }
+                    definition.instances = loaded;
                     if (tools.isConnected) showInstances(definition.instances);
                 } catch (_) {
                     button.disabled = false;

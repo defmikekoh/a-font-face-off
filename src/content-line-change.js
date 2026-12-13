@@ -84,7 +84,10 @@
 
     // A link can finish loading after the mutation that inserted it.
     document.addEventListener('load', event => {
-        if ((rules.length || highlightFamily) && event.target.matches?.('link[rel~="stylesheet"]')) schedule();
+        if (event.target.matches?.('link[rel~="stylesheet"]')) {
+            invalidateList();
+            if (rules.length || highlightFamily) schedule();
+        }
     }, true);
 
     function isTextEdit(record) {
@@ -539,17 +542,114 @@
                 family.characters += characters;
                 coverage.set(key, family);
             }
-            const ranked = [...coverage.values()]
-                .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name));
-            sourceSummary = {
-                families: ranked.map(family => family.name).sort(),
-                preferredFamily: ranked[0]?.name || ''
-            };
+            sourceSummary = summarize(coverage);
         }
         return { ...sourceSummary, highlightFamily, rules, scope };
     }
 
+    function firstFamily(family) {
+        const first = family.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
+        if (!first) return '';
+        return (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
+    }
+
+    function summarize(coverage) {
+        const ranked = [...coverage.values()]
+            .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name));
+        return {
+            families: ranked.map(family => family.name).sort(),
+            preferredFamily: ranked[0]?.name || ''
+        };
+    }
+
+    // When there are no substitutions, listing families needs only totals.
+    // Keep no text nodes or element snapshots between popup openings.
+    let idleSummary;
+    let idleRequest;
+    let idleExpiry;
+    let idleRevision = 0;
+    const idleObserver = new MutationObserver(invalidateList);
+    function invalidateList() {
+        idleRevision++;
+        clearTimeout(idleExpiry);
+        idleSummary = null;
+        idleObserver.disconnect();
+    }
+
+    function textWalker(root) {
+        return root.matches('details:not([open])') || root.querySelector('[hidden],details:not([open])')
+            ? document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, filterText)
+            : document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    }
+
+    function visibleTextOwner(el, css) {
+        if (css.visibility !== 'visible') return false;
+        if (el.getClientRects().length) return true;
+        if (css.display !== 'contents') return false;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return !!range.getClientRects().length;
+    }
+
+    async function listUnstyled(retry = true) {
+        const revision = idleRevision;
+        idleObserver.observe(document, { subtree: true, attributes: true, childList: true, characterData: true });
+        const coverage = new Map();
+        const stacks = new Map();
+        const ancestors = new WeakMap();
+        const owners = new WeakMap();
+        const roots = isChatGpt ? AFFOSiteDetection.getVisibleChatGptContentRoots(document) : [document.body];
+        let start = performance.now();
+        let count = 0;
+        for (const root of roots) {
+            if (!root?.isConnected || insideCollapsed(root)) continue;
+            const walker = textWalker(root);
+            let node;
+            while ((node = walker.nextNode())) {
+                if (++count % 64 === 0 && performance.now() - start >= scanBudgetMs) {
+                    if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+                    else await new Promise(resolve => setTimeout(resolve, 0));
+                    if (rules.length || highlightFamily) return listSources();
+                    start = performance.now();
+                }
+                const el = node.parentElement;
+                if (!el?.style || !node.data.trim()) continue;
+                if (!owners.has(el)) {
+                    let family;
+                    if (!isExcluded(el, ancestors)) {
+                        const css = getComputedStyle(el);
+                        if (visibleTextOwner(el, css)) {
+                            const stack = css.fontFamily;
+                            if (!stacks.has(stack)) {
+                                const name = firstFamily(stack);
+                                const key = normalize(name);
+                                if (name && !coverage.has(key)) coverage.set(key, { name, characters: 0 });
+                                stacks.set(stack, coverage.get(key));
+                            }
+                            family = stacks.get(stack);
+                        }
+                    }
+                    owners.set(el, family);
+                }
+                const family = owners.get(el);
+                if (family) family.characters += node.data.replace(/\s/g, '').length;
+            }
+        }
+        if (revision !== idleRevision && retry) return listUnstyled(false);
+        const summary = summarize(coverage);
+        if (revision === idleRevision) {
+            idleSummary = summary;
+            idleExpiry = setTimeout(invalidateList, 15000);
+        }
+        return { ...summary, highlightFamily, rules, scope };
+    }
+
     function listSources() {
+        if (!rules.length && !highlightFamily && !painted.size) {
+            if (idleSummary) return { ...idleSummary, highlightFamily, rules, scope };
+            if (!idleRequest) idleRequest = listUnstyled().finally(() => { idleRequest = null; });
+            return idleRequest;
+        }
         if (!sourcesReady || pendingScan || !pendingRoots) return scan(true);
         if (pendingRoots.size) return scan(true, collapseRoots(pendingRoots));
         return sourceState();
@@ -660,9 +760,8 @@
             const stacks = new Map();
             function matchFamily(family) {
                 if (stacks.has(family)) return stacks.get(family);
-                const first = family.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
-                if (!first) return null;
-                const name = (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
+                const name = firstFamily(family);
+                if (!name) return null;
                 const key = normalize(name);
                 const stack = family.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
                 const preserved = stack.some(part => preservedFonts.has(part));
@@ -677,9 +776,7 @@
             if (isChatGpt) chatGptScanRoots = AFFOSiteDetection.getVisibleChatGptContentRoots(document);
             for (const root of roots || (isChatGpt ? chatGptScanRoots : [document.body])) {
                 if (!root.isConnected || insideCollapsed(root)) continue;
-                const walker = root.matches('details:not([open])') || root.querySelector('[hidden],details:not([open])')
-                    ? document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, filterText)
-                    : document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                const walker = textWalker(root);
                 let node;
                 while ((node = walker.nextNode())) {
                     if (chunked) yield;
@@ -826,6 +923,7 @@
         const clear = highlightFamily && (scope !== key || entry.body || entry.serif || entry.sans || entry.mono || entry.sroulette);
         if (!forceRefresh && scope === key && !clear && JSON.stringify(next) === JSON.stringify(rules)) return;
         if (clear) highlightFamily = '';
+        invalidateList();
         const canUpdate = !forceRefresh && scope === key && !highlightFamily && sourcesReady &&
             !pendingScan && pendingRoots?.size === 0 && !pendingFrame && !resumeTimer &&
             !rules.some(rule => rule.target?.kind === 'sroulette');
@@ -856,6 +954,7 @@
     window.addEventListener('resize', () => {
         if (android && viewportWidth === window.innerWidth) return;
         viewportWidth = window.innerWidth;
+        invalidateList();
         if (rules.length || highlightFamily) schedule();
     });
     globalThis.AFFOLineChange = {
@@ -875,8 +974,9 @@
             if (msg.action === 'toggle') highlightFamily = highlightFamily === msg.family ? '' : msg.family;
             if (msg.action === 'select') highlightFamily = msg.family;
             if (msg.action === 'clear') highlightFamily = '';
-            respond(msg.action === 'list' ? listSources() : scan(true));
-        }).catch(error => respond({ error: error.message }));
+            if (msg.action !== 'list') invalidateList();
+            return msg.action === 'list' ? listSources() : scan(true);
+        }).then(respond).catch(error => respond({ error: error.message }));
         return true;
     });
     browser.storage.onChanged.addListener((changes, area) => {
@@ -887,6 +987,7 @@
             schedule();
         }
         if (changes.affoIgnoreCommentsDomains) {
+            invalidateList();
             ignoreCommentsDomains = changes.affoIgnoreCommentsDomains.newValue || [];
             schedule();
         }

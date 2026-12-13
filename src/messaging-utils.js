@@ -128,7 +128,29 @@
     return new Uint8Array(data || []).buffer;
   }
 
+  // One request per port. Closing a popup or detaching a card cancels
+  // outstanding work even if no response can be delivered to the caller.
+  function inspectFont(message) {
+    const port = browser.runtime.connect({ name: 'affo-inspection' });
+    let cancel;
+    const promise = new Promise((resolve, reject) => {
+      function finish(value, error) {
+        if (!cancel) return;
+        cancel = null;
+        port.disconnect();
+        if (error) reject(new Error(error));
+        else resolve(value);
+      }
+      cancel = () => finish(null);
+      port.onMessage.addListener(reply => finish(reply.result, reply.error));
+      port.onDisconnect.addListener(() => finish(null, 'Inspection disconnected'));
+      port.postMessage(message);
+    });
+    return { promise, cancel: () => cancel?.() };
+  }
+
   root.AFFOMessaging = {
+    inspectFont,
     executeScript: executeScript,
     encodeBinaryResponse: encodeBinaryResponse,
     decodeBinaryResponseData: decodeBinaryResponseData,

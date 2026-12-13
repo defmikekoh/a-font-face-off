@@ -67,6 +67,7 @@ function loadBackground(seed = {}, options = {}) {
             getManifest: () => ({ manifest_version: 3, permissions: options.permissions || ['webRequestBlocking'] }),
             getURL(file) { return `moz-extension://test/${file}`; },
             onMessage: { addListener() {} },
+            onConnect: { addListener(listener) { options.onConnect?.(listener); } },
             sendMessage() { return Promise.resolve(); }
         },
         tabs: {
@@ -711,4 +712,44 @@ describe('MV3 request blocking', () => {
         assert.deepEqual(updates[0].addRules[0].condition.requestDomains, ['blocked.example']);
         assert.equal(updates[0].addRules[0].action.responseHeaders[0].value, "script-src 'none'");
     });
+});
+
+it('limits inspections to two and drops queued and in-flight work on disconnect', async () => {
+    let connect;
+    const started = [];
+    const replies = [];
+    const pending = [];
+    loadBackground({}, {
+        onConnect(listener) { connect = listener; },
+        fetch(url, { signal }) {
+            started.push(url);
+            return new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason));
+                pending.push(() => resolve({ ok: true, arrayBuffer: async () => buildVariableTestFont() }));
+            });
+        }
+    });
+    const urls = [0, 1, 2, 3].map(id => 'https://example.com/' + id + '.ttf');
+    const disconnect = urls.map((url, id) => {
+        let send, close;
+        connect({
+            name: 'affo-inspection',
+            onMessage: { addListener(fn) { send = fn; } },
+            onDisconnect: { addListener(fn) { close = fn; } },
+            postMessage(message) { replies.push([id, message.result?.axes]); }
+        });
+        send({ type: 'affoCustomFontAxes', fontFaceRule: `@font-face { src: url("${url}"); }` });
+        return close;
+    });
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    await tick();
+    assert.deepEqual(started, urls.slice(0, 2));
+    disconnect[2]();
+    disconnect[0]();
+    await tick();
+    assert.deepEqual(started, [urls[0], urls[1], urls[3]]);
+    pending.forEach(finish => finish());
+    await tick();
+    assert.deepEqual(replies.map(([id]) => id).sort(), [1, 3]);
+    assert.ok(replies.every(([, axes]) => axes.includes('wght')));
 });

@@ -17,6 +17,8 @@ popup globals in either module, so accidental cross-file dependencies are errors
 
 ### Font-picker search
 
+Favorites initialization, the picker and Sroulette share a single favorites read per popup until favorites or their order change in storage.
+
 The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search uses pre-normalized family names and changes `hidden` only where visibility differs. Empty sections and their alphabet links are hidden together; selection and alphabet jumps use delegated click handlers. Section positions are read only when a jump is requested, removing the previous layout reads after every search. Rows remain in DOM while filtered and are released with the popup document.
 
 ## Storage Operations
@@ -53,7 +55,7 @@ Used when loading from: favorites, domain storage (`affoApplyMap`), any external
 
 ### `buildPayload(position, providedConfig?)`
 Unified async function that builds a complete payload for domain storage / content.js from either the current UI state or a provided config. Does NOT include `fontFaceRule`, `css2Url`, or `styleId` in the payload to eliminate per-domain duplication and derived state:
-- `fontFaceRule`: content.js looks up custom font @font-face rules on-demand by parsing custom-fonts.css and ap-fonts.css
+- `fontFaceRule` comes from the background family catalog on demand.
 - `css2Url`: derived at runtime from `fontName` + Google Fonts metadata through `font-url-utils.js`; content.js/left-toolbar.js request resolution from background.js
 - `styleId`: content.js computes it as `'a-font-face-off-style-' + fontType` (deterministic, no need to store)
 

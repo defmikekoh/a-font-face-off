@@ -80,6 +80,7 @@
       "sroulette-utils.js",
       "block-javascript-utils.js",
       "background-font-runtime.js",
+      "font-catalog.js",
       "gdrive-config.js",
       "background.js"
     ],

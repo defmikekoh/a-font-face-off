@@ -1,3 +1,4 @@
+/* global affoFindFamilyMetadata */
 (function(root) {
   'use strict';
 
@@ -211,6 +212,12 @@
     });
     runtimeCss2UrlMemo[memoKey] = css2Url || '';
     return runtimeCss2UrlMemo[memoKey];
+  }
+
+  async function getGoogleFamilyInfo(fontName) {
+    const metadata = await ensureRuntimeGfMetadata();
+    const family = affoFindFamilyMetadata(metadata, fontName);
+    return { family, axisRegistry: metadata.axisRegistry || [] };
   }
 
   function resetGfMetadataCache() {
@@ -522,10 +529,12 @@
     if (maintenanceTimer && typeof maintenanceTimer.unref === 'function') maintenanceTimer.unref();
   }
 
-  async function handleFetchMessage(msg) {
+  async function handleFetchMessage(msg, signal) {
+    signal?.throwIfAborted();
     const url = msg.url;
     const binary = !!msg.binary;
-    const fetchKey = (binary ? 'binary:' : 'text:') + url;
+    // An inspection must never abort a page's shared download.
+    const fetchKey = signal ? Symbol() : (binary ? 'binary:' : 'text:') + url;
 
     if (binary) {
       const cachedData = await getCachedFont(url);
@@ -550,25 +559,25 @@
         try { controller.abort(); } catch (_) { }
       }, AFFO_FETCH_TIMEOUT_MS);
 
-      let res;
+      const abort = () => controller.abort();
+      signal?.addEventListener('abort', abort, { once: true });
       try {
-        res = await fetch(url, { credentials: 'omit', signal: controller.signal });
+        signal?.throwIfAborted();
+        const res = await fetch(url, { credentials: 'omit', signal: controller.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (binary) {
+          const buf = await res.arrayBuffer();
+          signal?.throwIfAborted();
+          await setCachedFont(url, buf);
+          return { ok: true, binary: true, data: buf, cached: false };
+        }
+        const text = await res.text();
+        setCachedTextFetch(url, text);
+        return { ok: true, binary: false, data: text, cached: false };
       } finally {
         clearTimeout(timeoutId);
+        signal?.removeEventListener('abort', abort);
       }
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-
-      if (binary) {
-        const buf = await res.arrayBuffer();
-
-        await setCachedFont(url, buf);
-
-        return { ok: true, binary: true, data: buf, cached: false };
-      }
-
-      const text = await res.text();
-      setCachedTextFetch(url, text);
-      return { ok: true, binary: false, data: text, cached: false };
     })();
 
     inFlightFetches.set(fetchKey, fetchPromise);
@@ -629,6 +638,7 @@
     clearExpiredCache: clearExpiredCache,
     flushCacheWrites: flushCacheWrites,
     getCacheInfo: getCacheInfo,
+    getGoogleFamilyInfo,
     handleFetchMessage: handleFetchMessage,
     resetGfMetadataCache: resetGfMetadataCache,
     resolveCss2Url: resolveCss2Url,
