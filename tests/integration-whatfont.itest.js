@@ -118,6 +118,7 @@ describe('WhatFont toolbar integration', () => {
                 target.textContent = 'Dynamically constructed font face';
                 target.style.fontFamily = '"AFFO Capture Probe", sans-serif';
                 target.style.fontWeight = '600';
+                target.style.fontVariationSettings = '"wght" 450, "TEST" 0';
                 document.body.appendChild(target);
                 done(true);
             }, error => done(String(error)));
@@ -191,6 +192,18 @@ describe('WhatFont toolbar integration', () => {
                 ));
             `);
         }, 5000, 'WhatFont should identify the dynamically constructed font family');
+
+        // local("Arial") has no readable binary. Don't claim an axis is missing.
+        await driver.wait(() => driver.executeScript(`
+            const root = document.getElementById('__whatfont_shadow_host').shadowRoot;
+            const panel = Array.from(root.querySelectorAll('.__whatfont_panel')).find(candidate =>
+                candidate.textContent.includes('AFFO Capture Probe')
+            );
+            return panel?.querySelector('.__whatfont_axis_warning')?.innerText === 'Axes unverified' &&
+                panel.querySelector('.__whatfont_title_text').innerText.endsWith(' - 600') &&
+                panel.querySelector('.__whatfont_wght_value').innerText === '450' &&
+                panel.querySelector('.__whatfont_weight_note').innerText === 'CSS font-weight 600';
+        `), 5000, 'Local font axes should be marked unverified');
 
         await driver.executeScript(`
             const host = document.getElementById('__whatfont_shadow_host');

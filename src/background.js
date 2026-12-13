@@ -2867,7 +2867,7 @@ async function readFontSource(rule, embed) {
   };
 }
 
-async function prepareFaceoffPageFontDraft(msg, sender) {
+async function resolvePageFont(msg, sender) {
   const fontName = AFFOPageFontUtils.cleanFontFamilyName(msg.fontName);
   if (!fontName) return { success: false, error: 'Missing detected font family' };
 
@@ -2931,6 +2931,13 @@ async function prepareFaceoffPageFontDraft(msg, sender) {
   }
 
   const selectedRule = AFFOPageFontUtils.selectBestFontFaceRule(rules, msg.fontWeight, msg.fontStyle);
+  if (msg.type === 'affoInspectPageFontAxes') {
+    const { fontDefinition } = await readFontSource(selectedRule, false);
+    return AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)
+      ? { success: true, axes: fontDefinition.axes, weightRange: fontDefinition.ranges.wght }
+      : { success: false };
+  }
+
   const embedded = await readFontSource(selectedRule, true);
   const fontDefinition = AFFOPageFontUtils.mergeAxisDefinitions(
     embedded.fontDefinition,
@@ -3134,9 +3141,9 @@ async function handleAffoRuntimeMessage(msg, sender) {
       return metadata.instances || [];
     }
 
-    if (msg.type === 'affoPrepareFaceoffPageFont') {
+    if (msg.type === 'affoPrepareFaceoffPageFont' || msg.type === 'affoInspectPageFontAxes') {
       try {
-        return await prepareFaceoffPageFontDraft(msg, sender);
+        return await resolvePageFont(msg, sender);
       } catch (e) {
         console.error('[AFFO Background] Could not prepare page font for Face-off:', e);
         return { success: false, error: e && e.message ? e.message : String(e) };

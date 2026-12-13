@@ -47,6 +47,10 @@ The popup explains active `ital`/`slnt` axes beside Font Style. Emphasis rules s
 
 ## WhatFont Axis Detection
 
+Pinning a card with explicit `font-variation-settings` checks the loaded family using the same face selection as Face-off. This can fetch stylesheet and font data. The read-only `affoInspectPageFontAxes` request checks binary axis tags before CSS range merging and leaves the Face-off draft untouched. The card lists unsupported explicit tags, including zero-valued settings. A verified static file supports no axes. When metadata is unavailable the card shows “Axes unverified”. Inferred values from CSS weight, width and style are excluded from warnings.
+
+The pinned title starts with computed CSS weight. When inspection confirms a binary `wght` range, the title uses the explicit coordinate (or CSS weight) clamped to that range. The card retains the requested value and labels overrides and clamping. If the range is unknown or the axis is absent, the title keeps the CSS weight. Display calculations leave the Face-off request unchanged.
+
 WhatFont (`whatfont_core.js`) detects registered axes by reading their high-level CSS properties (`font-weight`, `font-stretch`, `font-style`) and mapping non-default values back to axis tags, since browsers don't expose them in `font-variation-settings`.
 
 - `detectVariableAxes()` checks both `font-variation-settings` (custom axes) AND high-level CSS properties (registered axes)

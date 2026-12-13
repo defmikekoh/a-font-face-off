@@ -149,6 +149,30 @@ function loadBackground(seed = {}, options = {}) {
 }
 
 describe('background WhatFont Face-off draft', () => {
+    it('checks binary axes without merging CSS ranges or creating a Face-off draft', async () => {
+        const variable = buildVariableTestFont();
+        const fixed = variable.slice(0);
+        Buffer.from(fixed).write('test', 12, 'ascii');
+        for (const [data, expected] of [[variable, ['wght', 'opsz']], [fixed, []], [variable.slice(0, 30), null]]) {
+            const { context, storage } = loadBackground({}, {
+                fetch: async () => ({ ok: true, arrayBuffer: async () => data })
+            });
+            const result = await context.self.affoHandleRuntimeMessage({
+                type: 'affoInspectPageFontAxes',
+                fontName: 'Probe',
+                fontFaceRules: [{
+                    cssText: '@font-face { font-family: Probe; src: url("https://example.com/test.ttf"); font-stretch: 75% 125%; }',
+                    baseUrl: 'https://example.com/'
+                }]
+            }, {});
+            assert.equal(result.success, expected !== null);
+            if (expected) assert.deepEqual(Array.from(result.axes), expected);
+            if (data === variable) assert.deepEqual(Array.from(result.weightRange), [100, 1000]);
+            else assert.equal(result.weightRange, undefined);
+            assert.equal(storage.data.affoFaceoffPageFontDraft, undefined);
+        }
+    });
+
     it('follows stylesheet imports to find a reusable page font', async () => {
         const fetchedUrls = [];
         const { context, storage } = loadBackground({}, {

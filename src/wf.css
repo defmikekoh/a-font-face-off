@@ -350,6 +350,20 @@
 	background: rgba(0, 0, 0, 0.2);
 }
 
+.__whatfont_panel .__whatfont_weight_note {
+	color: #cbddee;
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.__whatfont_panel .__whatfont_axis_warning {
+	color: #ffd488;
+	font-size: 12px;
+	line-height: 1.4;
+	margin-top: 5px;
+	overflow-wrap: anywhere;
+}
+
 .__whatfont_axes_separator {
 	border: 0;
 	border-top: 1px solid #666;

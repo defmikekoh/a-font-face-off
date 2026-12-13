@@ -202,10 +202,21 @@
     return names;
   }
 
+  // Empty definitions also represent decode failures. Only a readable table
+  // directory without fvar confirms a static face.
+  var verifiedDefinitions = new WeakSet();
+
   function parseVariableTables(tables, includeFamily) {
-    if (!tables.fvar) return emptyAxisDefinition();
+    if (!tables.fvar) {
+      var staticFace = emptyAxisDefinition();
+      verifiedDefinitions.add(staticFace);
+      return staticFace;
+    }
     var names = readNames(tables.name);
     var definition = parseFvarTable(tables.fvar, 0, tables.fvar.length, names);
+    if (definition.axes.length && definition.axes.length === readUint16(tables.fvar, 8)) {
+      verifiedDefinitions.add(definition);
+    }
     if (includeFamily) {
       definition.family = names.get(16) || names.get(1);
       if (definition.instances && /italic/i.test(names.get(17) || names.get(2) || '')) {
@@ -429,7 +440,9 @@
       decompressedLength += storedLength;
     }
 
-    if (!entries.some(entry => entry.tag === 'fvar')) return emptyAxisDefinition();
+    var fvar = entries.find(entry => entry.tag === 'fvar');
+    if (!fvar) return parseVariableTables({}, includeFamily);
+    if (fvar.transformed) return emptyAxisDefinition();
     requireBytes(bytes, cursor.offset, totalCompressedSize);
     var compressedBytes = bytes.subarray(cursor.offset, cursor.offset + totalCompressedSize);
     var tableData = await decompressWoff2Data(
@@ -722,6 +735,7 @@
     buildAdobeDynamicFontFaceRule: buildAdobeDynamicFontFaceRule,
     buildCapturedFontFaceRules: buildCapturedFontFaceRules,
     buildFontBinaryAxisDefinition: buildFontBinaryAxisDefinition,
+    hasVerifiedAxes: definition => verifiedDefinitions.has(definition),
     detectFontBinaryFormat: detectFontBinaryFormat,
     cleanFontFamilyName: cleanFontFamilyName,
     buildFontFaceAxisDefinition: buildFontFaceAxisDefinition,

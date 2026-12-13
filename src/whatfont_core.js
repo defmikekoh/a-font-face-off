@@ -165,7 +165,6 @@ function _whatFont() {
         detect: function() {
             this.detectBasicCSS();
 
-            this.variant = this.getVariant();
             this.stack = this.fonts.split(/,\s*/);
 
             this.testCanvas = new TestCanvas(this);
@@ -189,7 +188,7 @@ function _whatFont() {
         },
 
         getFullCSS: function() {
-            var props = ['font-family', 'font-weight', 'font-style'],
+            var props = ['font-family', 'font-weight', 'font-style', 'font-variation-settings'],
                 css = {},
                 p;
 
@@ -222,8 +221,8 @@ function _whatFont() {
             // Registered axes use high-level CSS properties, not font-variation-settings.
             // Check those properties and map back to axis tags when non-default.
             // Only explicit wght should override the basic weight in Face-off.
-            this.hasExplicitWeightAxis = axes.hasOwnProperty('wght');
-            if (!this.hasExplicitWeightAxis) {
+            this.explicitAxisTags = Object.keys(axes);
+            if (!axes.hasOwnProperty('wght')) {
                 var weight = parseFloat(computedStyle.getPropertyValue('font-weight'));
                 if (isFinite(weight) && weight !== 400) {
                     axes.wght = weight;
@@ -249,18 +248,26 @@ function _whatFont() {
             return axes;
         },
 
-        getVariant: function() {
-            if (this.weight === 'normal' && this.style === 'normal') {
-                return 'regular';
+        getWeightDisplay: function(weightRange) {
+            var explicit = this.explicitAxisTags.indexOf('wght') !== -1,
+                requested = explicit ? this.variableAxes.wght : Number(this.weight),
+                supported = Array.isArray(weightRange),
+                weight = supported ? Math.max(weightRange[0], Math.min(weightRange[1], requested)) : this.weight,
+                notes = [];
+
+            if (explicit && requested !== Number(this.weight)) {
+                notes.push((supported ? 'Overrides CSS font-weight ' : 'CSS font-weight ') + this.weight);
             }
-            if (this.weight === 'normal') {
-                return this.style;
-            }
-            if (this.style === 'normal') {
-                return this.weight;
+            if (supported && weight !== requested) {
+                notes.push('Clamped to ' + weight);
             }
 
-            return this.weight + ' ' + this.style;
+            return {
+                variant: String(weight) + (this.style === 'normal' ? '' : ' ' + this.style),
+                label: explicit ? 'Explicit wght' : 'CSS font-weight',
+                value: explicit ? requested : this.weight,
+                note: notes.join(' · ')
+            };
         },
 
         getCurrentFont: function() {
@@ -633,9 +640,11 @@ function _whatFont() {
 
                 '<li class="variable_axes_section" style="display:none;">' + 
                 '<div class="variable_axes_container">' +
-                '<div class="standard_axes_row clearfix wght_wdth_row" style="display:none;">' + '<dl class="wght_axis">' + '<dt class="panel_label">Weight (wght)</dt>' + '<dd class="panel_value wght_value"></dd>' + '</dl>' + '<dl class="wdth_axis">' + '<dt class="panel_label">Width (wdth)</dt>' + '<dd class="panel_value wdth_value"></dd>' + '</dl>' + '</div>' + 
+                '<div class="standard_axes_row clearfix wght_wdth_row" style="display:none;">' + '<dl class="wght_axis">' + '<dt class="panel_label weight_label"></dt>' + '<dd class="panel_value wght_value"></dd>' + '</dl>' + '<dl class="wdth_axis">' + '<dt class="panel_label">Width (wdth)</dt>' + '<dd class="panel_value wdth_value"></dd>' + '</dl>' + '</div>' +
+                '<div class="weight_note" style="display:none;"></div>' +
                 '<div class="standard_axes_row clearfix opsz_slnt_row" style="display:none;">' + '<dl class="opsz_axis">' + '<dt class="panel_label">Optical Size (opsz)</dt>' + '<dd class="panel_value opsz_value"></dd>' + '</dl>' + '<dl class="slnt_axis">' + '<dt class="panel_label">Slant (slnt)</dt>' + '<dd class="panel_value slnt_value"></dd>' + '</dl>' + '</div>' + 
                 '<div class="custom_axes_row" style="display:none;">' + '<hr class="axes_separator">' + '<div class="panel_value custom_axes_value"></div>' + '</div>' + 
+                '<div class="axis_warning" role="status" style="display:none;"></div>' +
                 '</div>' +
                 '</li>' +
 
@@ -798,12 +807,15 @@ function _whatFont() {
             // Standard axes - first row (wght, wdth)
             var hasWghtWdth = false;
             if (axes.hasOwnProperty('wght')) {
-                $(newPanel).find(".wght_value").text(axes.wght);
                 hasWghtWdth = true;
+            } else {
+                $(newPanel).find(".wght_axis").hide();
             }
             if (axes.hasOwnProperty('wdth')) {
                 $(newPanel).find(".wdth_value").text(axes.wdth);
                 hasWghtWdth = true;
+            } else {
+                $(newPanel).find(".wdth_axis").hide();
             }
             if (hasWghtWdth) {
                 wghtWdthRow.show();
@@ -905,7 +917,7 @@ function _whatFont() {
             });
         },
 
-        faceoffCompare: function(typeInfo, newPanel) {
+        faceoffCompare: function(typeInfo, newPanel, renderWeight) {
             var compareButton = $(newPanel).find(".faceoff_compare"),
                 browserAPI = globalThis.browser || globalThis.chrome || null;
 
@@ -1033,10 +1045,52 @@ function _whatFont() {
                 });
             }
 
-            compareButton.click(function(e) {
+            function pageFontRequest(type) {
                 var fontWeight = parseFloat(typeInfo.weight);
-                var transferAxes = Object.assign({}, typeInfo.variableAxes);
-                if (!typeInfo.hasExplicitWeightAxis) delete transferAxes.wght;
+                return {
+                    type: type,
+                    fontName: typeInfo.current,
+                    fontWeight: isFinite(fontWeight) ? fontWeight : null,
+                    fontStyle: typeInfo.style,
+                    fontOpticalSizing: typeInfo.opticalSizing,
+                    fontFaceRules: collectFontFaceRules(typeInfo.current),
+                    capturedFontFaces: collectCapturedFontFaces(typeInfo.current),
+                    stylesheetUrls: collectStylesheetUrls(),
+                    fontResourceUrls: collectFontResourceUrls(typeInfo.current),
+                    pageUrl: window.location.href
+                };
+            }
+
+            // Keep a reference because convertClassName prefixes the panel's classes.
+            var warning = $(newPanel).find('.axis_warning');
+            function showSupport(response) {
+                if (!Array.isArray(response && response.axes)) {
+                    warning.text('Axes unverified').show();
+                    return;
+                }
+                renderWeight(response.weightRange);
+                var unsupported = typeInfo.explicitAxisTags.filter(function(tag) {
+                    return response.axes.indexOf(tag) === -1;
+                });
+                if (unsupported.length) {
+                    warning.text('Unsupported axes: ' + unsupported.join(', ')).show();
+                }
+            }
+
+            if (typeInfo.explicitAxisTags.length) {
+                var family = normalizeFamily(typeInfo.current);
+                var loaded = Array.from(document.fonts).some(function(face) {
+                    return face.status === 'loaded' && normalizeFamily(face.family) === family;
+                });
+                if (loaded && browserAPI && browserAPI.runtime && browserAPI.runtime.sendMessage) {
+                    browserAPI.runtime.sendMessage(pageFontRequest('affoInspectPageFontAxes'))
+                        .then(showSupport, function() { showSupport(null); });
+                } else {
+                    showSupport(null);
+                }
+            }
+
+            compareButton.click(function(e) {
                 e.preventDefault();
                 e.stopPropagation();
                 if (!browserAPI || !browserAPI.runtime || !browserAPI.runtime.sendMessage) {
@@ -1045,19 +1099,10 @@ function _whatFont() {
                 }
 
                 compareButton.text('Loading...');
-                browserAPI.runtime.sendMessage({
-                    type: 'affoPrepareFaceoffPageFont',
-                    fontName: typeInfo.current,
-                    fontWeight: isFinite(fontWeight) ? fontWeight : null,
-                    fontStyle: typeInfo.style,
-                    fontOpticalSizing: typeInfo.opticalSizing,
-                    variableAxes: transferAxes,
-                    fontFaceRules: collectFontFaceRules(typeInfo.current),
-                    capturedFontFaces: collectCapturedFontFaces(typeInfo.current),
-                    stylesheetUrls: collectStylesheetUrls(),
-                    fontResourceUrls: collectFontResourceUrls(typeInfo.current),
-                    pageUrl: window.location.href
-                }).then(function(response) {
+                var request = pageFontRequest('affoPrepareFaceoffPageFont');
+                request.variableAxes = Object.assign({}, typeInfo.variableAxes);
+                if (typeInfo.explicitAxisTags.indexOf('wght') === -1) delete request.variableAxes.wght;
+                browserAPI.runtime.sendMessage(request).then(function(response) {
                     if (!response || !response.success) {
                         throw new Error(response && response.error ? response.error : 'Page font unavailable');
                     }
@@ -1074,7 +1119,7 @@ function _whatFont() {
         },
 
         panelContent: function(typeInfo, newPanel) {
-            $(['typePreview', 'fontService', 'fontFam', 'sizeLineHeight', 'filter', 'variableAxes', 'color', 'faceoffCompare', 'tweet']).each(function(i, prop) {
+            $(['typePreview', 'fontService', 'fontFam', 'sizeLineHeight', 'filter', 'variableAxes', 'color', 'tweet']).each(function(i, prop) {
                 panel[prop](typeInfo, newPanel);
             });
         },
@@ -1083,9 +1128,19 @@ function _whatFont() {
             // Panel title
             var cssName = typeInfo.current,
                 typeName = fs.getFontNameByCSSName(cssName) || cssName,
-                title_text = typeName + ' - ' + typeInfo.variant;
+                title = $(newPanel).find(".title_text").css(typeInfo.getFullCSS()),
+                label = $(newPanel).find(".weight_label"),
+                value = $(newPanel).find(".wght_value"),
+                note = $(newPanel).find(".weight_note");
 
-            $(newPanel).find(".title_text").html(title_text).css(typeInfo.getFullCSS());
+            function renderWeight(weightRange) {
+                var display = typeInfo.getWeightDisplay(weightRange);
+                title.text(typeName + ' - ' + display.variant);
+                label.text(display.label);
+                value.text(display.value);
+                note.text(display.note).toggle(!!display.note);
+            }
+            renderWeight();
 
             (function(newPanel) {
                 $(newPanel).find(".close_button").click(function(e) {
@@ -1096,7 +1151,7 @@ function _whatFont() {
                 });
             }(newPanel));
 
-            return newPanel;
+            return renderWeight;
         },
 
         get: function(elem) {
@@ -1105,8 +1160,9 @@ function _whatFont() {
                 typeInfo = new TypeInfo(elem);
 
             p.attr('data-affo-guard', '');
-            panel.panelTitle(typeInfo, p);
+            var renderWeight = panel.panelTitle(typeInfo, p);
             panel.panelContent(typeInfo, p);
+            panel.faceoffCompare(typeInfo, p, renderWeight);
             panel.convertClassName(p);
             p.typeInfo = typeInfo;
 
