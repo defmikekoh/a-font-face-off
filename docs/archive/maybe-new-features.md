@@ -2,9 +2,9 @@
 
 ## Chrome / Firefox source survey — 2026-09-12
 
-The strongest additions for AFFO are **independent heading/body configurations, replacement of a specific original page family, font-file import, named variable-font instances, recent-font history, category filters, and word spacing**. These extend AFFO's existing typography tools without requiring it to become a general page editor.
+The strongest additions for AFFO are **independent heading/body configurations, font-file import, named variable-font instances, recent-font history, category filters, and word spacing**. These extend AFFO's existing typography tools without requiring it to become a general page editor.
 
-Recommendations are based on AFFO commit `cfb3038` and the extension source snapshots described below. Effort estimates are relative architectural judgments, not implementation schedules.
+The September survey used AFFO commit `cfb3038` and the extension source snapshots described below. Effort estimates are relative architectural judgments, not implementation schedules.
 
 ### Scope and evidence
 
@@ -38,9 +38,9 @@ All downloads have a `provenance.json` alongside the archive, with retrieval dat
 | [change all UI fonts](https://chromewebstore.google.com/detail/loiejdbcheeiipmakhghinclmpafiiel?hl=en) | Chrome 1.5.1 | 10,000 Chrome listed users | Global typed family plus site exclusions; reinforces B4. Its broad override and hardcoded exclusions are not a better AFFO application engine. [Source](../../ztemp/change-all-ui-fonts/source/foo.js). |
 | [Custom Font Changer](https://addons.mozilla.org/en-US/firefox/addon/custom-font-changer/) | Firefox 2.0 | Not tabulated | Small curated Google-font list, one stored global selection, and stylesheet removal to reset. [content.js](../../ztemp/custom-font-changer/source/content.js). Despite the name, the reviewed flow is not a font-file uploader. Mostly a baseline comparator. |
 | [Dark Reader](https://addons.mozilla.org/en-US/firefox/addon/darkreader/) | Firefox 4.9.130 | Not tabulated | Font override and adjustable text stroke alongside appearance settings. [background/index.js](../../ztemp/darkreader/source/background/index.js), around `config.useFont`, `config.fontFamily`, and `config.textStroke`. An adjacent reference, not a reason to rebuild its theme engine. |
-| [DyslexiaAway](https://addons.mozilla.org/en-US/firefox/addon/dyslexiaaway/) | Firefox 1.10.0 | 307 Firefox daily users | Choice of reading fonts/custom family, line/letter/word spacing, and excluded domains. Reinforces A7 and reading presets. [Source](../../ztemp/dyslexiaaway/source/content.js). |
+| [DyslexiaAway](https://addons.mozilla.org/en-US/firefox/addon/dyslexiaaway/) | Firefox 1.10.0 | 307 Firefox daily users | Choice of reading fonts/custom family, line/letter/word spacing, and excluded domains. Reinforces A6 and reading presets. [Source](../../ztemp/dyslexiaaway/source/content.js). |
 | [Enforce Browser Fonts](https://addons.mozilla.org/en-US/firefox/addon/enforce-browser-fonts/) | Firefox 1.2 | 253 Firefox daily users | Another useDocumentFonts toggle. Compiled ClojureScript inspected for its actual browser-settings call. [Source](../../ztemp/enforce-browser-fonts/source/js/core.js). |
-| [Font blocker](https://addons.mozilla.org/en-US/firefox/addon/font-blocker/) | Firefox 1.21 | 47 Firefox daily users | Builds replacement @font-face aliases with local() rather than necessarily cancelling font downloads. Supports A2 and a possible use-site-fallback action. [Source](../../ztemp/font-blocker/source/fontblocker.content.js). |
+| [Font blocker](https://addons.mozilla.org/en-US/firefox/addon/font-blocker/) | Firefox 1.21 | 47 Firefox daily users | Builds replacement @font-face aliases with local() rather than necessarily cancelling font downloads. Useful reference for a possible “use site fallback” action. [Source](../../ztemp/font-blocker/source/fontblocker.content.js). |
 | [Font Changer — ExtensionHub](https://addons.mozilla.org/en-US/firefox/addon/web-font-changer/) | Firefox 3.0.2 | Not tabulated | Google-font category choices and targeting presets for headings, paragraphs, content, navigation, and custom tags/selectors. `sameDomainOnly` controls scope. [Source](../../ztemp/web-font-changer/source/): `assets/fonts-B0sfR6Mz.js` contains preset definitions and CSS generation; `assets/index.html-CZTAUtti.js` contains the popup. |
 | [Font Changer — Hareb Lounes](https://addons.mozilla.org/en-US/firefox/addon/font-changer/) | Firefox 2.0 | Not tabulated | Independent All/Headings/Body contexts, word spacing, text transform, five-item recent list, category filters, protected-page warning. [Popup](../../ztemp/font-changer/source/popup/font_changer.js), [application](../../ztemp/font-changer/source/content_scripts/fontChange.js). |
 | [Font Changer — karn](https://chromewebstore.google.com/detail/hpegpecfbjnpdlcilpobeflojponbohi?hl=en) | Chrome 1.4 | 392 Chrome listed users | Installed-font enumeration and Google-font URL input. Mostly overlaps existing fonts and B5. [Source](../../ztemp/font-changer-karn/source/popup.js). |
@@ -53,7 +53,7 @@ All downloads have a `provenance.json` alongside the archive, with retrieval dat
 | [FontMapper](https://chromewebstore.google.com/detail/gfdmhpidmomcbghfoejkcpjdklbdcdnn) | Chrome 0.9.2 | Not tabulated | Source-family-to-local-font mappings, PostScript-name resolution, per-mapping scale/spacing/color, and highlighting matched text. [Source](../../ztemp/fontmapper/source/): `assets/content.ts-B9MD0cR0.js`, `chrome-fonts-DPQZMO8a.js`, `chrome-storage-DFGQgO9Z.js`. |
 | [Fontonic](https://chromewebstore.google.com/detail/fontonic/hnjlnpipbcbgllcjgbcjfgepmeomdcog) | Chrome 1.8.8 | Not tabulated | Serif/sans/mono configurations, word spacing, global versus site application. [Content implementation](../../ztemp/fontonic/source/js/content.js), [background](../../ztemp/fontonic/source/js/background.js). Category targeting itself overlaps AFFO's TMI. |
 | [Fonts Ninja](https://addons.mozilla.org/en-US/firefox/addon/fonts-ninja/) | Firefox 8.0.8 | Not tabulated | Adjacent discovery/preview tool: page-font summaries, sample styling, and bookmarks. [Source](../../ztemp/fonts-ninja/source/): `fonts-ninja-helpers/index.js`, `extension.bundle.js`. Store additionally advertises similar fonts, foundry/price information, and shared boards; those service-backed claims were not independently verified. Not counted as demonstrated persistent page replacement. |
-| [fontSwap — Anil Kumar](https://chromewebstore.google.com/detail/mhhcggkelljdbflokkmbnfaoeilnngll?hl=en) | Chrome 0.0.27 | 10,000 Chrome listed users | Real font-file picker; rule objects and background matching support selectors, match URLs, and exclude URLs. File import and rule targeting support A3/B1/B4. [Source](../../ztemp/fontswap-anilkumar/source/popup/select-font-file-2K4RWBBR.js). |
+| [fontSwap — Anil Kumar](https://chromewebstore.google.com/detail/mhhcggkelljdbflokkmbnfaoeilnngll?hl=en) | Chrome 0.0.27 | 10,000 Chrome listed users | Real font-file picker; rule objects and background matching support selectors, match URLs, and exclude URLs. File import and rule targeting support A2/B1/B4. [Source](../../ztemp/fontswap-anilkumar/source/popup/select-font-file-2K4RWBBR.js). |
 | [FontSwap — FontAlternatives.com](https://chromewebstore.google.com/detail/mhkkpbhepfoejcjomclfmopgdabbfmkm?hl=en) | Chrome 0.1.2 | 295 Chrome listed users | Font inspection, background/foreground contrast reporting, canvas measurement, and CSS-based font replacement. Supports B6/B7; its detection still needs independent runtime validation. [Source](../../ztemp/fontswap-alternatives/source/content-scripts/content.js). |
 | [Fontswap — ingau.me](https://chromewebstore.google.com/detail/kcjbdmhfddeokkeacnooedfbaaegoidj?hl=en) | Chrome 1.0.1 | Not exposed | Per-host Google-font selection; a different product from negset/FontSwap and Anil Kumar’s fontSwap. Package retrieved, but current store user count was not exposed. [Source](../../ztemp/fontswap-ingau/source/content.js). |
 | [Force My Browser Fonts](https://github.com/sysop84/force-my-browser-fonts) | Repository snapshot | Not tabulated | Serif/sans/mono substitution and icon-protection experimentation. [dist/contentScript.js](../../ztemp/force-my-browser-fonts/source/dist/contentScript.js). Downloaded archive has no extension manifest; treat it as reference/prototype code, not an installable current release. Its category concept already overlaps TMI. |
@@ -76,11 +76,27 @@ All downloads have a `provenance.json` alongside the archive, with retrieval dat
 | [Urdu Arabic Persian Uyghur — Font / Size Change](https://addons.mozilla.org/en-US/firefox/addon/urdu-font-size-change/) | Firefox 1.9resigned1 | Not tabulated | Detects Arabic-script text runs, wraps matches in spans, and applies script-specific font/size/line height. [main.js](../../ztemp/urdu-font-size-change/source/main.js). Useful targeting idea; the text-node rewriting strategy is a poor fit for AFFO. |
 | [WebTypographer](https://chromewebstore.google.com/detail/fgncalbcgafopnkmikpgjmibiplpeblh?hl=en) | Chrome 2.1 | 171 Chrome listed users | Per-site/global typography, proportional sizing, spacing, palettes, and presets in a side panel. Mostly duplicates existing and the controls proposed below. [Source](../../ztemp/webtypographer/source/content.js). |
 | [Zoom Page WE](https://addons.mozilla.org/en-US/firefox/addon/zoom-page-we/) | Firefox 19.13 | Not tabulated | Text-only zoom and a minimum font-size floor. [content.js](../../ztemp/zoom-page-we/source/content.js), `buildFontSizeRules` at line 782. AFFO already scales text; the floor is the interesting difference. |
-| [やっぱり Noto Sans / Replace with Noto](https://addons.mozilla.org/en-US/firefox/addon/replace-with-noto/) | Firefox 1.1.10 | 204 Firefox daily users | Aliases selected Japanese/other families to bundled Noto faces. Reinforces targeted-family/script replacement rather than changing all text. [Source](../../ztemp/replace-with-noto/source/css/replacefont-extension-regular.css). |
+| [やっぱり Noto Sans / Replace with Noto](https://addons.mozilla.org/en-US/firefox/addon/replace-with-noto/) | Firefox 1.1.10 | 204 Firefox daily users | Aliases selected families to local or bundled Noto subsets. Useful for studying Japanese script coverage. [Source](../../ztemp/replace-with-noto/source/css/replacefont-extension-regular.css). |
 
 **Unavailable:** TypeTuner's Chrome update-service request for ID `pjjeiephojmhohpidbjndaipjahchjdh` returned an empty body. Kept the attempted URL/result in [provenance](../../ztemp/typetuner/provenance.json). No implementation claims or feature recommendations depend on obtaining its code.
 
 **Other hits screened, not exhaustively inspected:** Firefox's MathML-fonts (388 daily users), Awami Nastaliq Font Package (95), OpenDyslexic Font Override (193), and smaller dyslexia font toggles are further examples above the threshold. Font Size Increase/Decrease (1,022/371) are size-only adjacent tools. WhatFont/other identifier-only extensions, Font Fingerprint Defender, and Theme Font & Size Changer fall outside the page-font-replacement scope.
+
+### Follow-up source review — 2026-12-12
+
+The [Round 8 survey](line-change-font-replacement-survey.md) links to the inspected code for these nine projects. This follow-up includes new projects and revisits earlier entries. The September counts above cover only the original survey.
+
+| Extension | Implementation notes for AFFO |
+|---|---|
+| SwapFont 0.6.10 (omshejul) | Groups identical final font stacks under one CSS rule, including stacks that protect children from inherited changes. [Line Change](../../src/content-line-change.js) shares protective styles while keeping independently editable source rules separate, even when both currently select the same font. |
+| Mojikae | Marks groups by full font stack and activates them with a flag on the document root. This inspired the temporary comparison idea under Priority C. Changing that flag can make the browser recalculate styles across the page. |
+| FontMapper (upstream) | Reads styles before writing, stores originals in a WeakMap and batches newly added subtrees. Its matcher accepts a mapped fallback anywhere in the stack. Line Change checks only the first family. |
+| TypeShift 1.0.0 | Combines local aliases, inline-style selectors and element markers. Its substring matching illustrates why an Arial rule needs to leave Arial Black alone. |
+| Tinkerfont 1.1.0 | Tracks rule IDs on elements but applies overrides inline. Its limit of 3,000 unmarked elements per pass can leave part of a long page waiting for another pass. |
+| Font Replacer (pfzim) | Edits accessible page rules and CSS variables in place. AFFO limits similar edits to [its own Body and TMI stylesheets](../../src/content.js), so it can reset them without reconstructing site CSS. |
+| Font Swap (negset) | Defines local aliases by weight and style. An alias also affects a family used as a fallback, where Line Change leaves the stack alone. |
+| FontReplacerExtension (jjhidalgar) | Defines regular and bold faces under the original name using local names or URLs. Remote aliases still need separate face definitions for the weights and styles the page uses. |
+| Replace with Noto 1.1.10 | Combines local and bundled subset sources for a fixed list of families. Useful for evaluating script coverage in B2. |
 
 ### What AFFO already has
 
@@ -89,7 +105,7 @@ The comparison checked [config normalization](../../src/config-utils.js), [font 
 - **Local fonts:** `affoLocalFonts` and `fontSource: "local"` already support manually entered installed-family names. The missing pieces are enumeration, face-name assistance, and importing actual font files.
 - **Custom fonts:** Custom Font CSS already accepts/imports `@font-face` CSS; custom axis metadata already has a JSON editor/importer. “Support custom fonts” is not a new feature.
 - **Typography:** AFFO already supports relative `fontSizeScale`, absolute size, line height, letter spacing, weight/style/color, and variable axes. Minimum size, word spacing, and named instances are separate additions.
-- **Targeting:** Body Contact and TMI already protect headings and other semantic regions. TMI already distinguishes serif/sans/mono. A configurable heading target, arbitrary selector, or specific source-family mapping is different from those modes.
+- **Targeting:** Body Contact and TMI already protect headings and other semantic regions. TMI already distinguishes serif/sans/mono. Line Change lists original page families, highlights matches and saves independent replacements by domain or directory. A configurable heading target and arbitrary selectors remain separate ideas.
 - **Workflow:** Favorites, Quick Pick, sync, Substack Roulette, and WhatFont → Face-off already exist. New suggestions below concern unsaved history, wider randomization scope, page-wide inventory, or editing the inspected target.
 - **Application:** Dynamic-page handling, font preloading/cache, icon preservation, site-specific accommodations, and viewport anchoring already exist. These should not be counted as competitor-exclusive features.
 
@@ -103,15 +119,7 @@ The comparison checked [config normalization](../../src/config-utils.js), [font 
 
 **Effort: medium–large.** Requires independent heading config, application/reset behavior, panel routing, and sync. Reuse current CSS generation and semantic exclusions; explicitly handle styled descendants inside `h1`–`h6`. Do not simply remove heading exclusions from Body Contact/TMI. Keep headline scale optional so font selection alone preserves the site's hierarchy.
 
-#### A2. Replace one original page family
-
-**Evidence:** FontMapper stores mappings by source-family key and highlights matches in [content.ts-B9MD0cR0.js](../../ztemp/fontmapper/source/assets/content.ts-B9MD0cR0.js). Font Swap's [script.js](../../ztemp/font-swap/source/script.js) aliases a source family to local faces.
-
-**AFFO delta:** “Replace this page's Arial with Inter” while leaving its other sans-serif families alone. Start from WhatFont or a page-font list, and save the mapping per site. TMI's category replacement is broader than this.
-
-**Effort: large.** Match against original typography, not already-replaced computed styles. Preserve icon exclusions and font-face-only domain handling. Prefer AFFO-owned CSS/markers over copying FontMapper's inline mutation engine. Aliasing through `local()` only addresses suitable installed fonts; arbitrary remote replacements must use resolved font resources. Reset must remove only AFFO's rule.
-
-#### A3. Import font files with metadata extraction
+#### A2. Import font files with metadata extraction
 
 **Evidence:** Type-X's [font.ts](../../ztemp/type-x/source/src/font.ts) uses `FileReader`, parses axes/named variations with Fontkit, and handles dropped files. Fontchi's [settings.js](../../ztemp/fontchi-font-changer/source/settings.js) implements upload and font management. FontARA has both packaged and newer upstream custom-font flows.
 
@@ -121,7 +129,7 @@ A smaller custom-font setup improvement comes from Font Replacer: paste a font-f
 
 **Effort: large.** Add managed imported-font identities and durable binary storage; do not put imported originals in an evictable remote cache. Define regular/bold/italic association, duplicate replacement, deletion, and export semantics. Keep initial imports local; automatic cloud upload is a separate product decision. Update `DATA_STRUCTURES.md` when implementing the new source type and metadata.
 
-#### A4. Named variable-font instances and an explicit inherit option
+#### A3. Named variable-font instances and an explicit inherit option
 
 **Evidence:** Type-X's `loadVariableInfo` reads `namedVariations`; `addNamedInstances` / `applyNamedInstance` in [form.ts](../../ztemp/type-x/source/src/form.ts) populate an instance selector and an “Inherit page styles” choice.
 
@@ -129,7 +137,7 @@ A smaller custom-font setup improvement comes from Font Replacer: paste a font-f
 
 **Effort: medium after metadata extraction.** Store selected coordinates canonically; a display name should not be the only data required to restore a favorite. Clearing an inherited axis should remove its key, consistent with AFFO's no-key architecture. Do not claim a font has instances unless its metadata supplies them.
 
-#### A5. Recent fonts and recent configurations
+#### A4. Recent fonts and recent configurations
 
 **Evidence:** Hareb Lounes' [popup.js](../../ztemp/font-changer/source/popup/font_changer.js), around lines 396–446, stores recents and displays five. Random Font Changer has `loadHistory` and clickable history.
 
@@ -137,7 +145,7 @@ A smaller custom-font setup improvement comes from Font Replacer: paste a font-f
 
 **Effort: small for families; medium for configurations.** Deduplicate and cap history. Record committed selections rather than every slider input, preload, hover, or automatic page application. Decide explicitly whether history is local-only. A separate undo/redo stack would be a further proposal, not the same feature.
 
-#### A6. Category filters and a more capable picker
+#### A5. Category filters and a more capable picker
 
 **Evidence:** Hareb Lounes has `handleCategoryFilter` / `filterFonts`; ExtensionHub defines serif/sans/display/handwriting/mono choices.
 
@@ -145,7 +153,7 @@ A smaller custom-font setup improvement comes from Font Replacer: paste a font-f
 
 **Effort: small–medium.** Start with filtering and history views. Preserve an “unknown” category for custom/local families lacking metadata. Virtualization and lazy per-row font previews are optional follow-ons if measured picker costs justify them; do not fetch every font just to render the list. Preserve focus, keyboard navigation, and scroll position when rows change.
 
-#### A7. Word spacing
+#### A6. Word spacing
 
 **Evidence:** Hareb Lounes' designer controls, Fontonic's `wordSpacing` handling, FontMapper's per-mapping spacing, and [Reading Aid](../../ztemp/reading-aid/source/content.js) all implement it.
 
@@ -185,11 +193,11 @@ The Yahei and Noto packages demonstrate CJK family aliases and script ranges. Do
 
 **Evidence:** Advanced Font Changer's [content.js](../../ztemp/advanced-font-changer/source/content.js) chooses the site font before `afc_global_font`; Fontonic has global/override behavior. FontARA's newer [site configuration](../../ztemp/fontara-source/source/src/config/) supports more elaborate profile matching.
 
-**AFFO delta:** One optional default typography profile, with “keep original” and custom profiles per site. Later, allow path-specific rules such as `/articles/*` without changing a site's dashboard. AFFO currently looks up `affoApplyMap` by hostname; Substack Roulette is not a general default-profile system.
+**AFFO delta:** One optional default typography profile, with “keep original” and custom profiles per site. AFFO already resolves domain and directory entries. A global default would apply when neither scope overrides it.
 
 ReFont's `action.ui.js` demonstrates global/site/page selectors with `_inheritGlobalFont` and `_inheritSiteFont` states. Show inheritance explicitly so an empty selection does not ambiguously mean reset, disable, or inherit.
 
-**Effort: large.** Define a single precedence model before adding scope types. A disabled-site exception must remain distinct from no saved entry. Popup state should show which rule won, and reset should identify whether it clears the override or disables inherited styling. Path/wildcard support is a later scope expansion, not required for an initial global default.
+**Effort: large.** Define a single precedence model before adding scope types. A disabled-site exception must remain distinct from no saved entry. Popup state should show which rule won, and reset should identify whether it clears the override or disables inherited styling. Wildcard patterns could be considered separately.
 
 #### B5. Installed-font enumeration and face resolution on supported desktop browsers
 
@@ -203,7 +211,7 @@ ReFont's `action.ui.js` demonstrates global/site/page selectors with `_inheritGl
 
 **Evidence:** GetFont's [inspector.js](../../ztemp/getfont/source/src/content/inspector.js) has `collectAllFonts`, `exportCSS`, `exportTailwind`, `exportSCSS`, and `exportTokens`; Fonts Ninja's helpers also collect page font styles.
 
-**AFFO delta:** List page families with sample text, observed weights/sizes, and a route to Face-off or specific-family replacement. Export a chosen AFFO configuration as CSS; later add a page typography report. AFFO's custom CSS/settings export is different from exporting observed or composed typography.
+**AFFO delta:** Extend the existing Line Change family list with sample text, observed weights and sizes, and a route to Face-off. Export a chosen AFFO configuration as CSS; later add a page typography report. AFFO's custom CSS/settings export is different from exporting observed or composed typography.
 
 **Effort: medium–large.** Start with a manual scan and CSS/JSON output. Label declared versus verified font information and computed px values clearly. Tailwind/design-token output needs grouping and naming decisions; sampled values are not automatically a coherent design system. Keep font binaries out of an ordinary typography report.
 
@@ -227,6 +235,7 @@ ReFont's `action.ui.js` demonstrates global/site/page selectors with `_inheritGl
 
 | Idea | Evidence / AFFO gap | Assessment |
 |---|---|---|
+| Temporary global and per-panel switches | Mojikae uses a document-wide activation flag. AFFO could let readers pause all replacements on the current page or just one TMI panel while keeping saved settings and element markings. | Useful for comparing original typography. Test scroll stability and style recalculation before treating this as a performance improvement. |
 | Text transform | Hareb Lounes `handleTextTransformChange`; Stylebot text controls. AFFO has no corresponding config field. | Small–medium. Useful for heading proofs. CSS-only and explicitly set; prioritize word spacing first. |
 | Text stroke | Dark Reader `config.textStroke`; FontARA [text-stroke generator](../../ztemp/fontara-source/source/src/generators/text-stroke.ts). | Medium. A visual alternative when a font lacks a suitable weight. Must remain independent of `wght`, reset cleanly, and exclude icons/code. |
 | Font-file hot reload | Type-X `setupReload` / `compare` polls the selected file's timestamp. | Medium after import. Valuable for font authors iterating on a local build; platform-specific file-handle support makes this a desktop specialist workflow. |
@@ -240,7 +249,7 @@ ReFont's `action.ui.js` demonstrates global/site/page selectors with `_inheritGl
 
 ### Implementation lessons and boundaries
 
-1. **Keep the idea separate from the competitor's mechanism.** Font Swap uses local face aliases; GetFont additionally imports Google CSS but then aliases with `local(replacement)`. A downloaded webfont is not thereby an installed local font. AFFO should resolve and register the actual font source for remote-family mappings.
+1. **Keep the idea separate from the competitor's mechanism.** Font Swap uses local face aliases; GetFont additionally imports Google CSS but then aliases with `local(replacement)`. A downloaded webfont is not thereby an installed local font. AFFO resolves remote font resources separately from installed local faces.
 2. **Do not adopt GetFont's “actual font” label as proof.** Its `actualRenderedFamily` accepts the first `document.fonts.check()` success. The [API documentation](https://developer.mozilla.org/en-US/docs/Web/API/FontFaceSet/check) explicitly allows success for nonexistent families. Its `testAxisSupport` checks bounding-box changes, which can miss axes that change outlines without changing advances. Use these as examples of UI ideas, not reliable metadata detection.
 3. **Verify PDF claims against the specific package.** ReadEase Firefox 1.3.1 calls `getTextContent()`, groups lines, and creates HTML paragraphs. This is a reflowed reading view, not layout-preserving PDF font substitution. Any AFFO PDF mode would be a separate product direction, not a small extension of page CSS.
 4. **Retain AFFO's existing ownership and restoration model.** The Urdu extension rewrites text runs through HTML/span insertion; Fontchi optionally replaces numeral characters; Force My Browser Fonts experiments with deleting page `@font-face` rules and assigning `document.adoptedStyleSheets`. Those mechanisms should not be copied into AFFO merely to obtain narrower font targeting.
@@ -250,6 +259,6 @@ ReFont's `action.ui.js` demonstrates global/site/page selectors with `_inheritGl
 
 ### Suggested sequence
 
-First deliver **recent fonts, category filters, and word spacing** as a bounded usability improvement. Next pursue **Headings Contact with pair favorites** as the clearest distinctive expansion. Prototype **file import + metadata + named instances** together, since they share dependencies. Follow with **specific-family replacement**, ideally using an inventory/WhatFont entry point. Global/path rules, generic selector editing, and multilingual direction changes should each receive separate designs because they substantially expand application scope.
+First deliver **recent fonts, category filters, and word spacing** as a bounded usability improvement. Next pursue **Headings Contact with pair favorites** as the clearest distinctive expansion. Prototype **file import + metadata + named instances** together, since they share dependencies. Global defaults, generic selector editing, and multilingual direction changes should each receive separate designs because they substantially expand application scope.
 
 Validation for future implementation should include Firefox Android, desktop Firefox, and any affected Chromium build; reload/reset, SPA additions, original bold/italic styling, headings/icons/code exclusions, and persistence round trips matter more than matching a competitor's screenshots.
