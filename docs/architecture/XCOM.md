@@ -31,3 +31,26 @@ Single shared MutationObserver + shared polling interval for all active font typ
 Navigation and focus recovery share handlers for inline application and percentage scaling. Inline recovery scales its own types; the remaining scale-only types run separately, including after inline configurations expire.
 
 Lazy Google font subsets use one additional shared observer across fonts. A bounded debounce collects added/changed roots, drops detached and nested duplicates, and samples visible code points once across those roots. All registered fonts select subsets from that sample; no per-font whole-page rescan is needed. Each font retains its own timeout, and the last removal disconnects the observer and clears queued roots.
+
+## Line Change
+
+Line Change uses its own text-owner observer. On x.com and its subdomains,
+it compares the old and current inline declarations after removing `transform`
+and `opacity` from a detached CSS declaration. Animation-only changes skip
+the scan. Changes to other declarations, including removal of a replacement
+font, still follow the normal scan path.
+
+Changes inside excluded controls, sidebars and dialogs skip the observer's
+scan queue unless they affect stylesheets. The observer tracks changes to
+`role`, `aria-modal` and `contenteditable` so that text entering or leaving
+an excluded region is reclassified. Class and style edits normally rescan
+the affected subtree, including the enclosing paragraph and any painted
+ancestors that supply inherited replacements. The document, body, direct
+body children, main containers and stylesheet nodes keep the broader scan.
+
+When X removes an independent article, article wrapper or excluded UI element,
+Line Change restores the detached subtree's original styles, drops its source counts and
+queues any replacement elements. This leaves unrelated tweets untouched and
+allows X to reuse the removed nodes. Connected moves, stylesheet changes,
+painted ancestors, paragraphs, parked sections, in-progress scans and active
+highlights retain the normal removal handling.

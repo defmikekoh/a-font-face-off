@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(require.resolve('../src/content-line-change.js'), 'utf8');
+const uiSelectors = source.slice(source.indexOf('    const staticUI ='), source.indexOf('    let pendingRoots ='));
 const startup = source.slice(source.indexOf('    function* scanFreshContent('), source.indexOf('    function* scanSteps('));
 
 function harness(hostname = 'en.wikipedia.org') {
@@ -102,14 +103,14 @@ test('only an isolated Android reveal starts immediately after the mutation batc
             android, pendingFrame: 0, pendingScan: busy, canYield: true, pendingRoots: new Set(),
             document: { documentElement: {}, body: { contains: () => true }, readyState: 'complete' },
             MutationObserver: class { constructor(callback) { deliver = callback; } },
-            isChatGpt: false, isWikipedia: false, highlightFamily: '', toolbarSelector: '',
+            isChatGpt: false, isX: false, isWikipedia: false, highlightFamily: '', toolbarSelector: '',
             painted: new Map(), closedSections: new Map(), reuseSection: () => false,
             hasPaintedAncestor: () => false, isTextEdit: () => false,
             queueFrame() { context.pendingFrame = 1; },
             cancelAnimationFrame(id) { calls.push(id); },
             runFrame() { calls.push('start'); }
         });
-        vm.runInContext(source.slice(source.indexOf('    const observer ='), source.indexOf('    function hasPaintedAncestor(')) +
+        vm.runInContext(uiSelectors + source.slice(source.indexOf('    const observer ='), source.indexOf('    function hasPaintedAncestor(')) +
             source.slice(source.indexOf('    function schedule('), source.indexOf('    function collapseRoots(')), context);
         const records = [{ type: 'attributes', attributeName: 'hidden', target: section }];
         if (concurrent) records.push({ type: 'attributes', attributeName: 'class', target: section });
@@ -122,4 +123,78 @@ test('only an isolated Android reveal starts immediately after the mutation batc
     assert.deepEqual(dispatch({ busy: true }), []);
     assert.deepEqual(dispatch({ tracked: true }), []);
     assert.deepEqual(dispatch({ lastScroll: 450 }), []);
+});
+
+test('X isolates feed animations and detached articles without masking typography edits', () => {
+    let deliver;
+    const calls = [];
+    const style = {
+        cssText: '',
+        removeProperty(name) {
+            this.cssText = this.cssText.split(';').filter(item => !item.startsWith(name + ':')).join(';');
+        }
+    };
+    const context = vm.createContext({
+        MutationObserver: class { constructor(callback) { deliver = callback; } },
+        document: { documentElement: {}, body: { contains: () => true }, createElement: () => ({ style }) },
+        isX: true, isWikipedia: false, isChatGpt: false, highlightFamily: '', toolbarSelector: '',
+        pendingScan: null, closedSections: new Map(), painted: new Map(), sourceSummary: {},
+        hasPaintedAncestor: () => false, isTextEdit: () => false,
+        affectsStyles: node => node.stylesheet,
+        schedule: root => calls.push(root || 'global'),
+        restoreStyles: roots => calls.push(...roots)
+    });
+    vm.runInContext(uiSelectors + source.slice(source.indexOf('    let scratchStyle;'), source.indexOf('    function untrackedBranch(')) +
+        source.slice(source.indexOf('    function inheritanceRoot('), source.indexOf('    function hasPaintedAncestor(')), context);
+    const target = { nodeType: 1, matches: () => false, closest: () => null, getAttribute: () => 'transform:scale(.9);opacity:0' };
+    const edit = oldValue => deliver([{ type: 'attributes', attributeName: 'style', target, oldValue }]);
+    edit('transform:translateY(2px)');
+    assert.deepEqual(calls, []);
+    edit('transform:none;font-family:Georgia!important');
+    edit('display:none');
+    context.isX = false;
+    edit('transform:none');
+    assert.deepEqual(calls.splice(0), [target, target, 'global']);
+    context.isX = true;
+
+    const attribute = (el, attributeName) => deliver([{
+        type: 'attributes', attributeName, target: el, addedNodes: [], removedNodes: []
+    }]);
+    const wrapper = { ...target, closest: selector => selector.includes('aside') ? wrapper : null };
+    attribute(wrapper, 'class');
+    attribute(wrapper, 'style');
+    assert.deepEqual(calls, []);
+    attribute(wrapper, 'role');
+    deliver([{ type: 'childList', target: wrapper, addedNodes: [{ stylesheet: true }], removedNodes: [] }]);
+    assert.deepEqual(calls.splice(0), [wrapper, 'global']);
+
+    const owner = { ...target };
+    const nested = { ...target, parentElement: owner };
+    context.painted.set(owner, {});
+    attribute(nested, 'class');
+    attribute({ ...target, closest: selector => selector === 'p' ? nested : null }, 'class');
+    attribute({ ...target, parentElement: context.document.body }, 'class');
+    context.highlightFamily = 'Arial';
+    attribute(nested, 'class');
+    context.highlightFamily = '';
+    assert.deepEqual(calls.splice(0), [owner, owner, 'global', 'global']);
+
+    const tweet = { nodeType: 1, matches: selector => selector === 'article', isConnected: false };
+    const next = { nodeType: 1 };
+    const replace = () => deliver([{ type: 'childList', target, removedNodes: [tweet], addedNodes: [next] }]);
+    replace();
+    assert.deepEqual(calls.splice(0), [tweet, next]);
+    assert.equal(context.sourceSummary, null);
+    const button = { nodeType: 1, matches: selector => selector.includes('button'), isConnected: false };
+    deliver([{ type: 'childList', target, removedNodes: [button], addedNodes: [] }]);
+    assert.deepEqual(calls.splice(0), [button]);
+    tweet.isConnected = true;
+    replace();
+    tweet.isConnected = false;
+    tweet.stylesheet = true;
+    replace();
+    tweet.stylesheet = false;
+    context.painted.set(target, {});
+    replace();
+    assert.deepEqual(calls, ['global', 'global', 'global']);
 });

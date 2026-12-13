@@ -34,6 +34,7 @@
     let preservedFonts = new Set();
     let ignoreCommentsDomains = [];
     const isChatGpt = AFFOSiteDetection.isChatGptHost(location.hostname);
+    const isX = /(^|\.)x\.com$/i.test(location.hostname);
     const isWikipedia = location.hostname.endsWith('.wikipedia.org');
     const isSubstack = AFFOSiteDetection.isSubstackDocument(document, location, window);
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
@@ -41,6 +42,11 @@
     const deckHints = ['summary', 'subtitle', 'dek', 'deck', 'standfirst', 'subheadline', 'excerpt'];
     const deckAttrs = ['id', 'class', 'data-testid', 'itemprop', 'name'];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
+    const staticUI = 'nav,button,select,textarea';
+    const excludedUI = 'h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
+    const excludedOwners = 'script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,' +
+        excludedUI + ',.post-header,.main-menu,[class*="topBar"]';
+    const xExclusionAttributes = ['role', 'aria-modal', 'contenteditable'];
     let pendingRoots = new Set();
     let canYield = true;
 
@@ -123,6 +129,23 @@
             !node.hasChildNodes() && node.style.position === 'fixed' && node.style.pointerEvents === 'none';
     }
 
+    // X animates feed controls every frame. Compare parsed declarations so
+    // simultaneous changes (including removal of our !important) still count.
+    let scratchStyle;
+    function withoutAnimation(cssText) {
+        scratchStyle ??= document.createElement('div').style;
+        scratchStyle.cssText = cssText || '';
+        scratchStyle.removeProperty('transform');
+        scratchStyle.removeProperty('opacity');
+        return scratchStyle.cssText;
+    }
+
+    function detachedXBranch(node) {
+        return node.nodeType === 1 && !node.isConnected &&
+            (node.matches(excludedUI) || node.matches('article') || node.querySelector('article')) &&
+            !affectsStyles(node);
+    }
+
     const observer = new MutationObserver(records => {
         let reveal;
         for (const record of records) {
@@ -143,7 +166,11 @@
                     !affectsStyles(node) || node.matches('style[id^="affo-fontface-"]'))) continue;
             // Static UI subtrees cannot own replacements. Stylesheet changes
             // inside them can still affect text elsewhere on the page.
-            if (!isChatGpt && el?.closest('nav,button,select,textarea') &&
+            // When a role changes, the target itself may have just become
+            // excluded. Its old replacements and source counts need removal.
+            const changesExclusion = isX && xExclusionAttributes.includes(record.attributeName);
+            const uiRoot = changesExclusion ? el.parentElement : el;
+            if (!isChatGpt && uiRoot?.closest(isX ? excludedUI : staticUI) &&
                 !el.closest('style,link') && !Array.from(record.addedNodes).some(affectsStyles) &&
                 !Array.from(record.removedNodes).some(affectsStyles)) continue;
 
@@ -158,6 +185,31 @@
                 }
             }
             const paragraph = el?.closest('p');
+            if (isX && !highlightFamily) {
+                if (record.attributeName === 'style' &&
+                    withoutAnimation(record.oldValue) === withoutAnimation(el.getAttribute('style'))) continue;
+                // Keep global containers and stylesheets on the full scan path.
+                // Include the paragraph strut and any owners supplying inherited
+                // replacements, even when the changed node is a protected child.
+                if ((changesExclusion || record.attributeName === 'class' || record.attributeName === 'style') &&
+                    document.body?.contains(el) && el !== document.body && el.parentElement !== document.body &&
+                    !el.matches('main,[role="main"],style,link')) {
+                    schedule(inheritanceRoot(paragraph || el));
+                    continue;
+                }
+                // Restore detached owners before X can recycle them. Moving a
+                // connected branch or changing an inheritance chain needs a scan.
+                if (!paragraph && record.type === 'childList' && record.removedNodes.length &&
+                    !pendingScan && !closedSections.size && document.body?.contains(el) &&
+                    !painted.has(el) && !hasPaintedAncestor(el) &&
+                    Array.from(record.removedNodes).every(detachedXBranch) &&
+                    Array.from(record.addedNodes).every(node => node.nodeType === 1 && !affectsStyles(node))) {
+                    restoreStyles(record.removedNodes);
+                    sourceSummary = null;
+                    for (const node of record.addedNodes) schedule(node, true);
+                    continue;
+                }
+            }
             if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'attributes' &&
                 (record.attributeName === 'hidden' || (record.attributeName === 'open' && el.tagName === 'DETAILS')) &&
                 document.body?.contains(el) && !hasPaintedAncestor(el)) {
@@ -173,11 +225,7 @@
                 !el.closest('style') && isTextEdit(record)) {
                 // Reclassify the owner together with any painted inheritance
                 // chain. This also handles a formerly blank owner gaining text.
-                let root = el;
-                for (let parent = el.parentElement; parent; parent = parent.parentElement) {
-                    if (painted.has(parent)) root = parent;
-                }
-                schedule(root);
+                schedule(inheritanceRoot(el));
                 continue;
             }
             // When an article section appends content, its new children are the
@@ -224,6 +272,14 @@
         return true;
     }
 
+    function inheritanceRoot(el) {
+        let root = el;
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            if (painted.has(parent)) root = parent;
+        }
+        return root;
+    }
+
     function hasPaintedAncestor(el) {
         for (let parent = el.parentElement; parent; parent = parent.parentElement) {
             if (painted.has(parent)) return true;
@@ -251,7 +307,7 @@
     function isExcluded(el, ancestorCache) {
         const wrapper = el.closest('p.button-wrapper');
         if (wrapper && (isSubstackShareOrGiftButton(wrapper) || (isSubstack && isSubstackPrimaryButtonText(el, wrapper)))) return true;
-        if (el.closest('script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"],.post-header,.main-menu,[class*="topBar"]')) return true;
+        if (el.closest(excludedOwners)) return true;
         if (ignoreCommentsDomains.includes(location.hostname) && el.closest('.comments-page')) return true;
         const codeContainer = el.closest('[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]');
         if (codeContainer && codeContainer !== document.documentElement && codeContainer !== document.body) return true;
@@ -756,7 +812,11 @@
     function observePage() {
         const attributeFilter = ['class', 'style', 'hidden', 'open'];
         if (isChatGpt) attributeFilter.push('role');
-        observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter });
+        if (isX) attributeFilter.push(...xExclusionAttributes);
+        observer.observe(document, {
+            subtree: true, childList: true, characterData: true, attributes: true, attributeFilter,
+            attributeOldValue: isX
+        });
     }
 
     function configure(map, forceRefresh = false) {
