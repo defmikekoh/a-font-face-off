@@ -1,29 +1,119 @@
 {
   "axisRegistry": [
     {
-      "tag": "CTRS",
-      "displayName": "Contrast",
-      "min": -100,
-      "defaultValue": 0,
-      "max": 100,
-      "precision": 0,
-      "description": "Contrast describes the stroke width difference between the thick and thin parts of the font glyphs. A value of zero indicates no visible/apparent contrast. A positive number indicates an increase in contrast relative to the zero-contrast thickness, achieved by making the thin stroke thinner. A value of 100 indicates that the thin stroke has disappeared completely. A negative value indicates “reverse contrast”: the strokes which would conventionally be thick in the writing system are instead made thinner. In western-language fonts this might be perceived as a 19th-century, “circus” or “old West” effect. A value of -100 indicates that the strokes which would normally be thick have disappeared completely.",
+      "tag": "opsz",
+      "displayName": "Optical Size",
+      "min": 1,
+      "defaultValue": 14,
+      "max": 1200,
+      "precision": -1,
+      "description": "Adapt the style to specific text sizes. At smaller sizes, letters typically become optimized for more legibility. At larger sizes, optimized for headlines, with more extreme weights and widths. In CSS this axis is activated automatically when it is available.",
       "fallbackOnly": false,
-      "illustrationUrl": "https://fonts.gstatic.com/s/img/axisregistry/contrast_799209130.svg",
+      "illustrationUrl": "https://fonts.gstatic.com/s/img/axisregistry/optical_size_445408692.svg",
       "fallbacks": [
         {
-          "name": "Reversed",
-          "value": -100,
+          "name": "6pt",
+          "value": 6,
           "displayName": ""
         },
         {
-          "name": "None",
-          "value": 0,
+          "name": "7pt",
+          "value": 7,
           "displayName": ""
         },
         {
-          "name": "High",
-          "value": 100,
+          "name": "8pt",
+          "value": 8,
+          "displayName": ""
+        },
+        {
+          "name": "9pt",
+          "value": 9,
+          "displayName": ""
+        },
+        {
+          "name": "10pt",
+          "value": 10,
+          "displayName": ""
+        },
+        {
+          "name": "11pt",
+          "value": 11,
+          "displayName": ""
+        },
+        {
+          "name": "12pt",
+          "value": 12,
+          "displayName": ""
+        },
+        {
+          "name": "14pt",
+          "value": 14,
+          "displayName": ""
+        },
+        {
+          "name": "16pt",
+          "value": 16,
+          "displayName": ""
+        },
+        {
+          "name": "17pt",
+          "value": 17,
+          "displayName": ""
+        },
+        {
+          "name": "18pt",
+          "value": 18,
+          "displayName": ""
+        },
+        {
+          "name": "20pt",
+          "value": 20,
+          "displayName": ""
+        },
+        {
+          "name": "24pt",
+          "value": 24,
+          "displayName": ""
+        },
+        {
+          "name": "28pt",
+          "value": 28,
+          "displayName": ""
+        },
+        {
+          "name": "36pt",
+          "value": 36,
+          "displayName": ""
+        },
+        {
+          "name": "48pt",
+          "value": 48,
+          "displayName": ""
+        },
+        {
+          "name": "60pt",
+          "value": 60,
+          "displayName": ""
+        },
+        {
+          "name": "72pt",
+          "value": 72,
+          "displayName": ""
+        },
+        {
+          "name": "96pt",
+          "value": 96,
+          "displayName": ""
+        },
+        {
+          "name": "120pt",
+          "value": 120,
+          "displayName": ""
+        },
+        {
+          "name": "144pt",
+          "value": 144,
           "displayName": ""
         }
       ]
@@ -131,6 +221,34 @@
       ]
     },
     {
+      "tag": "CTRS",
+      "displayName": "Contrast",
+      "min": -100,
+      "defaultValue": 0,
+      "max": 100,
+      "precision": 0,
+      "description": "Contrast describes the stroke width difference between the thick and thin parts of the font glyphs. A value of zero indicates no visible/apparent contrast. A positive number indicates an increase in contrast relative to the zero-contrast thickness, achieved by making the thin stroke thinner. A value of 100 indicates that the thin stroke has disappeared completely. A negative value indicates “reverse contrast”: the strokes which would conventionally be thick in the writing system are instead made thinner. In western-language fonts this might be perceived as a 19th-century, “circus” or “old West” effect. A value of -100 indicates that the strokes which would normally be thick have disappeared completely.",
+      "fallbackOnly": false,
+      "illustrationUrl": "https://fonts.gstatic.com/s/img/axisregistry/contrast_799209130.svg",
+      "fallbacks": [
+        {
+          "name": "Reversed",
+          "value": -100,
+          "displayName": ""
+        },
+        {
+          "name": "None",
+          "value": 0,
+          "displayName": ""
+        },
+        {
+          "name": "High",
+          "value": 100,
+          "displayName": ""
+        }
+      ]
+    },
+    {
       "tag": "EDPT",
       "displayName": "Extrusion Depth",
       "min": 0,
@@ -216,6 +334,28 @@
       ]
     },
     {
+      "tag": "ENLA",
+      "displayName": "Enlarge",
+      "min": 0,
+      "defaultValue": 0,
+      "max": 100,
+      "precision": -2,
+      "description": "Scales lowercase letters to an intermediate size between minuscule and majuscule, as used in medieval manuscripts for enlarged minuscules at sentence openings. Adjusts x-height and character width continuously from 0 (default lowercase) to 100 (fully enlarged).",
+      "fallbackOnly": false,
+      "fallbacks": [
+        {
+          "name": "Normal",
+          "value": 0,
+          "displayName": ""
+        },
+        {
+          "name": "Enlarged",
+          "value": 100,
+          "displayName": ""
+        }
+      ]
+    },
+    {
       "tag": "FILL",
       "displayName": "Fill",
       "min": 0,
@@ -246,6 +386,40 @@
       "max": 100,
       "precision": 0,
       "description": "As the flare axis grows, the stem terminals go from straight (0%) to develop a swelling (100%).",
+      "fallbackOnly": false,
+      "fallbacks": [
+        {
+          "name": "Default",
+          "value": 0,
+          "displayName": ""
+        }
+      ]
+    },
+    {
+      "tag": "GDOP",
+      "displayName": "Guides Opacity",
+      "min": 0,
+      "defaultValue": 100,
+      "max": 100,
+      "precision": 0,
+      "description": "Adjust opacity of guides from 100 (fully visible) down to 0 (fully invisible).",
+      "fallbackOnly": false,
+      "fallbacks": [
+        {
+          "name": "Default",
+          "value": 100,
+          "displayName": ""
+        }
+      ]
+    },
+    {
+      "tag": "GEOM",
+      "displayName": "Geometric Form",
+      "min": 0,
+      "defaultValue": 0,
+      "max": 100,
+      "precision": 1,
+      "description": "It transforms complex letterforms into simplified geometric shapes like circles, triangles, and squares. This transition can occurs through gradual structural shifting and/or character swaps at specific intervals.",
       "fallbackOnly": false,
       "fallbacks": [
         {
@@ -298,6 +472,23 @@
       "max": 100,
       "precision": 0,
       "description": "Adjusts overall design from formal and traditional (0%) to informal and unconventional (up to 100%).",
+      "fallbackOnly": false,
+      "fallbacks": [
+        {
+          "name": "Default",
+          "value": 0,
+          "displayName": ""
+        }
+      ]
+    },
+    {
+      "tag": "JITT",
+      "displayName": "Jitter",
+      "min": 0,
+      "defaultValue": 0,
+      "max": 100,
+      "precision": 0,
+      "description": "Controls the amount of jitter applied to the glyphs. Higher values emulate the mechanical imperfection and displacement of vintage printers.",
       "fallbackOnly": false,
       "fallbacks": [
         {
@@ -630,7 +821,7 @@
       "displayName": "Counter Width",
       "min": -1000,
       "defaultValue": 400,
-      "max": 2000,
+      "max": 3330,
       "precision": 0,
       "description": "A parametric axis for varying counter widths in the X dimension.",
       "fallbackOnly": false,
@@ -894,124 +1085,6 @@
       ]
     },
     {
-      "tag": "opsz",
-      "displayName": "Optical Size",
-      "min": 5,
-      "defaultValue": 14,
-      "max": 1200,
-      "precision": -1,
-      "description": "Adapt the style to specific text sizes. At smaller sizes, letters typically become optimized for more legibility. At larger sizes, optimized for headlines, with more extreme weights and widths. In CSS this axis is activated automatically when it is available.",
-      "fallbackOnly": false,
-      "illustrationUrl": "https://fonts.gstatic.com/s/img/axisregistry/optical_size_445408692.svg",
-      "fallbacks": [
-        {
-          "name": "6pt",
-          "value": 6,
-          "displayName": ""
-        },
-        {
-          "name": "7pt",
-          "value": 7,
-          "displayName": ""
-        },
-        {
-          "name": "8pt",
-          "value": 8,
-          "displayName": ""
-        },
-        {
-          "name": "9pt",
-          "value": 9,
-          "displayName": ""
-        },
-        {
-          "name": "10pt",
-          "value": 10,
-          "displayName": ""
-        },
-        {
-          "name": "11pt",
-          "value": 11,
-          "displayName": ""
-        },
-        {
-          "name": "12pt",
-          "value": 12,
-          "displayName": ""
-        },
-        {
-          "name": "14pt",
-          "value": 14,
-          "displayName": ""
-        },
-        {
-          "name": "16pt",
-          "value": 16,
-          "displayName": ""
-        },
-        {
-          "name": "17pt",
-          "value": 17,
-          "displayName": ""
-        },
-        {
-          "name": "18pt",
-          "value": 18,
-          "displayName": ""
-        },
-        {
-          "name": "20pt",
-          "value": 20,
-          "displayName": ""
-        },
-        {
-          "name": "24pt",
-          "value": 24,
-          "displayName": ""
-        },
-        {
-          "name": "28pt",
-          "value": 28,
-          "displayName": ""
-        },
-        {
-          "name": "36pt",
-          "value": 36,
-          "displayName": ""
-        },
-        {
-          "name": "48pt",
-          "value": 48,
-          "displayName": ""
-        },
-        {
-          "name": "60pt",
-          "value": 60,
-          "displayName": ""
-        },
-        {
-          "name": "72pt",
-          "value": 72,
-          "displayName": ""
-        },
-        {
-          "name": "96pt",
-          "value": 96,
-          "displayName": ""
-        },
-        {
-          "name": "120pt",
-          "value": 120,
-          "displayName": ""
-        },
-        {
-          "name": "144pt",
-          "value": 144,
-          "displayName": ""
-        }
-      ]
-    },
-    {
       "tag": "slnt",
       "displayName": "Slant",
       "min": -90,
@@ -1034,7 +1107,7 @@
       "displayName": "Width",
       "min": 25,
       "defaultValue": 100,
-      "max": 200,
+      "max": 300,
       "precision": -1,
       "description": "Adjust the style from narrower to wider, by varying the proportions of counters, strokes, spacing and kerning, and other aspects of the type. This typically changes the typographic color in a subtle way, and so may be used in conjunction with Weight and Grade axes.",
       "fallbackOnly": false,
@@ -1565,9 +1638,9 @@
       "axes": [],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-12-19",
       "androidFragment": null,
       "isNoto": false,
@@ -2081,6 +2154,86 @@
       "languages": []
     },
     {
+      "family": "Agrave Pro",
+      "displayName": null,
+      "category": "Handwriting",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Handwriting"
+      ],
+      "size": 338120,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.44
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 700,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Daan Jobsis"
+      ],
+      "lastModified": "2026-11-11",
+      "dateAdded": "2026-11-10",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Agu Display",
       "displayName": null,
       "category": "Display",
@@ -2350,7 +2503,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 237016,
+      "size": 320136,
       "subsets": [
         "menu",
         "devanagari",
@@ -2391,6 +2544,12 @@
       },
       "axes": [
         {
+          "tag": "CTRS",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
           "tag": "wght",
           "min": 300,
           "max": 700,
@@ -2400,12 +2559,107 @@
       "designers": [
         "Tall Chai"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-10-01",
       "dateAdded": "2022-03-21",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "Deva",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Akt",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 353816,
+      "subsets": [
+        "menu",
+        "cyrillic",
+        "cyrillic-ext",
+        "greek",
+        "greek-ext",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Dmitry Grenev"
+      ],
+      "lastModified": "2026-05-13",
+      "dateAdded": "2026-05-12",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -2454,9 +2708,10 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 134888,
+      "size": 198132,
       "subsets": [
         "menu",
+        "arabic",
         "latin",
         "latin-ext"
       ],
@@ -2513,9 +2768,10 @@
         }
       ],
       "designers": [
-        "Raphaël Ronot"
+        "Raphaël Ronot",
+        "Samar Zureik"
       ],
-      "lastModified": "2025-11-20",
+      "lastModified": "2026-08-25",
       "dateAdded": "2025-09-17",
       "androidFragment": null,
       "isNoto": false,
@@ -2924,9 +3180,9 @@
       ],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-12-19",
       "androidFragment": null,
       "isNoto": false,
@@ -3019,9 +3275,9 @@
       "axes": [],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-12-19",
       "androidFragment": null,
       "isNoto": false,
@@ -3138,9 +3394,9 @@
       "axes": [],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-06-30",
       "dateAdded": "2013-12-04",
       "androidFragment": null,
       "isNoto": false,
@@ -3257,9 +3513,9 @@
       "axes": [],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2013-12-04",
       "androidFragment": null,
       "isNoto": false,
@@ -3613,6 +3869,43 @@
       ],
       "lastModified": "2025-09-08",
       "dateAdded": "2011-08-10",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Alien Block",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 35344,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Kensuke Uchida"
+      ],
+      "lastModified": "2026-06-08",
+      "dateAdded": "2026-06-05",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -5632,10 +5925,10 @@
         }
       ],
       "designers": [
-        "Huerta Tipográfica",
+        "HT Fonts",
         "Carolina Giovagnoli"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-06-30",
       "dateAdded": "2021-05-19",
       "androidFragment": null,
       "isNoto": false,
@@ -7998,7 +8291,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 519822,
+      "size": 519732,
       "subsets": [
         "menu",
         "cyrillic",
@@ -8071,8 +8364,8 @@
       "designers": [
         "Steve Matteson"
       ],
-      "lastModified": "2025-09-08",
-      "dateAdded": "2010-11-18",
+      "lastModified": "2026-05-18",
+      "dateAdded": "2026-05-12",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -8664,6 +8957,157 @@
       ],
       "lastModified": "2025-09-02",
       "dateAdded": "2017-07-31",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Asap Sharp",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 232060,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.146
+        }
+      },
+      "axes": [
+        {
+          "tag": "wdth",
+          "min": 75,
+          "max": 125,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Omnibus-Type"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-08-25",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -10448,6 +10892,59 @@
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "Jpan",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "BJCree",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 105995,
+      "subsets": [
+        "menu",
+        "canadian-aboriginal",
+        "latin"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2109375
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2109375
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2109375
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2109375
+        }
+      },
+      "axes": [],
+      "designers": [
+        "SIL International"
+      ],
+      "lastModified": "2026-04-20",
+      "dateAdded": "2026-03-26",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Cans",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -16170,7 +16667,7 @@
       "designers": [
         "Sol Matas"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-12-19",
       "androidFragment": null,
       "isNoto": false,
@@ -17154,7 +17651,7 @@
         "But Ko",
         "justfont"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2026-01-30",
       "androidFragment": null,
       "isNoto": false,
@@ -17192,7 +17689,7 @@
       "designers": [
         "But Ko"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2026-01-30",
       "androidFragment": null,
       "isNoto": false,
@@ -17228,7 +17725,7 @@
       "designers": [
         "But Ko"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2026-01-30",
       "androidFragment": null,
       "isNoto": false,
@@ -17435,7 +17932,7 @@
       "designers": [
         "Mathieu Triay"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-12-08",
       "dateAdded": "2023-06-14",
       "androidFragment": null,
       "isNoto": false,
@@ -18162,6 +18659,43 @@
       "languages": []
     },
     {
+      "family": "Caacupe One",
+      "displayName": "Caacupé One",
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 65148,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Magdalena Alonso Rebollo"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-08-25",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Cabin",
       "displayName": null,
       "category": "Sans Serif",
@@ -18378,7 +18912,7 @@
         "Tian Haidong",
         "Moonlit Owen"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2024-05-14",
       "androidFragment": null,
       "isNoto": false,
@@ -18734,10 +19268,11 @@
       },
       "axes": [],
       "designers": [
-        "Andrés Torresi",
-        "Carolina Giovanolli"
+        "HT Fonts",
+        "Carolina Giovagnoli",
+        "Andrés Torresi"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-06-30",
       "dateAdded": "2020-02-11",
       "androidFragment": null,
       "isNoto": false,
@@ -18900,9 +19435,11 @@
       },
       "axes": [],
       "designers": [
-        "Huerta Tipográfica"
+        "HT Fonts",
+        "Carolina Giovagnoli",
+        "Andres Torresi"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-12-19",
       "androidFragment": null,
       "isNoto": false,
@@ -19713,7 +20250,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 127312,
+      "size": 155076,
       "subsets": [
         "menu",
         "latin",
@@ -19726,21 +20263,64 @@
           "width": null,
           "lineHeight": 1.33
         },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
         "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.33
+        },
+        "700i": {
           "thickness": null,
           "slant": null,
           "width": null,
           "lineHeight": 1.33
         }
       },
-      "axes": [],
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400,
+          "max": 700,
+          "defaultValue": 400
+        }
+      ],
       "designers": [
         "Tiro Typeworks",
         "John Hudson",
         "Paul Hanslow",
         "Kaja Słojewska"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-27",
       "dateAdded": "2020-11-03",
       "androidFragment": null,
       "isNoto": false,
@@ -19759,7 +20339,7 @@
       "classifications": [
         "Display"
       ],
-      "size": 56184,
+      "size": 56328,
       "subsets": [
         "menu",
         "latin",
@@ -19778,7 +20358,7 @@
         "Tiro Typeworks",
         "John Hudson"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-27",
       "dateAdded": "2023-03-14",
       "androidFragment": null,
       "isNoto": false,
@@ -21159,7 +21739,7 @@
       "designers": [
         "Tamcy"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-20",
       "androidFragment": null,
       "isNoto": false,
@@ -21298,7 +21878,7 @@
       "designers": [
         "Tamcy"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-05-07",
       "androidFragment": null,
       "isNoto": false,
@@ -21436,7 +22016,7 @@
       "designers": [
         "Tamcy"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-07-22",
       "dateAdded": "2025-06-11",
       "androidFragment": null,
       "isNoto": false,
@@ -21766,7 +22346,7 @@
       "designers": [
         "Moonlit Owen"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2024-05-14",
       "androidFragment": null,
       "isNoto": false,
@@ -21967,6 +22547,151 @@
       ],
       "lastModified": "2025-09-08",
       "dateAdded": "2012-10-24",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Clarity City",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 59250,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "VMware",
+        "Chris Simpson"
+      ],
+      "lastModified": "2026-10-01",
+      "dateAdded": "2026-09-28",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -23776,7 +24501,7 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 286881,
+      "size": 302519,
       "subsets": [
         "menu",
         "cyrillic",
@@ -23818,7 +24543,7 @@
       "designers": [
         "Steve Matteson"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-06-30",
       "dateAdded": "2010-11-18",
       "androidFragment": null,
       "isNoto": false,
@@ -23835,10 +24560,11 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 80866,
+      "size": 76938,
       "subsets": [
         "menu",
-        "latin"
+        "latin",
+        "latin-ext"
       ],
       "fonts": {
         "400": {
@@ -23858,7 +24584,7 @@
       "designers": [
         "Vernon Adams"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-04-02",
       "dateAdded": "2011-08-10",
       "androidFragment": null,
       "isNoto": false,
@@ -26357,7 +27083,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-15",
       "androidFragment": null,
       "isNoto": false,
@@ -26653,7 +27379,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 906308,
+      "size": 802822,
       "subsets": [
         "menu",
         "cyrillic",
@@ -26738,7 +27464,7 @@
         "Georg Duffner",
         "Octavio Pardo"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-03-23",
       "androidFragment": null,
       "isNoto": false,
@@ -28568,7 +29294,7 @@
         "Andres Torresi",
         "Jacques Le Bailly"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-06-30",
       "dateAdded": "2017-02-08",
       "androidFragment": null,
       "isNoto": false,
@@ -28654,7 +29380,7 @@
         "Andres Torresi",
         "Jacques Le Bailly"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2017-02-08",
       "androidFragment": null,
       "isNoto": false,
@@ -28839,7 +29565,7 @@
         "Andres Torresi",
         "Jacques Le Bailly"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-06-30",
       "dateAdded": "2017-02-08",
       "androidFragment": null,
       "isNoto": false,
@@ -28925,7 +29651,7 @@
         "Andres Torresi",
         "Jacques Le Bailly"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-06-30",
       "dateAdded": "2017-02-08",
       "androidFragment": null,
       "isNoto": false,
@@ -29559,6 +30285,99 @@
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Estedad",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 328340,
+      "subsets": [
+        "menu",
+        "arabic",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.45
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.475
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.5
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.525
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.54
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.555
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.57
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.585
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.6
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Amin Abedi",
+        "Fontamin"
+      ],
+      "lastModified": "2026-05-13",
+      "dateAdded": "2026-05-12",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Arab",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -31122,20 +31941,39 @@
       "languages": []
     },
     {
-      "family": "Finlandica",
+      "family": "Finlandica Headline",
       "displayName": null,
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 147950,
+      "size": 319906,
       "subsets": [
         "menu",
         "cyrillic",
         "cyrillic-ext",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
         "400": {
           "thickness": null,
           "slant": null,
@@ -31155,6 +31993,36 @@
           "lineHeight": 1.2
         },
         "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300i": {
           "thickness": null,
           "slant": null,
           "width": null,
@@ -31183,13 +32051,25 @@
           "slant": null,
           "width": null,
           "lineHeight": 1.2
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
         }
       },
       "axes": [
         {
           "tag": "wght",
-          "min": 400,
-          "max": 700,
+          "min": 100,
+          "max": 900,
           "defaultValue": 400
         }
       ],
@@ -31199,8 +32079,158 @@
         "Juho Hiilivirta",
         "Jaakko Suomalainen"
       ],
-      "lastModified": "2025-09-08",
-      "dateAdded": "2022-05-13",
+      "lastModified": "2026-05-13",
+      "dateAdded": "2026-05-12",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Finlandica Text",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 294142,
+      "subsets": [
+        "menu",
+        "cyrillic",
+        "cyrillic-ext",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Helsinki Type Studio",
+        "Niklas Ekholm",
+        "Juho Hiilivirta",
+        "Jaakko Suomalainen"
+      ],
+      "lastModified": "2026-05-13",
+      "dateAdded": "2026-05-12",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -31760,6 +32790,99 @@
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Firjar",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 143588,
+      "subsets": [
+        "menu",
+        "arabic",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.4
+        }
+      },
+      "axes": [
+        {
+          "tag": "wdth",
+          "min": 75,
+          "max": 125,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 800,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Yazeed Omar"
+      ],
+      "lastModified": "2026-11-11",
+      "dateAdded": "2026-11-10",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Arab",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -32607,7 +33730,7 @@
         "Phaedra Charles",
         "Flavia Zimbardi"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-12-10",
       "dateAdded": "2020-07-23",
       "androidFragment": null,
       "isNoto": false,
@@ -34104,12 +35227,14 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 149908,
+      "size": 171820,
       "subsets": [
         "menu",
         "cyrillic",
+        "cyrillic-ext",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
         "100": {
@@ -34165,6 +35290,60 @@
           "slant": null,
           "width": null,
           "lineHeight": 1.3
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
         }
       },
       "axes": [
@@ -34183,8 +35362,8 @@
         "José Rago",
         "Facundo Santana"
       ],
-      "lastModified": "2025-09-11",
-      "dateAdded": "2024-11-05",
+      "lastModified": "2026-05-13",
+      "dateAdded": "2024-10-01",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -34202,12 +35381,15 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 138896,
+      "size": 177302,
       "subsets": [
         "menu",
         "cyrillic",
+        "cyrillic-ext",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "symbols2",
+        "vietnamese"
       ],
       "fonts": {
         "100": {
@@ -34263,6 +35445,60 @@
           "slant": null,
           "width": null,
           "lineHeight": 1.3
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
         }
       },
       "axes": [
@@ -34281,8 +35517,54 @@
         "José Rago",
         "Facundo Santana"
       ],
-      "lastModified": "2025-09-16",
-      "dateAdded": "2024-11-05",
+      "lastModified": "2026-06-08",
+      "dateAdded": "2024-10-02",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Latn",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Geist Pixel",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 3657104,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [
+        {
+          "tag": "ELSH",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        }
+      ],
+      "designers": [
+        "Andrés Briganti",
+        "Evil Rabbit",
+        "Guillermo Rauch"
+      ],
+      "lastModified": "2026-06-30",
+      "dateAdded": "2026-06-29",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -34595,12 +35877,12 @@
       "designers": [
         "Robert Leuschke"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-29",
       "dateAdded": "2021-10-07",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "Cher",
+      "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -34990,6 +36272,84 @@
       ],
       "lastModified": "2025-12-10",
       "dateAdded": "2025-12-08",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Geomini",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 180664,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "max": 800,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "FontBob"
+      ],
+      "lastModified": "2026-07-09",
+      "dateAdded": "2026-07-08",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -35936,9 +37296,9 @@
       },
       "axes": [],
       "designers": [
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-06-30",
       "dateAdded": "2011-10-05",
       "androidFragment": null,
       "isNoto": false,
@@ -36077,6 +37437,7 @@
       "size": 10032204,
       "subsets": [
         "menu",
+        "arabic",
         "armenian",
         "bengali",
         "canadian-aboriginal",
@@ -36090,6 +37451,7 @@
         "gujarati",
         "gurmukhi",
         "hebrew",
+        "kannada",
         "khmer",
         "lao",
         "latin",
@@ -36176,7 +37538,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-12-10",
+      "lastModified": "2026-12-08",
       "dateAdded": "2025-12-09",
       "androidFragment": null,
       "isNoto": false,
@@ -36184,7 +37546,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -36195,7 +37557,7 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 129584,
+      "size": 129596,
       "subsets": [
         "menu",
         "adlam",
@@ -36286,6 +37648,12 @@
       },
       "axes": [
         {
+          "tag": "MONO",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 1
+        },
+        {
           "tag": "wght",
           "min": 300,
           "max": 800,
@@ -36296,7 +37664,7 @@
         "Google",
         "Universal Thirst"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-02-26",
       "androidFragment": null,
       "isNoto": false,
@@ -36304,7 +37672,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -36313,7 +37681,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 0,
+      "size": 3910784,
       "subsets": [
         "menu",
         "canadian-aboriginal",
@@ -36397,12 +37765,6 @@
       },
       "axes": [
         {
-          "tag": "GRAD",
-          "min": 0,
-          "max": 100,
-          "defaultValue": 0
-        },
-        {
           "tag": "ROND",
           "min": 0,
           "max": 100,
@@ -36410,7 +37772,7 @@
         },
         {
           "tag": "opsz",
-          "min": 6,
+          "min": 1,
           "max": 144,
           "defaultValue": 18
         },
@@ -36436,7 +37798,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-12-11",
+      "lastModified": "2026-12-02",
       "dateAdded": "2025-11-12",
       "androidFragment": null,
       "isNoto": false,
@@ -36444,7 +37806,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -37156,7 +38518,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 101833,
+      "size": 144154,
       "subsets": [
         "menu",
         "latin",
@@ -37273,11 +38635,18 @@
           "lineHeight": 1.48
         }
       },
-      "axes": [],
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
       "designers": [
         "Omnibus-Type"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-04-02",
       "dateAdded": "2018-09-18",
       "androidFragment": null,
       "isNoto": false,
@@ -37677,7 +39046,6 @@
       "subsets": [
         "menu",
         "latin",
-        "latin-ext",
         "telugu"
       ],
       "fonts": {
@@ -37692,7 +39060,7 @@
       "designers": [
         "Purushoth Kumar Guttula"
       ],
-      "lastModified": "2025-06-25",
+      "lastModified": "2026-06-30",
       "dateAdded": "2015-01-08",
       "androidFragment": null,
       "isNoto": false,
@@ -38223,7 +39591,7 @@
         "Rosetta",
         "David Březina"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-08",
       "dateAdded": "2020-09-11",
       "androidFragment": null,
       "isNoto": false,
@@ -38639,7 +40007,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 80700,
+      "size": 80828,
       "subsets": [
         "menu",
         "latin",
@@ -38662,7 +40030,7 @@
         "Tor Weibull",
         "Hedvig"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-10-01",
       "dateAdded": "2023-11-20",
       "androidFragment": null,
       "isNoto": false,
@@ -38679,7 +40047,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 122764,
+      "size": 122240,
       "subsets": [
         "menu",
         "latin",
@@ -38709,8 +40077,8 @@
         "Tor Weibull",
         "Hedvig"
       ],
-      "lastModified": "2025-09-11",
-      "dateAdded": "2023-11-20",
+      "lastModified": "2026-10-01",
+      "dateAdded": "2023-10-24",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -39016,6 +40384,45 @@
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "Kore",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Hibur Mono",
+      "displayName": null,
+      "category": "Monospace",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Monospace"
+      ],
+      "size": 210352,
+      "subsets": [
+        "menu",
+        "ethiopic",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.362
+        }
+      },
+      "axes": [],
+      "designers": [
+        "TypeHabesha",
+        "Behailu Berento"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-07-08",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Ethi",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -39900,7 +41307,7 @@
       "designers": [
         "justfont"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-11",
       "androidFragment": null,
       "isNoto": false,
@@ -39965,6 +41372,7 @@
         "cyrillic-ext",
         "latin",
         "latin-ext",
+        "symbols2",
         "vietnamese"
       ],
       "fonts": {
@@ -40058,7 +41466,7 @@
         "Mike Abbink",
         "Bold Monday"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-11-11",
       "dateAdded": "2018-03-12",
       "androidFragment": null,
       "isNoto": false,
@@ -40603,7 +42011,7 @@
         "Mike Abbink",
         "Bold Monday"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2022-09-11",
       "androidFragment": null,
       "isNoto": false,
@@ -41350,7 +42758,7 @@
       "designers": [
         "But Ko"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-03-03",
       "androidFragment": null,
       "isNoto": false,
@@ -41526,7 +42934,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 80958,
+      "size": 80978,
       "subsets": [
         "menu",
         "latin",
@@ -41556,7 +42964,7 @@
       "designers": [
         "SIL International"
       ],
-      "lastModified": "2026-02-17",
+      "lastModified": "2026-05-13",
       "dateAdded": "2026-02-12",
       "androidFragment": null,
       "isNoto": false,
@@ -41827,12 +43235,12 @@
       "designers": [
         "Olivia King"
       ],
-      "lastModified": "2025-09-10",
-      "dateAdded": "2023-09-12",
+      "lastModified": "2026-06-29",
+      "dateAdded": "2023-08-04",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "Zinh",
+      "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -42707,7 +44115,7 @@
       "designers": [
         "Rasmus Andersson"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-12-08",
       "dateAdded": "2020-01-24",
       "androidFragment": null,
       "isNoto": false,
@@ -43113,6 +44521,43 @@
       ],
       "lastModified": "2025-09-11",
       "dateAdded": "2021-11-18",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Isometra",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 44520,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Ben Dunkle"
+      ],
+      "lastModified": "2026-10-01",
+      "dateAdded": "2026-09-28",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -44353,6 +45798,7 @@
       "size": 172276,
       "subsets": [
         "menu",
+        "arabic",
         "latin",
         "latin-ext"
       ],
@@ -44368,7 +45814,7 @@
       "designers": [
         "KB Studio"
       ],
-      "lastModified": "2025-06-02",
+      "lastModified": "2026-06-30",
       "dateAdded": "2016-06-15",
       "androidFragment": null,
       "isNoto": false,
@@ -45397,7 +46843,7 @@
       "designers": [
         "Sol Matas"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-06-30",
       "dateAdded": "2015-06-17",
       "androidFragment": null,
       "isNoto": false,
@@ -45446,7 +46892,7 @@
       "designers": [
         "Font-Kai"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-05-21",
       "androidFragment": null,
       "isNoto": false,
@@ -45495,7 +46941,7 @@
       "designers": [
         "Font-Kai"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-05-21",
       "androidFragment": null,
       "isNoto": false,
@@ -45544,7 +46990,7 @@
       "designers": [
         "Font-Kai"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-05-21",
       "androidFragment": null,
       "isNoto": false,
@@ -45599,7 +47045,7 @@
       "designers": [
         "Font-Kai"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-05-21",
       "androidFragment": null,
       "isNoto": false,
@@ -46460,7 +47906,7 @@
       "designers": [
         "Jonathan Pinhorn"
       ],
-      "lastModified": "2024-10-29",
+      "lastModified": "2026-08-10",
       "dateAdded": "2024-10-28",
       "androidFragment": null,
       "isNoto": false,
@@ -46500,7 +47946,7 @@
       "designers": [
         "Jonathan Pinhorn"
       ],
-      "lastModified": "2024-10-29",
+      "lastModified": "2026-08-10",
       "dateAdded": "2024-10-28",
       "androidFragment": null,
       "isNoto": false,
@@ -47295,7 +48741,7 @@
       "designers": [
         "Hiroki-Chan"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-14",
       "androidFragment": null,
       "isNoto": false,
@@ -47341,7 +48787,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-06-08",
       "androidFragment": null,
       "isNoto": false,
@@ -47603,7 +49049,7 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 59968,
+      "size": 260444,
       "subsets": [
         "menu",
         "latin",
@@ -47637,6 +49083,18 @@
       },
       "axes": [
         {
+          "tag": "ROND",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "wdth",
+          "min": 75,
+          "max": 125,
+          "defaultValue": 100
+        },
+        {
           "tag": "wght",
           "min": 400,
           "max": 700,
@@ -47646,8 +49104,8 @@
       "designers": [
         "Isa Ozler"
       ],
-      "lastModified": "2025-09-10",
-      "dateAdded": "2024-02-14",
+      "lastModified": "2026-10-27",
+      "dateAdded": "2023-05-19",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -48036,6 +49494,100 @@
       "isNoto": false,
       "colorCapabilities": [],
       "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Kripa",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 344556,
+      "subsets": [
+        "menu",
+        "devanagari",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.47
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Kedar Gadge"
+      ],
+      "lastModified": "2026-10-01",
+      "dateAdded": "2026-09-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Deva",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -48673,10 +50225,10 @@
       "axes": [],
       "designers": [
         "LY Corporation",
-        "Fontrix",
+        "RixFont",
         "Fontworks"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2026-01-21",
       "androidFragment": null,
       "isNoto": false,
@@ -48717,7 +50269,7 @@
       "designers": [
         "LXGW"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-11",
       "androidFragment": null,
       "isNoto": false,
@@ -48773,7 +50325,7 @@
       "designers": [
         "LXGW"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2024-05-23",
       "androidFragment": null,
       "isNoto": false,
@@ -48829,7 +50381,7 @@
       "designers": [
         "LXGW"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2024-05-23",
       "androidFragment": null,
       "isNoto": false,
@@ -50686,15 +52238,7 @@
       ],
       "size": 1259804,
       "subsets": [
-        "menu",
-        "cyrillic",
-        "cyrillic-ext",
-        "greek",
-        "greek-ext",
-        "latin",
-        "latin-ext",
-        "math",
-        "vietnamese"
+        "menu"
       ],
       "fonts": {
         "400": {
@@ -50708,7 +52252,7 @@
       "designers": [
         "Philipp H. Poll"
       ],
-      "lastModified": "2025-06-25",
+      "lastModified": "2026-05-05",
       "dateAdded": "2025-06-23",
       "androidFragment": null,
       "isNoto": false,
@@ -51351,6 +52895,92 @@
       "languages": []
     },
     {
+      "family": "Libre Caslon Condensed",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 191890,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400,
+          "max": 700,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Pablo Impallari",
+        "Rodrigo Fuenzalida",
+        "Ertekin Erdin"
+      ],
+      "lastModified": "2026-10-01",
+      "dateAdded": "2026-09-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Libre Caslon Display",
       "displayName": null,
       "category": "Serif",
@@ -51963,7 +53593,7 @@
         "Display",
         "Symbols"
       ],
-      "size": 134384,
+      "size": 123148,
       "subsets": [
         "menu"
       ],
@@ -51972,55 +53602,55 @@
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "200": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "300": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "400": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "500": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "600": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "700": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "800": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "900": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "1000": {
           "thickness": null,
@@ -52046,7 +53676,7 @@
       "designers": [
         "Dmitry Ivanov"
       ],
-      "lastModified": "2025-09-17",
+      "lastModified": "2026-10-27",
       "dateAdded": "2023-09-26",
       "androidFragment": null,
       "isNoto": false,
@@ -53385,7 +55015,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 4133100,
+      "size": 4196856,
       "subsets": [
         "menu",
         "japanese",
@@ -53460,7 +55090,7 @@
       "designers": [
         "Coji Morishita"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-25",
       "androidFragment": null,
       "isNoto": false,
@@ -53479,7 +55109,7 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 3926772,
+      "size": 3933000,
       "subsets": [
         "menu",
         "japanese",
@@ -53542,7 +55172,7 @@
       "designers": [
         "Coji Morishita"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-09-21",
       "androidFragment": null,
       "isNoto": false,
@@ -53638,7 +55268,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 4141232,
+      "size": 4201608,
       "subsets": [
         "menu",
         "japanese",
@@ -53713,7 +55343,7 @@
       "designers": [
         "Coji Morishita"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-25",
       "androidFragment": null,
       "isNoto": false,
@@ -53732,7 +55362,7 @@
       "classifications": [
         "Monospace"
       ],
-      "size": 158492,
+      "size": 133076,
       "subsets": [
         "menu",
         "latin",
@@ -53800,7 +55430,7 @@
       "designers": [
         "Coji Morishita"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-05-13",
       "dateAdded": "2021-09-21",
       "androidFragment": null,
       "isNoto": false,
@@ -53879,12 +55509,105 @@
         "Coji Morishita",
         "M+ Fonts Project"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-06-08",
       "dateAdded": "2018-05-17",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "",
+      "primaryScript": "Jpan",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "M PLUS U",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 4207732,
+      "subsets": [
+        "menu",
+        "japanese",
+        "latin",
+        "latin-ext",
+        "symbols2",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.448
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Coji Morishita"
+      ],
+      "lastModified": "2026-10-01",
+      "dateAdded": "2026-05-12",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "Jpan",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -53898,7 +55621,7 @@
       "classifications": [
         "Handwriting"
       ],
-      "size": 5858048,
+      "size": 5857936,
       "subsets": [
         "menu",
         "chinese-simplified",
@@ -53916,7 +55639,7 @@
       "designers": [
         "Ma ShanZheng"
       ],
-      "lastModified": "2026-02-17",
+      "lastModified": "2026-08-25",
       "dateAdded": "2019-03-17",
       "androidFragment": null,
       "isNoto": false,
@@ -54615,7 +56338,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 165420,
+      "size": 164700,
       "subsets": [
         "menu",
         "cyrillic",
@@ -54680,7 +56403,7 @@
       "designers": [
         "Mikhail Sharanda"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-27",
       "dateAdded": "2019-10-02",
       "androidFragment": null,
       "isNoto": false,
@@ -56955,7 +58678,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 191316,
+      "size": 159916,
       "subsets": [
         "menu",
         "latin",
@@ -56974,7 +58697,7 @@
       "designers": [
         "SIL International"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-04-02",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -57013,6 +58736,90 @@
       ],
       "lastModified": "2025-09-16",
       "dateAdded": "2011-12-19",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Miranda Sans",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 81122,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.23
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400,
+          "max": 700,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Max Thunberg"
+      ],
+      "lastModified": "2026-04-02",
+      "dateAdded": "2026-04-02",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -58410,6 +60217,41 @@
       ],
       "lastModified": "2025-09-11",
       "dateAdded": "2021-05-14",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Montenegrin Gothic One",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 140876,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Žarko Banović"
+      ],
+      "lastModified": "2026-06-30",
+      "dateAdded": "2026-06-29",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -60057,13 +61899,13 @@
       "designers": [
         "Neil Summerour"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-08-25",
       "dateAdded": "2021-10-27",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "",
-      "primaryLanguage": "en_Latn",
+      "primaryScript": "Jpan",
+      "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
       "languages": []
@@ -60429,7 +62271,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 85798,
+      "size": 86482,
       "subsets": [
         "menu",
         "latin",
@@ -60472,8 +62314,8 @@
       "designers": [
         "SIL International"
       ],
-      "lastModified": "2025-05-30",
-      "dateAdded": "2024-02-14",
+      "lastModified": "2026-10-27",
+      "dateAdded": "2023-07-05",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -61932,7 +63774,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 24274084,
+      "size": 25332736,
       "subsets": [
         "menu",
         "emoji"
@@ -61949,7 +63791,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-02-17",
+      "lastModified": "2026-10-29",
       "dateAdded": "2021-02-16",
       "androidFragment": null,
       "isNoto": true,
@@ -62017,7 +63859,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-11-26",
+      "lastModified": "2026-09-17",
       "dateAdded": "2022-04-29",
       "androidFragment": null,
       "isNoto": true,
@@ -62129,7 +63971,7 @@
       "classifications": [
         "Symbols"
       ],
-      "size": 181128,
+      "size": 124336,
       "subsets": [
         "menu",
         "latin",
@@ -62148,7 +63990,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-28",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -63110,7 +64952,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 70712,
+      "size": 70136,
       "subsets": [
         "menu",
         "batak",
@@ -63129,7 +64971,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-08-26",
+      "lastModified": "2026-08-25",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -63990,7 +65832,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 647144,
+      "size": 641944,
       "subsets": [
         "menu",
         "devanagari",
@@ -64070,7 +65912,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-27",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -64575,7 +66417,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-26",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -65036,7 +66878,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2019-03-12",
       "androidFragment": null,
       "isNoto": true,
@@ -65505,7 +67347,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2015-01-29",
       "androidFragment": null,
       "isNoto": true,
@@ -65659,7 +67501,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-02-05",
       "androidFragment": null,
       "isNoto": true,
@@ -66884,10 +68726,7 @@
       "classifications": [],
       "size": 1015396,
       "subsets": [
-        "menu",
-        "cyrillic",
-        "latin",
-        "math"
+        "menu"
       ],
       "fonts": {
         "400": {
@@ -66901,7 +68740,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-02",
+      "lastModified": "2026-05-05",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -67180,7 +69019,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 100188,
+      "size": 97716,
       "subsets": [
         "menu",
         "latin",
@@ -67199,7 +69038,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-20",
+      "lastModified": "2026-08-25",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -67252,7 +69091,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 390920,
+      "size": 388172,
       "subsets": [
         "menu",
         "latin",
@@ -67273,7 +69112,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-11-11",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -68846,7 +70685,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-10-22",
       "androidFragment": null,
       "isNoto": true,
@@ -69925,7 +71764,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-10-22",
       "androidFragment": null,
       "isNoto": true,
@@ -72033,7 +73872,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-26",
       "dateAdded": "2020-11-19",
       "androidFragment": null,
       "isNoto": true,
@@ -72340,7 +74179,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2022-05-11",
       "androidFragment": null,
       "isNoto": true,
@@ -72609,7 +74448,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-08-22",
       "androidFragment": null,
       "isNoto": true,
@@ -72696,7 +74535,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-08-22",
       "androidFragment": null,
       "isNoto": true,
@@ -73364,7 +75203,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 80348,
+      "size": 76584,
       "subsets": [
         "menu",
         "latin",
@@ -73383,7 +75222,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2024-09-23",
+      "lastModified": "2026-07-09",
       "dateAdded": "2023-09-25",
       "androidFragment": null,
       "isNoto": true,
@@ -73567,7 +75406,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-12-03",
       "androidFragment": null,
       "isNoto": true,
@@ -73751,7 +75590,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2018-12-03",
       "androidFragment": null,
       "isNoto": true,
@@ -74270,7 +76109,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 65732,
+      "size": 62536,
       "subsets": [
         "menu",
         "latin",
@@ -74314,7 +76153,7 @@
       "designers": [
         "Google"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2022-09-04",
       "androidFragment": null,
       "isNoto": true,
@@ -75568,7 +77407,7 @@
     },
     {
       "family": "Ole",
-      "displayName": null,
+      "displayName": "Olé",
       "category": "Handwriting",
       "stroke": null,
       "classifications": [
@@ -75593,7 +77432,7 @@
       "designers": [
         "Robert Leuschke"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-10",
       "dateAdded": "2021-12-02",
       "androidFragment": null,
       "isNoto": false,
@@ -75696,13 +77535,16 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 124376,
+      "size": 193056,
       "subsets": [
         "menu",
         "cyrillic",
         "cyrillic-ext",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "math",
+        "symbols",
+        "vietnamese"
       ],
       "fonts": {
         "100": {
@@ -75772,7 +77614,7 @@
         "Dmitri Voloshin",
         "Andrey Kudryavtsev"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-08-25",
       "dateAdded": "2023-09-05",
       "androidFragment": null,
       "isNoto": false,
@@ -78652,7 +80494,7 @@
       "designers": [
         "Ringo R. Seeber"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-06-30",
       "dateAdded": "2020-07-14",
       "androidFragment": null,
       "isNoto": false,
@@ -78986,9 +80828,9 @@
       ],
       "designers": [
         "Juan Pablo del Peral",
-        "Huerta Tipográfica"
+        "HT Fonts"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-06-30",
       "dateAdded": "2020-08-27",
       "androidFragment": null,
       "isNoto": false,
@@ -85434,6 +87276,161 @@
       "languages": []
     },
     {
+      "family": "Pliant",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 305714,
+      "subsets": [
+        "menu",
+        "cyrillic",
+        "cyrillic-ext",
+        "greek",
+        "greek-ext",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [
+        {
+          "tag": "wdth",
+          "min": 100,
+          "max": 125,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Non Foundry",
+        "Jona Saucedo"
+      ],
+      "lastModified": "2026-06-08",
+      "dateAdded": "2026-06-05",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Plus Jakarta Sans",
       "displayName": null,
       "category": "Sans Serif",
@@ -87419,7 +89416,7 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 35996,
+      "size": 40728,
       "subsets": [
         "menu",
         "arabic",
@@ -87437,7 +89434,7 @@
       "designers": [
         "Khaled Hosny"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-08-25",
       "dateAdded": "2021-04-03",
       "androidFragment": null,
       "isNoto": false,
@@ -88751,7 +90748,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-06-08",
       "androidFragment": null,
       "isNoto": false,
@@ -88768,7 +90765,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 83792,
+      "size": 83812,
       "subsets": [
         "menu",
         "latin",
@@ -88786,7 +90783,7 @@
       "designers": [
         "SIL International"
       ],
-      "lastModified": "2026-02-17",
+      "lastModified": "2026-05-13",
       "dateAdded": "2026-02-12",
       "androidFragment": null,
       "isNoto": false,
@@ -89007,7 +91004,7 @@
         "Anna Giedryś",
         "David Březina"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2016-06-15",
       "androidFragment": null,
       "isNoto": false,
@@ -89760,6 +91757,343 @@
       "languages": []
     },
     {
+      "family": "Redaction",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 64662,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 10",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 94788,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 100",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 29976,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 20",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 60277,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 35",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 45060,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 50",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 38873,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Redaction 70",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 34069,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [],
+      "designers": [
+        "MCKL"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Reddit Mono",
       "displayName": null,
       "category": "Monospace",
@@ -90339,7 +92673,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-15",
       "androidFragment": null,
       "isNoto": false,
@@ -90864,7 +93198,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91013,7 +93347,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91183,7 +93517,7 @@
         "Yury Ostromentsky",
         "Mikhail Strukov"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-11-05",
       "dateAdded": "2022-05-02",
       "androidFragment": null,
       "isNoto": false,
@@ -91191,7 +93525,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91309,7 +93643,7 @@
       "designers": [
         "Christian Robertson"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-05-05",
       "dateAdded": "2025-05-12",
       "androidFragment": null,
       "isNoto": false,
@@ -91317,7 +93651,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91475,7 +93809,7 @@
         "Commercial Type",
         "Greg Gazdowicz"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-12-08",
       "dateAdded": "2022-02-10",
       "androidFragment": null,
       "isNoto": false,
@@ -91483,7 +93817,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91578,7 +93912,7 @@
       "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
-      "isBrandFont": true,
+      "isBrandFont": false,
       "languages": []
     },
     {
@@ -91717,7 +94051,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-15",
       "androidFragment": null,
       "isNoto": false,
@@ -94042,6 +96376,42 @@
       "languages": []
     },
     {
+      "family": "STIX Two Math",
+      "displayName": null,
+      "category": "Serif",
+      "stroke": "Serif",
+      "classifications": [],
+      "size": 1517976,
+      "subsets": [
+        "menu"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.25
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Tiro Typeworks",
+        "Ross Mills",
+        "John Hudson",
+        "Paul Hanslow"
+      ],
+      "lastModified": "2026-05-05",
+      "dateAdded": "2021-04-15",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "STIX Two Text",
       "displayName": null,
       "category": "Serif",
@@ -94478,7 +96848,7 @@
       "designers": [
         "Juan Pablo del Peral"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-06-30",
       "dateAdded": "2015-06-17",
       "androidFragment": null,
       "isNoto": false,
@@ -94936,14 +97306,14 @@
       "languages": []
     },
     {
-      "family": "Saira Stencil One",
+      "family": "Saira Stencil",
       "displayName": null,
       "category": "Display",
       "stroke": "Sans Serif",
       "classifications": [
         "Display"
       ],
-      "size": 109944,
+      "size": 447138,
       "subsets": [
         "menu",
         "latin",
@@ -94951,20 +97321,135 @@
         "vietnamese"
       ],
       "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
         "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.574
+        },
+        "900i": {
           "thickness": null,
           "slant": null,
           "width": null,
           "lineHeight": 1.574
         }
       },
-      "axes": [],
+      "axes": [
+        {
+          "tag": "wdth",
+          "min": 50,
+          "max": 125,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
       "designers": [
         "Hector Gatti",
         "Omnibus-Type"
       ],
-      "lastModified": "2025-09-10",
-      "dateAdded": "2019-06-18",
+      "lastModified": "2026-04-02",
+      "dateAdded": "2026-04-02",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -95509,9 +97994,10 @@
       },
       "axes": [],
       "designers": [
+        "HT Fonts",
         "Andres Torresi"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-06-30",
       "dateAdded": "2015-06-17",
       "androidFragment": null,
       "isNoto": false,
@@ -95866,12 +98352,12 @@
       "designers": [
         "mshio"
       ],
-      "lastModified": "2025-06-25",
+      "lastModified": "2026-08-25",
       "dateAdded": "2018-05-17",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "",
+      "primaryScript": "Jpan",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -95975,7 +98461,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 524149,
+      "size": 524341,
       "subsets": [
         "menu",
         "arabic",
@@ -96012,7 +98498,7 @@
       "designers": [
         "SIL International"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-05-13",
       "dateAdded": "2021-05-12",
       "androidFragment": null,
       "isNoto": false,
@@ -96307,6 +98793,127 @@
       ],
       "lastModified": "2025-09-10",
       "dateAdded": "2016-06-15",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Scoutie Sans",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 135204,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "max": 800,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Tyler Finck"
+      ],
+      "lastModified": "2026-10-27",
+      "dateAdded": "2026-08-25",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -97915,7 +100522,8 @@
       "size": 816524,
       "subsets": [
         "menu",
-        "korean"
+        "korean",
+        "latin"
       ],
       "fonts": {
         "400": {
@@ -97929,7 +100537,7 @@
       "designers": [
         "DXKorea Inc"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-08-10",
       "dateAdded": "2018-02-22",
       "androidFragment": null,
       "isNoto": false,
@@ -99676,7 +102284,8 @@
       "size": 2035300,
       "subsets": [
         "menu",
-        "korean"
+        "korean",
+        "latin"
       ],
       "fonts": {
         "400": {
@@ -99690,7 +102299,7 @@
       "designers": [
         "JIKJI"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-08-10",
       "dateAdded": "2018-02-23",
       "androidFragment": null,
       "isNoto": false,
@@ -100231,7 +102840,7 @@
       "designers": [
         "Paul D. Hunt"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-10-01",
       "dateAdded": "2012-09-20",
       "androidFragment": null,
       "isNoto": false,
@@ -100368,7 +102977,7 @@
       "designers": [
         "Paul D. Hunt"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-09-17",
       "androidFragment": null,
       "isNoto": false,
@@ -100510,7 +103119,7 @@
       "designers": [
         "Frank Grießhammer"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-11-16",
       "androidFragment": null,
       "isNoto": false,
@@ -101962,7 +104571,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-15",
       "androidFragment": null,
       "isNoto": false,
@@ -102248,6 +104857,84 @@
       "languages": []
     },
     {
+      "family": "Strichpunkt Sans",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 224680,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.3
+        }
+      },
+      "axes": [
+        {
+          "tag": "wdth",
+          "min": 100,
+          "max": 200,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 400,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "René Bieder"
+      ],
+      "lastModified": "2026-05-13",
+      "dateAdded": "2026-05-12",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Style Script",
       "displayName": null,
       "category": "Handwriting",
@@ -102297,7 +104984,8 @@
       "size": 10854004,
       "subsets": [
         "menu",
-        "korean"
+        "korean",
+        "latin"
       ],
       "fonts": {
         "400": {
@@ -102311,7 +104999,7 @@
       "designers": [
         "AsiaSoft Inc"
       ],
-      "lastModified": "2025-06-25",
+      "lastModified": "2026-08-10",
       "dateAdded": "2018-02-27",
       "androidFragment": null,
       "isNoto": false,
@@ -102495,7 +105183,8 @@
       "size": 758389,
       "subsets": [
         "menu",
-        "korean"
+        "korean",
+        "latin"
       ],
       "fonts": {
         "300": {
@@ -102521,7 +105210,7 @@
       "designers": [
         "JIKJISOFT"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-08-10",
       "dateAdded": "2018-02-27",
       "androidFragment": null,
       "isNoto": false,
@@ -103903,9 +106592,10 @@
       },
       "axes": [],
       "designers": [
-        "Huerta Tipográfica"
+        "HT Fonts",
+        "Andres Torresi"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2012-01-18",
       "androidFragment": null,
       "isNoto": false,
@@ -104457,8 +107147,8 @@
         "Contrast Foundry",
         "Type Network"
       ],
-      "lastModified": "2025-09-11",
-      "dateAdded": "1970-01-20",
+      "lastModified": "2026-06-17",
+      "dateAdded": "2025-04-28",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -104724,7 +107414,7 @@
       "category": "Serif",
       "stroke": "Serif",
       "classifications": [],
-      "size": 459699,
+      "size": 565865,
       "subsets": [
         "menu",
         "cyrillic",
@@ -104766,8 +107456,8 @@
       "designers": [
         "Steve Matteson"
       ],
-      "lastModified": "2025-09-08",
-      "dateAdded": "2010-11-18",
+      "lastModified": "2026-05-19",
+      "dateAdded": "2026-05-12",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -104780,34 +107470,346 @@
     {
       "family": "Tiny5",
       "displayName": null,
-      "category": "Sans Serif",
+      "category": "Display",
       "stroke": "Sans Serif",
       "classifications": [
         "Display"
       ],
-      "size": 132124,
+      "size": 433630,
       "subsets": [
         "menu",
+        "armenian",
         "cyrillic",
         "cyrillic-ext",
         "greek",
+        "greek-ext",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
         "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "900i": {
           "thickness": null,
           "slant": null,
           "width": null,
           "lineHeight": 1.125
         }
       },
-      "axes": [],
+      "axes": [
+        {
+          "tag": "BLED",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "JITT",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "ROND",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "wdth",
+          "min": 50,
+          "max": 200,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
       "designers": [
         "Stefan Schmidt"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-10-28",
       "dateAdded": "2024-05-29",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Tiny5 Duo",
+      "displayName": null,
+      "category": "Display",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 592024,
+      "subsets": [
+        "menu",
+        "armenian",
+        "cyrillic",
+        "cyrillic-ext",
+        "greek",
+        "greek-ext",
+        "latin",
+        "latin-ext",
+        "vietnamese"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.125
+        }
+      },
+      "axes": [
+        {
+          "tag": "BLED",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "JITT",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "ROND",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 0
+        },
+        {
+          "tag": "wdth",
+          "min": 50,
+          "max": 200,
+          "defaultValue": 100
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Stefan Schmidt"
+      ],
+      "lastModified": "2026-10-28",
+      "dateAdded": "2026-10-28",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -104851,7 +107853,7 @@
         "Fiona Ross",
         "Neelakash Kshetrimayum"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-29",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -104896,7 +107898,7 @@
         "Fiona Ross",
         "Paul Hanslow"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-29",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -104941,7 +107943,7 @@
         "Fiona Ross",
         "Paul Hanslow"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-29",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -104986,7 +107988,7 @@
         "Fiona Ross",
         "Paul Hanslow"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-29",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -105031,7 +108033,7 @@
         "Fiona Ross",
         "Paul Hanslow"
       ],
-      "lastModified": "2025-05-30",
+      "lastModified": "2026-06-29",
       "dateAdded": "2022-05-25",
       "androidFragment": null,
       "isNoto": false,
@@ -105737,7 +108739,7 @@
       "designers": [
         "Fontworks Inc."
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2020-12-15",
       "androidFragment": null,
       "isNoto": false,
@@ -107427,7 +110429,7 @@
       "designers": [
         "Moonlit Owen"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-23",
       "androidFragment": null,
       "isNoto": false,
@@ -107652,6 +110654,151 @@
       ],
       "lastModified": "2025-09-16",
       "dateAdded": "2011-03-02",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Valley Sans",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 149136,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.2
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "Niklas Ekholm",
+        "Lari Mörö"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-08-25",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
@@ -108824,7 +111971,7 @@
       "designers": [
         "NightFurySL2001"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-11",
       "androidFragment": null,
       "isNoto": false,
@@ -108862,7 +112009,7 @@
       "designers": [
         "NightFurySL2001"
       ],
-      "lastModified": "2026-01-06",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-06-11",
       "androidFragment": null,
       "isNoto": false,
@@ -108900,7 +112047,7 @@
       "designers": [
         "NightFurySL2001"
       ],
-      "lastModified": "2026-03-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2025-05-20",
       "androidFragment": null,
       "isNoto": false,
@@ -109147,7 +112294,7 @@
         "Display",
         "Symbols"
       ],
-      "size": 95348,
+      "size": 94352,
       "subsets": [
         "menu"
       ],
@@ -109156,55 +112303,55 @@
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "200": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "300": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "400": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "500": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "600": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "700": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "800": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "900": {
           "thickness": null,
           "slant": null,
           "width": null,
-          "lineHeight": 1.4
+          "lineHeight": 1.6
         },
         "1000": {
           "thickness": null,
@@ -109236,7 +112383,7 @@
       "designers": [
         "Dmitry Ivanov"
       ],
-      "lastModified": "2025-09-17",
+      "lastModified": "2026-10-27",
       "dateAdded": "2023-06-15",
       "androidFragment": null,
       "isNoto": false,
@@ -110204,6 +113351,153 @@
       "languages": []
     },
     {
+      "family": "Xmind",
+      "displayName": null,
+      "category": "Sans Serif",
+      "stroke": "Sans Serif",
+      "classifications": [],
+      "size": 148078,
+      "subsets": [
+        "menu",
+        "cyrillic",
+        "cyrillic-ext",
+        "greek",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "100": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "200": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "300": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "500": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "600": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "700": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "800": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "900": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "100i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "200i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "300i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "400i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "500i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "600i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "700i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "800i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        },
+        "900i": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.30029296875
+        }
+      },
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "max": 900,
+          "defaultValue": 400
+        }
+      ],
+      "designers": [
+        "lan"
+      ],
+      "lastModified": "2026-10-27",
+      "dateAdded": "2026-10-20",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
       "family": "Yaldevi",
       "displayName": null,
       "category": "Sans Serif",
@@ -110345,7 +113639,7 @@
         "Yanone",
         "Cyreal"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-06-30",
       "dateAdded": "2010-05-11",
       "androidFragment": null,
       "isNoto": false,
@@ -110779,7 +114073,7 @@
       "classifications": [
         "Handwriting"
       ],
-      "size": 4039220,
+      "size": 4045904,
       "subsets": [
         "menu",
         "cyrillic",
@@ -110800,13 +114094,13 @@
       "designers": [
         "Satsuyako"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-27",
       "dateAdded": "2021-04-14",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "Hira",
-      "primaryLanguage": "",
+      "primaryScript": "",
+      "primaryLanguage": "ja_Jpan",
       "isOpenSource": true,
       "isBrandFont": false,
       "languages": []
@@ -111601,7 +114895,7 @@
       "designers": [
         "Kinuta Font Factory"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-09-26",
       "androidFragment": null,
       "isNoto": false,
@@ -111639,7 +114933,7 @@
       "designers": [
         "Kinuta Font Factory"
       ],
-      "lastModified": "2025-09-11",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-06-10",
       "androidFragment": null,
       "isNoto": false,
@@ -111677,7 +114971,7 @@
       "designers": [
         "Kinuta Font Factory"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-06-10",
       "androidFragment": null,
       "isNoto": false,
@@ -111714,7 +115008,7 @@
       "designers": [
         "Kinuta Font Factory"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-09-26",
       "androidFragment": null,
       "isNoto": false,
@@ -111751,7 +115045,7 @@
       "designers": [
         "Kinuta Font Factory"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-09-26",
       "androidFragment": null,
       "isNoto": false,
@@ -111787,12 +115081,86 @@
       "designers": [
         "Tanukizamurai"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-06-29",
       "dateAdded": "2020-12-14",
       "androidFragment": null,
       "isNoto": false,
       "colorCapabilities": [],
-      "primaryScript": "Japn",
+      "primaryScript": "Jpan",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Yuyu",
+      "displayName": null,
+      "category": "Handwriting",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 55884,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.13
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Julia García López"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-06-29",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
+      "primaryLanguage": "",
+      "isOpenSource": true,
+      "isBrandFont": false,
+      "languages": []
+    },
+    {
+      "family": "Yuyu Short",
+      "displayName": null,
+      "category": "Handwriting",
+      "stroke": "Sans Serif",
+      "classifications": [
+        "Display"
+      ],
+      "size": 51960,
+      "subsets": [
+        "menu",
+        "latin",
+        "latin-ext"
+      ],
+      "fonts": {
+        "400": {
+          "thickness": null,
+          "slant": null,
+          "width": null,
+          "lineHeight": 1.13
+        }
+      },
+      "axes": [],
+      "designers": [
+        "Julia García López"
+      ],
+      "lastModified": "2026-08-25",
+      "dateAdded": "2026-06-29",
+      "androidFragment": null,
+      "isNoto": false,
+      "colorCapabilities": [],
+      "primaryScript": "",
       "primaryLanguage": "",
       "isOpenSource": true,
       "isBrandFont": false,
@@ -111988,11 +115356,12 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 251074,
+      "size": 285760,
       "subsets": [
         "menu",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
         "200": {
@@ -112111,7 +115480,7 @@
         "KH Type",
         "Zalando"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-04-02",
       "dateAdded": "2025-09-11",
       "androidFragment": null,
       "isNoto": false,
@@ -112128,11 +115497,12 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 127904,
+      "size": 148042,
       "subsets": [
         "menu",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
         "200": {
@@ -112245,7 +115615,7 @@
         "KH Type",
         "Zalando"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-04-02",
       "dateAdded": "2025-09-11",
       "androidFragment": null,
       "isNoto": false,
@@ -112262,11 +115632,12 @@
       "category": "Sans Serif",
       "stroke": "Sans Serif",
       "classifications": [],
-      "size": 130612,
+      "size": 151074,
       "subsets": [
         "menu",
         "latin",
-        "latin-ext"
+        "latin-ext",
+        "vietnamese"
       ],
       "fonts": {
         "200": {
@@ -112379,7 +115750,7 @@
         "KH Type",
         "Zalando"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-04-02",
       "dateAdded": "2025-09-11",
       "androidFragment": null,
       "isNoto": false,
@@ -112417,7 +115788,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-08",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112455,7 +115826,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112553,7 +115924,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-04",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112614,7 +115985,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-16",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112652,7 +116023,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-10",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112760,7 +116131,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-06-25",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
@@ -112822,7 +116193,7 @@
       "designers": [
         "Yoshimichi Ohira"
       ],
-      "lastModified": "2025-09-02",
+      "lastModified": "2026-10-01",
       "dateAdded": "2021-08-31",
       "androidFragment": null,
       "isNoto": false,
