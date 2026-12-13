@@ -94,7 +94,7 @@ test('a fresh section prioritizes its lead and skips it in later passes', () => 
 
 test('only an isolated Android reveal starts immediately after the mutation batch', () => {
     function dispatch({ android = true, concurrent = false, busy = false, tracked = false, lastScroll = 0 } = {}) {
-        const section = { nodeType: 1, contains: () => true, closest: () => null, hasAttribute: () => false };
+        const section = { nodeType: 1, contains: () => true, closest: () => null, matches: () => false, hasAttribute: () => false };
         const calls = [];
         let deliver;
         const context = vm.createContext({

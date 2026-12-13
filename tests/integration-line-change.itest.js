@@ -219,6 +219,9 @@ test('Line Change isolates text and navigation edits while following stylesheet 
     try {
         await page(`
             document.body.innerHTML = '<nav>Menu</nav><article style="font:20px Georgia,serif">' +
+                '<style>.fixed.bottom-0 { position:fixed; bottom:0 } .h-0 { height:0; overflow:hidden }</style>' +
+                '<div class="fixed bottom-0 h-0">Reactions</div>' +
+                '<div role="progressbar"><div id="indicator"></div></div>' +
                 '<p id="stable">Stable paragraph</p>' +
                 '<div class="frb" style="font-family:Arial"><p id="notice">Banner</p></div>' +
                 '<div id="feed"> </div>' +
@@ -269,6 +272,17 @@ test('Line Change isolates text and navigation edits while following stylesheet 
         `);
         await driver.wait(() => page("return !document.querySelector('#feed').style.fontSize"), 10000);
         assert.equal(await page('return window.stableWrites'), 0, 'Gesture overlays should not repaint the article');
+
+        for (const text of ['Scrolling', ' ']) {
+            await page(`
+                document.querySelector('.fixed').classList.toggle('h-0');
+                document.querySelector('#indicator').style.width = '${text.trim() ? 40 : 50}%';
+                document.querySelector('#feed').textContent = '${text}';
+            `);
+            const size = text.trim() ? '30px' : '';
+            await driver.wait(() => page(`return document.querySelector('#feed').style.fontSize === '${size}'`), 10000);
+            assert.equal(await page('return window.stableWrites'), 0, 'Scroll controls should not repaint the article');
+        }
 
         await page(`
             const style = document.createElement('style');

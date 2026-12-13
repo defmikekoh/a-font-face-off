@@ -188,6 +188,16 @@
                 }
             }
             const paragraph = el?.closest('p');
+            // Scrolling can resize a reading progress indicator and toggle a
+            // fixed reaction bar. Restoring the article's original fonts can
+            // trigger another scroll event and keep the bar flashing.
+            if (!paragraph && !highlightFamily && !isChatGpt &&
+                ((record.attributeName === 'class' && el.matches('.fixed.bottom-0')) ||
+                 (record.attributeName === 'style' && el.closest('[role="progressbar"]'))) &&
+                document.body?.contains(el)) {
+                schedule(inheritanceRoot(el));
+                continue;
+            }
             if (isX && !highlightFamily) {
                 if (record.attributeName === 'style' &&
                     withoutAnimation(record.oldValue) === withoutAnimation(el.getAttribute('style'))) continue;
