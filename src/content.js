@@ -327,7 +327,9 @@
     focusHooksInstalled = true;
 
     try {
-      window.addEventListener('focus', function () {
+      window.addEventListener('focus', function (event) {
+        // Capturing focus also sees every input and link inside the feed.
+        if (isXCom && event.target !== window) return;
         focusHandlers.forEach(function (h) { try { h(); } catch (_) { } });
       }, true);
       document.addEventListener('visibilitychange', function () {
@@ -1359,6 +1361,16 @@
     return isChatGpt ? target : 'body, ' + target;
   }
 
+  function isInlineBodyTarget(el, selector) {
+    if (!isXCom || el === document.body) return true;
+    // Preserve SVG text and HTML inside foreignObject, but skip icon paths.
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg') return elementHasOwnText(el);
+    // Keep paragraph line boxes and semantic elements. A layout wrapper
+    // only supplies typography if it has text or an independently unstyled child.
+    return (el.tagName !== 'DIV' && el.tagName !== 'SPAN') ||
+      isHybridInlineTarget(el, 'body', selector);
+  }
+
   function getBodySemanticSelector(selector) {
     return isChatGpt
       ? 'body ' + CHATGPT_CONTENT_ROOT_SELECTOR + ' ' + selector + CHATGPT_UI_EXCLUDE
@@ -1767,6 +1779,8 @@
       var streamRoot = getChatGptStreamTextRoot(node);
       if (streamRoot) return streamRoot;
       var parent = node.parentElement;
+      // A previously empty Body wrapper may now own even a one-character label.
+      if (inlineConfigs.body && usesHybridInlineTmiSelectors()) return elementHasOwnText(parent) ? parent : null;
       return hybridSelector && parent && elementHasOwnText(parent) ? parent.closest(hybridSelector) : null;
     }
     if (!isMeaningfulInlineAddedNode(node)) return null;
@@ -1886,8 +1900,10 @@
         continue;
       }
       // Body keeps its existing synchronous behavior.
-      for (var el of inlineGroupElements({ roots: roots, cfg: cfg, fontType: ft }, getAffoSelector(ft))) {
-        applyAffoProtection(el, cfg.cssPropsObject);
+      var selector = getAffoSelector(ft);
+      for (var el of inlineGroupElements({ roots: roots, cfg: cfg, fontType: ft }, selector)) {
+        if (!isInlineBodyTarget(el, selector)) continue;
+        applyAffoProtection(el, cfg.cssPropsObject, null, cfg.comparison.normal);
         applyAffoTextColor(el, cfg.fontConfig && cfg.fontConfig.fontColor);
       }
     }
@@ -2219,7 +2235,7 @@
   }
 
   function* discoverInlineBatchSources(batch) {
-    // x.com's hybrid selectors overlap; retain their independent routing.
+    // X uses panel-specific selectors instead of walker markers.
     if (isXCom) return;
     var roots = new Map();
     for (var group of batch.groups) {
@@ -2278,7 +2294,7 @@
           if (!group.repairOnly || inlineTypographyNeedsRepair(el, group.cfg, group.fontType)) {
             state.queued.add(el);
             group.targets.push(el);
-            group.boldness.push(getTmiElementBoldness(el));
+            group.boldness.push(group.cfg.inlineEffectiveWeight !== null && getTmiElementBoldness(el));
           }
           if (group.repairOnly) state.checked.add(el);
         }
@@ -2322,7 +2338,7 @@
   }
 
   function applyTmiProtection(el, cfg, isBold) {
-    if (isBold === undefined) isBold = getTmiElementBoldness(el);
+    if (isBold === undefined && cfg.inlineEffectiveWeight !== null) isBold = getTmiElementBoldness(el);
 
     // Resolve bold overrides before writing so recovery never temporarily
     // replaces an already-correct bold weight or variation setting.
@@ -2566,9 +2582,11 @@
       if (fontType === 'body') {
         // Apply to the body scope and eligible descendants. ChatGPT uses its
         // stable message roots so application chrome and the composer stay out.
-        var bodyElements = document.querySelectorAll(getBodyGeneralSelector());
+        var bodySelector = getBodyGeneralSelector();
+        var bodyElements = document.querySelectorAll(bodySelector);
         bodyElements.forEach(function (el) {
-          applyAffoProtection(el, cssPropsObject);
+          if (!isInlineBodyTarget(el, bodySelector)) return;
+          applyAffoProtection(el, cssPropsObject, null, inlineConfig.comparison.normal);
           applyAffoTextColor(el, fontConfig.fontColor);
         });
         // Override bold elements to preserve visual boldness in the custom font
@@ -2633,13 +2651,14 @@
     var samples = [];
     function addSample(el) {
       if (!el || !el.style || samples.indexOf(el) !== -1) return;
+      if (fontType === 'body' && !isInlineBodyTarget(el, selector)) return;
       if (fontType !== 'body' && el.closest && el.closest('h1, h2, h3, h4, h5, h6')) return;
       if (usesHybridInlineTmiSelectors() && fontType !== 'body' && !isHybridInlineTarget(el, fontType, selector)) return;
       samples.push(el);
     }
     try {
       if (fontType === 'body' && !isChatGpt) addSample(document.body);
-      addSample(document.querySelector(usesHybridInlineTmiSelectors() && fontType !== 'body'
+      addSample(document.querySelector(usesHybridInlineTmiSelectors()
         ? ':is(' + selector + ')[data-affo-protected]' : selector));
       if (document.elementFromPoint) {
         var viewportElement = document.elementFromPoint(
@@ -2690,7 +2709,11 @@
   }
 
   function inlineElementNeedsRepair(el, cfg, fontType) {
-    return inlineTypographyNeedsRepair(el, cfg, fontType) || inlineFontSizeNeedsRepair(el, cfg);
+    if (inlineTypographyNeedsRepair(el, cfg, fontType)) return true;
+    // Structural Body targets can supply inherited typography without an
+    // independent scale marker. Use the same eligibility as the size writer.
+    if (isXCom && fontType === 'body' && cfg.comparison.scale && !isBodyFontSizeScaleTarget(el)) return false;
+    return inlineFontSizeNeedsRepair(el, cfg);
   }
 
   function inlineTypeNeedsRepair(fontType, cfg) {
@@ -2732,9 +2755,11 @@
       }
       if (verifyFirst && !inlineTypeNeedsRepair(ft, cfg)) continue;
       if (ft === 'body') {
-        var elements = document.querySelectorAll(getAffoSelector(ft));
+        var bodySelector = isXCom ? getBodyGeneralSelector() : getAffoSelector(ft);
+        var elements = document.querySelectorAll(bodySelector);
         elements.forEach(function (el) {
-          applyAffoProtection(el, cfg.cssPropsObject);
+          if (!isInlineBodyTarget(el, bodySelector)) return;
+          applyAffoProtection(el, cfg.cssPropsObject, null, cfg.comparison.normal);
           applyAffoTextColor(el, cfg.fontConfig && cfg.fontConfig.fontColor);
         });
         await applyInlineFontSizeScale(cfg, ft);
@@ -3128,7 +3153,17 @@
   } : null;
 
   function getHybridSelector(fontType) {
-    if (hybridSelectors[fontType]) return hybridSelectors[fontType];
+    if (hybridSelectors[fontType]) {
+      // Resolve overlap from the saved panels, independent of font readiness
+      // and polling order. Use the same ownership for scaling and recovery.
+      var selector = hybridSelectors[fontType];
+      var entry = lastReappliedEntry;
+      if (!entry || fontType === 'mono' || !shouldUseInlineApply()) return selector;
+      var reserved = [];
+      if (hasMeaningfulFontConfig(entry.mono)) reserved.push(hybridSelectors.mono, 'code *', 'pre *');
+      if (fontType === 'sans' && hasMeaningfulFontConfig(entry.serif)) reserved.push(hybridSelectors.serif);
+      return reserved.length ? ':is(' + selector + '):not(' + reserved.join(', ') + ')' : selector;
+    }
     // Fallback to marked elements
     return `[data-affo-font-type="${fontType}"]`;
   }
@@ -3621,9 +3656,10 @@
       }
 
       function notifyCustomFontLoaded(successCount) {
-        // For x.com with inline apply, trigger style re-application after font loading
-        if (!shouldUseInlineApply() || successCount <= 0) return;
-        debugLog(`[AFFO Content] Custom font ${fontName} loaded (${successCount} variants), triggering style re-application for x.com`);
+        // On X the normal apply already waits for the face. Late/deferred
+        // variants join document.fonts and render under the same family.
+        if (isXCom || !shouldUseInlineApply() || successCount <= 0) return;
+        debugLog(`[AFFO Content] Custom font ${fontName} loaded (${successCount} variants), triggering inline style re-application`);
 
         // Check if fonts are actually available in document.fonts
         try {
@@ -5302,6 +5338,17 @@
   function reapplyStoredFontsFromEntry(entry, options) {
     try {
       if (!(options && options.skipDuplicateCheck) && shouldSkipDuplicateEntryReapply(entry, 'stored-font entry')) return;
+      // A panel entering or leaving X can transfer ownership of existing
+      // nodes. Remove previous axes and scale markers before reassigning them.
+      if (lastReappliedEntry && usesHybridInlineTmiSelectors() &&
+          ['serif', 'sans', 'mono'].some(function (type) {
+            return hasMeaningfulFontConfig(lastReappliedEntry[type]) !== hasMeaningfulFontConfig(entry[type]);
+          })) {
+        inlineConfigs = {};
+        cleanupSharedInlineInfra();
+        clearAllFontSizeScales();
+        restoreProtectedInlineStyles();
+      }
       lastReappliedEntry = entry || null;
       syncSrouletteCssTrackingForEntry(entry);
       syncObservedTmiCssTypesFromEntry(entry);
@@ -5326,9 +5373,10 @@
     }
   }
 
-  // Listen for custom font loaded events to re-apply styles on x.com
+  // Listen for custom font loaded events on other inline domains.
   try {
     document.addEventListener('affo-custom-font-loaded', function (event) {
+      if (isXCom) return;
       debugLog(`[AFFO Content] Custom font loaded event received:`, event.detail.fontName);
 
       function reapplyCustomFontEntry(entry) {

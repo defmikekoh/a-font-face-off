@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const acorn = require('acorn');
 const source = fs.readFileSync(require.resolve('../src/content.js'), 'utf8');
-const names = new Set(['elementHasOwnText', 'isHybridInlineTarget', 'filterInlineTmiTargets', 'getInlineMutationRoot', 'getHybridMutationSelector']);
+const names = new Set(['getHybridSelector', 'isInlineBodyTarget', 'elementHasOwnText', 'isHybridInlineTarget', 'filterInlineTmiTargets', 'getInlineMutationRoot', 'getHybridMutationSelector']);
 const functions = [];
 function collect(node) {
     if (!node || typeof node !== 'object') return;
@@ -26,7 +26,9 @@ function node({ tag = 'DIV', text = '', children = [], matches = true, guarded =
 }
 function harness() {
     const context = vm.createContext({
-        usesHybridInlineTmiSelectors: () => true,
+        usesHybridInlineTmiSelectors: () => true, isXCom: true, document: { body: {} },
+        hybridSelectors: { serif: 'article span, p', sans: 'span, div, p', mono: 'code, pre' },
+        lastReappliedEntry: {}, hasMeaningfulFontConfig: Boolean, shouldUseInlineApply: () => true,
         getAffoSelector: type => type,
         INLINE_MEANINGFUL_IGNORE_TAGS: { SCRIPT: true, STYLE: true },
         inlineConfigs: { sans: {} }, fontSizeScaleConfigs: {},
@@ -64,4 +66,49 @@ test('new short text and unmatched links revisit the nearest active candidate', 
     h.inlineConfigs = {};
     h.fontSizeScaleConfigs = { sans: {} };
     assert.equal(h.getInlineMutationRoot(link, h.getHybridMutationSelector()), wrapper, 'Scale-only recovery still gets dynamic roots');
+});
+
+test('X reserves overlapping targets before panels finish loading and releases them on removal', () => {
+    const h = harness();
+    h.lastReappliedEntry = { sans: {}, serif: {}, mono: {} };
+    assert.equal(h.getHybridSelector('mono'), 'code, pre');
+    assert.equal(h.getHybridSelector('serif'), ':is(article span, p):not(code, pre, code *, pre *)');
+    assert.equal(h.getHybridSelector('sans'), ':is(span, div, p):not(code, pre, code *, pre *, article span, p)');
+    h.lastReappliedEntry = { sans: {} };
+    assert.equal(h.getHybridSelector('sans'), 'span, div, p');
+});
+
+test('Body keeps text, line boxes and inherited targets while skipping layout and icons', () => {
+    const h = harness();
+    h.inlineConfigs = { body: {} };
+    const label = node({ tag: 'SPAN' });
+    const wrapper = node({ children: [label] });
+    assert.equal(h.isInlineBodyTarget(wrapper, 'body *'), false);
+    assert.equal(h.isInlineBodyTarget(label, 'body *'), false);
+    const text = { nodeType: 3, parentElement: label, nodeValue: '1' };
+    label.childNodes.push(text);
+    assert.equal(h.getInlineMutationRoot(text, ''), label);
+    assert.equal(h.isInlineBodyTarget(label, 'body *'), true);
+    assert.equal(h.isInlineBodyTarget(node({ tag: 'P', children: [label] }), 'body *'), true);
+    assert.equal(h.isInlineBodyTarget(node({ children: [node({ matches: false })] }), 'body *'), true);
+    assert.equal(h.isInlineBodyTarget(node({ tag: 'SVG' }), 'body *'), false);
+    h.isXCom = false;
+    assert.equal(h.isInlineBodyTarget(wrapper, 'body *'), true);
+});
+
+test('custom face completion on X leaves application to font readiness', () => {
+    const start = source.indexOf('      function notifyCustomFontLoaded(');
+    const end = source.indexOf('      function loadCustomFontFaceJob(', start);
+    assert.ok(start > 0 && end > start);
+    let reads = 0;
+    const context = vm.createContext({
+        isXCom: true, shouldUseInlineApply: () => true, fontName: 'Andika', debugLog() {},
+        document: { fonts: { get ready() { reads++; return { then() {} }; } } },
+    });
+    vm.runInContext(source.slice(start, end), context);
+    context.notifyCustomFontLoaded(1);
+    assert.equal(reads, 0);
+    context.isXCom = false;
+    context.notifyCustomFontLoaded(1);
+    assert.equal(reads, 1);
 });

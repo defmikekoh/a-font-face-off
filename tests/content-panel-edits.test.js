@@ -43,6 +43,7 @@ test('storage edits filter the walker and apply work, while forced refreshes sti
         clearFontSizeScalesNotInEntry() {},
         hasMeaningfulFontConfig: Boolean,
         shouldUseInlineApply: () => true,
+        usesHybridInlineTmiSelectors: () => false,
         isResolvedSrouletteCssTarget: () => false,
         hasFontSizeScale: () => false,
         inlineConfigs: { serif: { fontConfig: { fontName: 'Georgia' } }, sans: { fontConfig: { fontName: 'Arial' } } },
@@ -58,6 +59,18 @@ test('storage edits filter the walker and apply work, while forced refreshes sti
     calls.length = 0;
     context.reapplyStoredFontsFromEntry(entry);
     assert.deepEqual(calls, [['serif', 'sans'], 'serif', 'sans']);
+
+    // Dropping Serif transfers article spans to the unchanged Sans panel.
+    calls.length = 0;
+    Object.assign(context, {
+        usesHybridInlineTmiSelectors: () => true,
+        cleanupSharedInlineInfra: () => calls.push('stop'),
+        clearAllFontSizeScales: () => calls.push('scales'),
+        restoreProtectedInlineStyles: () => calls.push('restore'),
+    });
+    context.inlineConfigs.sans.fontConfig = entry.sans;
+    context.reapplyStoredFontsFromEntry({ sans: entry.sans }, { storageEdit: true });
+    assert.deepEqual(calls, ['stop', 'scales', 'restore', ['sans'], 'sans']);
 });
 
 test('compatible edits update only changed declaration blocks and retain important priority', () => {

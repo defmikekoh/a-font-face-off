@@ -135,3 +135,16 @@ test('focus while hidden is ignored, and cleanup prevents polling resumption', (
     assert.equal(h.context.sharedInlineTimers.length, 0);
     assert.equal(h.timers.size, 0);
 });
+
+test('X ignores captured control focus but resumes on window focus and visibility', () => {
+    const h = harness();
+    h.context.isXCom = true;
+    const focus = target => h.listeners.get('focus').forEach(fn => fn({ target }));
+    focus({});
+    assert.equal(h.checks.length, 0);
+    focus(h.context.window);
+    assert.equal(h.checks.length, 1);
+    h.visibility(true);
+    h.visibility(false);
+    assert.equal(h.checks.length, 2);
+});

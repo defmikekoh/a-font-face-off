@@ -542,3 +542,22 @@ test('hiding a tab wakes a pending animation chunk and completes through message
     assert.equal(await promise, 9);
     assert.equal(h.context.pendingInlineWorkChunk, null);
 });
+
+test('plain TMI fonts do not read computed boldness', async () => {
+    const h = queuedHarness();
+    h.cfg.inlineEffectiveWeight = null;
+    const done = h.context.applyTmiProtectionToElements(h.elements, h.cfg, 'sans');
+    while (h.timers.size) h.flush();
+    assert.equal(await done, h.elements.length);
+    assert.ok(h.events.every(event => event.startsWith('write:')));
+});
+
+test('X Body polling only expects size markers on actual scale targets', () => {
+    const context = harness({ isXCom: true, isBodyFontSizeScaleTarget: () => false });
+    context.inlineTypographyNeedsRepair = () => false;
+    context.inlineFontSizeNeedsRepair = () => true;
+    const cfg = { comparison: { scale: {} } };
+    assert.equal(context.inlineElementNeedsRepair({}, cfg, 'body'), false);
+    context.isBodyFontSizeScaleTarget = () => true;
+    assert.equal(context.inlineElementNeedsRepair({}, cfg, 'body'), true);
+});
