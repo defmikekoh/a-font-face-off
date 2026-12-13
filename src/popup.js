@@ -1,4 +1,4 @@
-/* global affoFindFamilyMetadata, affoBuildCss2EntryFromFamily, AFFOMessaging */
+/* global AFFOAxisOverrides, affoFindFamilyMetadata, affoBuildCss2EntryFromFamily, AFFOMessaging */
 // Dev-mode logging: build step sets AFFO_DEBUG = false for production
 var AFFO_DEBUG = true;
 function affoDebugLog() {
@@ -880,33 +880,9 @@ const FACEOFF_PAGE_FONT_DRAFT_MAX_AGE_MS = 2 * 60 * 1000;
 const ephemeralPageFontNames = new Set();
 let pendingFaceoffPageFontDraft = null;
 
-// Axis metadata for custom variable fonts, populated from affoCustomFontAxes storage.
-// Format: { fontName: { axes: ['wght', ...], defaults: { wght: 400 }, ranges: { wght: { min, max } } } }
-let CUSTOM_FONT_AXES = {};
+// Family-specific manual slider limits, separate from discovered metadata.
+let CUSTOM_FONT_AXES = Object.create(null);
 let localFontMetadata = {};
-
-// Convert affoCustomFontAxes storage format to internal CUSTOM_FONT_AXES format.
-// Storage: { "Font Name": [{ tag, min, max, defaultValue }] }
-// Internal: { "Font Name": { axes: ['wght'], defaults: { wght: 400 }, ranges: { wght: [100, 900] } } }
-// Ranges use [min, max] array format to match getOrCreateFontDefinition / slider code.
-function buildCustomFontAxes(stored) {
-    const result = {};
-    if (!stored || typeof stored !== 'object') return result;
-    for (const [fontName, axesList] of Object.entries(stored)) {
-        if (!Array.isArray(axesList)) continue;
-        const axes = [];
-        const defaults = {};
-        const ranges = {};
-        for (const axis of axesList) {
-            if (!axis.tag) continue;
-            axes.push(axis.tag);
-            defaults[axis.tag] = axis.defaultValue;
-            ranges[axis.tag] = [axis.min, axis.max];
-        }
-        if (axes.length > 0) result[fontName] = { axes, defaults, ranges };
-    }
-    return result;
-}
 
 function getLocalFontsFromStorageValue(value) {
     if (globalThis.AFFOLocalFontUtils && typeof AFFOLocalFontUtils.normalizeLocalFonts === 'function') {
@@ -934,10 +910,9 @@ function rememberLocalFontName(fontName) {
     if (!fontName || String(fontName).toLowerCase() === 'default') return;
     if (hasCustomFontFaceDefinition(fontName)) return;
     if (!LOCAL_FONTS.includes(fontName)) LOCAL_FONTS.push(fontName);
-    const local = localFontMetadata[fontName];
-    fontDefinitions[fontName] = {
-        ...axisControls(CUSTOM_FONT_AXES[fontName] || local), instances: local?.instances || [], fontSource: 'local'
-    };
+    const definition = { ...axisControls(CUSTOM_FONT_AXES[fontName]), instances: [], fontSource: 'local' };
+    if (Object.hasOwn(localFontMetadata, fontName)) mergeDiscoveredAxes(definition, localFontMetadata[fontName]);
+    fontDefinitions[fontName] = definition;
 }
 
 function shouldMarkFontAsLocal(fontName, config) {
@@ -955,18 +930,7 @@ async function ensureCustomFontsLoaded() {
                     browser.runtime.sendMessage({ type: 'affoCatalog' })
                 ]);
 
-                // Load custom font axes from storage (fall back to starter file)
-                let axesData = stored.affoCustomFontAxes;
-                if (!axesData || typeof axesData !== 'object' || Object.keys(axesData).length === 0) {
-                    try {
-                        const axesUrl = browser.runtime.getURL('custom-fonts-axes-starter.json');
-                        const axesResponse = await fetch(axesUrl);
-                        axesData = await axesResponse.json();
-                    } catch (_e) {
-                        axesData = {};
-                    }
-                }
-                CUSTOM_FONT_AXES = buildCustomFontAxes(axesData);
+                CUSTOM_FONT_AXES = AFFOAxisOverrides.definitions(stored.affoCustomFontAxes);
 
                 CUSTOM_FONTS = catalog.map(entry => entry.name);
                 fontDefinitions = Object.fromEntries(catalog.map(({ name, tags }) => [

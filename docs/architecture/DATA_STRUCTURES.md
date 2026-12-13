@@ -146,7 +146,7 @@ and are excluded from local-storage exports and cloud sync.
 | `gfMetadataTimestamp` | Timestamp for metadata cache age checks | `1699999999999` |
 | `gfFamilyListCache` | Cached Google Fonts family names for popup picker hydration without loading full axis metadata | `["Inter", "Roboto"]` |
 | `gfFamilyListTimestamp` | Timestamp for family-list cache age checks | `1699999999999` |
-| `affoCustomFontAxes` | Family-specific axis metadata for custom and local fonts, synced as `custom-font-axes.json` | `{"Example": [{"tag":"wght","min":100,"max":900,"defaultValue":400}]}` |
+| `affoCustomFontAxes` | Manual slider overrides for custom and local fonts, synced as `custom-font-axes.json` | `{"Example": [{"tag":"wght","min":100,"max":900,"defaultValue":400}]}` |
 | `affoLocalFontMetadata` | Device-only map of selected local families to parsed metadata | `{ "Example": { axes, defaults, ranges, instances? } }` |
 | `affoLocalFonts` | User-managed local desktop font family names | `["Iowan Old Style", "Aptos"]` |
 | `affoCustomFontsCss` | Custom font @font-face CSS override | `"@font-face { ... }"` |
@@ -369,7 +369,9 @@ User-managed local desktop font family names from `affoLocalFonts`. These appear
 
 ### fontDefinitions (popup.js)
 
-Map of custom and local family names to definitions. The popup reads overrides from `affoCustomFontAxes` (initially `custom-fonts-axes-starter.json`). In Settings → Custom CSS, selecting a font file stages its `fvar` metadata for the selected saved local family. Save writes the edited metadata. The file itself stays in memory.
+Map of custom and local family names to definitions. Missing or empty `affoCustomFontAxes` means there are no manual overrides. The popup merges valid overrides by exact family name and case-sensitive tag for both sources. Missing tags, named instances and their coordinates come from detection. The manual JSON does not store the selected slider values.
+
+In Settings → Custom CSS → Custom Font Axis Overrides, reading a file stages its metadata for a saved local family. Save stores that metadata in `affoLocalFontMetadata` on this device and the edited overrides in `affoCustomFontAxes`. The file itself stays in memory. Clearing overrides writes `{}` and leaves both the local metadata and the derived web catalog intact.
 
 For custom web fonts, the popup requests axes on selection. The background returns `{ axes, defaults, ranges, instances? }` across all faces. Each instance contains `{ name, coordinates, fontStyle? }`, where `coordinates` maps axis tags to numbers and `fontStyle` may be `"italic"`. The preferred face supplies defaults. Manual entries override detected ranges and defaults for matching tags. The popup adds slider steps and keeps the result in memory. Local families have `fontSource: "local"` in place of `fontFaceRule`.
 
@@ -396,6 +398,8 @@ The background owns the local IndexedDB database `affo-family-catalog`. Its
 | `index` | Catalog schema, extension version and ordered `entries`. Each entry has a family name, SHA-256 rule hash and file count. Optional `tags` hold discovered axes. An empty array identifies a verified static family. The `bundled` flag marks packaged results. A dirty flag marks an interrupted refresh. |
 | `rule:<name>` | All effective CSS rules for one family in source order. |
 | `axes:<name>` | Completed discovery results before manual overrides, including named instances when available. |
+
+The Settings comparison uses `affoCatalogFamily` with `metadataOnly: true` to read a saved axis record without retrieving CSS, fetching fonts or starting discovery. The response contains only `metadata`, which is null for an unchecked family. A verified static family has an empty axis list.
 
 The first lookup builds a missing, dirty or outdated catalog. Changes to
 `affoCustomFontsCss` trigger a refresh. Unchanged families keep their discovery

@@ -480,18 +480,83 @@ li button {
     box-sizing: border-box;
 }
 
-.axes-example {
-    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-    font-size: 12px;
-    line-height: 1.4;
-    background: var(--box-background);
-    color: var(--text-color);
-    border-radius: 4px;
-    padding: 8px 12px;
-    margin: 6px 0 10px;
-    overflow-x: auto;
+#axis-overrides .import-editor-actions {
+    flex-wrap: wrap;
+}
+
+#axis-overrides #import-axes {
+    flex-shrink: 0;
+}
+
+#axis-overrides textarea {
+    background: var(--tab-background);
+    min-width: 0;
+}
+
+#axis-inspector {
+    background: var(--tab-background);
+    padding: 12px;
+    border: 1px solid var(--primary-color);
+    border-radius: 6px;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+}
+
+#axis-inspector label {
+    font-weight: bold;
+}
+
+#axis-inspector p, #axis-instances, #axis-warnings {
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 8px 0;
+}
+
+#axis-comparison {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+#axis-comparison th, #axis-comparison td {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px 3px;
+    border-bottom: 1px solid var(--primary-color);
+}
+
+#axis-comparison th:first-child {
+    width: 5ch;
+    font-family: monospace;
     white-space: pre-wrap;
-    word-break: break-word;
+}
+
+#axis-instances summary {
+    cursor: pointer;
+}
+
+#axis-instances ul, #axis-warnings:not(:empty) {
+    padding-left: 12px;
+    max-height: 12em;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+#axis-warnings:not(:empty) {
+    border-left: 3px solid var(--secondary-color);
+}
+
+#copy-axes {
+    margin: 4px 0;
+    max-width: 100%;
+}
+
+#copy-axes:disabled {
+    opacity: .6;
+    cursor: default;
 }
 
 .editor-actions {
@@ -507,7 +572,7 @@ li button {
     display: none;
 }
 
-#local-axis-family {
+#axis-family, #local-axis-family {
     min-width: 0;
     flex: 1 1 160px;
     font: inherit;

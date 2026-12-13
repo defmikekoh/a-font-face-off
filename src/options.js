@@ -1,4 +1,4 @@
-/* global AFFOMessaging, AFFOPageFontUtils */
+/* global AFFOAxisOverrides, AFFOMessaging, AFFOPageFontUtils */
 /* Options page logic: manage known serif/sans lists and cloud sync (Google Drive / WebDAV) */
 (function(){
   const GDRIVE_AUTH_STATUS_KEY = 'affoGDriveAuthStatus';
@@ -332,7 +332,7 @@
         }
 
         // Load custom/local font settings when switching to that tab
-        if (tab.id === 'customTab') { loadLocalFonts(); loadCustomCss(); loadCustomAxes(); }
+        if (tab.id === 'customTab') { loadCustomCss(); loadCustomAxes(); }
       });
     });
   }
@@ -351,6 +351,7 @@
   // Scans are user-initiated. Only metadata for saved families leaves
   // this page, and it stays in device-local storage.
   let localMetadata = {};
+  const stagedAxisFiles = new Map();
   const scannedFonts = new Map();
 
   async function scanFonts(getFonts) {
@@ -442,14 +443,10 @@
         status.textContent = 'No readable variable axes in this file.';
         return;
       }
-      const editor = document.getElementById('custom-axes-editor');
-      const { data } = validateAxesJson(editor.value);
-      const axes = metadata.axes.map(tag => ({
-        tag, min: metadata.ranges[tag][0], max: metadata.ranges[tag][1], defaultValue: metadata.defaults[tag]
-      }));
-      editor.value = JSON.stringify({ ...data, [family]: axes }, null, 2);
-      localMetadata[family] = AFFOPageFontUtils.combineFaces([metadata]);
-      status.textContent = `Read ${axes.length} axes for ${family}. Review and save to apply.`;
+      const count = copyDetectedAxes(family, metadata);
+      stagedAxisFiles.set(family, AFFOPageFontUtils.combineFaces([metadata]));
+      refreshAxisFamilies(family);
+      status.textContent = `Read ${metadata.axes.length} axes for ${family}. Added ${count} to the editor. Save to apply.`;
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -474,10 +471,12 @@
     const status = document.getElementById('local-fonts-status');
     const fonts = normalizeLocalFontsInput(editor.value);
     const saved = new Set(fonts);
+    for (const name of stagedAxisFiles.keys()) if (!saved.has(name)) stagedAxisFiles.delete(name);
     localMetadata = Object.fromEntries(Object.entries(localMetadata).filter(([name]) => saved.has(name)));
     await browser.storage.local.set({ affoLocalFonts: fonts, affoLocalFontMetadata: localMetadata });
     editor.value = toTextarea(fonts);
     updateLocalAxisFamilies(fonts);
+    refreshAxisFamilies();
     status.textContent = 'Saved!';
     setTimeout(() => { status.textContent = ''; }, 2000);
   }
@@ -741,6 +740,7 @@
     const status = document.getElementById('css-status');
     const cssText = editor.value;
     await browser.storage.local.set({ affoCustomFontsCss: cssText });
+    refreshAxisFamilies();
     status.textContent = 'Saved!';
     setTimeout(() => { status.textContent = ''; }, 2000);
   }
@@ -754,6 +754,7 @@
       const cssText = await response.text();
       editor.value = cssText;
       await browser.storage.local.set({ affoCustomFontsCss: cssText });
+      refreshAxisFamilies();
       status.textContent = 'Reset to default!';
       setTimeout(() => { status.textContent = ''; }, 2000);
     } catch (e) {
@@ -772,6 +773,7 @@
       const cssText = await readFileAsText(file);
       editor.value = cssText;
       await browser.storage.local.set({ affoCustomFontsCss: cssText });
+      refreshAxisFamilies();
       customCssLoaded = true;
       status.textContent = `Imported ${file.name}`;
       setTimeout(() => { status.textContent = ''; }, 2500);
@@ -804,91 +806,199 @@
     }
   }
 
-  // Custom Font Axes editor
-  let customAxesLoaded = false;
+  // The inspector reads the catalog, never font rules or files. Keep the
+  // draft separate from discovery, including across refreshes and tab changes.
+  const axisEditor = document.getElementById('custom-axes-editor');
+  const axisFamily = document.getElementById('axis-family');
+  const copyAxes = document.getElementById('copy-axes');
+  const axisSource = document.getElementById('axis-source');
+  const axisTable = document.getElementById('axis-comparison');
+  const instances = document.getElementById('axis-instances');
+  const axisWarnings = document.getElementById('axis-warnings');
+  let axisFamilies = new Map();
+  let axisRequest = 0;
+  let catalogRequest = 0;
 
-  async function loadCustomAxes() {
-    if (customAxesLoaded) return;
-    const editor = document.getElementById('custom-axes-editor');
-    const stored = await browser.storage.local.get('affoCustomFontAxes');
-    let axesData = stored.affoCustomFontAxes;
-    if (!axesData || typeof axesData !== 'object' || Object.keys(axesData).length === 0) {
-      try {
-        const response = await fetch(browser.runtime.getURL('custom-fonts-axes-starter.json'));
-        axesData = await response.json();
-      } catch (_e) {
-        axesData = {};
-      }
-    }
-    editor.value = Object.keys(axesData).length > 0 ? JSON.stringify(axesData, null, 2) : '';
-    customAxesLoaded = true;
+  function fillEditor(data) {
+    axisEditor.value = Object.keys(data).length ? JSON.stringify(data, null, 2) : '';
   }
 
-  function validateAxesJson(text) {
-    if (!text.trim()) return { valid: true, data: {} };
-    const data = JSON.parse(text);
-    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-      throw new Error('Must be a JSON object (font name → axes array)');
-    }
-    for (const [fontName, axes] of Object.entries(data)) {
-      if (!Array.isArray(axes)) throw new Error(`"${fontName}" must map to an array of axes`);
-      for (const axis of axes) {
-        if (!axis.tag || typeof axis.tag !== 'string') throw new Error(`Axis in "${fontName}" missing "tag" string`);
-        if (typeof axis.min !== 'number') throw new Error(`Axis "${axis.tag}" in "${fontName}" missing numeric "min"`);
-        if (typeof axis.max !== 'number') throw new Error(`Axis "${axis.tag}" in "${fontName}" missing numeric "max"`);
-        if (typeof axis.defaultValue !== 'number') throw new Error(`Axis "${axis.tag}" in "${fontName}" missing numeric "defaultValue"`);
+  async function loadCustomAxes() {
+    await loadLocalFonts();
+    if (axisEditor.disabled) {
+      const stored = await browser.storage.local.get('affoCustomFontAxes');
+      fillEditor(stored.affoCustomFontAxes || {});
+      axisEditor.disabled = false;
+      for (const id of ['save-axes', 'reset-axes', 'import-axes', 'read-local-axes']) {
+        document.getElementById(id).disabled = false;
       }
+      await refreshAxisFamilies(Object.keys(stored.affoCustomFontAxes || {})[0]);
+      return;
     }
-    return { valid: true, data };
+    await refreshAxisFamilies();
+  }
+
+  async function refreshAxisFamilies(preferred = axisFamily.value) {
+    const request = ++catalogRequest;
+    copyAxes.disabled = true;
+    try {
+      const catalog = await browser.runtime.sendMessage({ type: 'affoCatalog' });
+      if (request !== catalogRequest) return;
+      axisFamilies = new Map(catalog.map(entry => [entry.name, entry]));
+      // A web rule takes precedence over a local family of the same name.
+      for (const option of document.getElementById('local-axis-family').options) {
+        const name = option.value;
+        const metadata = stagedAxisFiles.get(name) || localMetadata[name];
+        if (!axisFamilies.has(name)) axisFamilies.set(name, { name, local: true, metadata, tags: metadata?.axes });
+      }
+      const sorted = [...axisFamilies.values()].sort((a, b) => a.name.localeCompare(b.name));
+      axisFamily.replaceChildren(...sorted.map(({ name, local, tags }) =>
+        new window.Option(name + (local ? ' · Local' : ' · Web') + (tags?.length ? ' · ' + tags.join(', ') : ''), name)));
+      axisFamily.value = axisFamilies.has(preferred) ? preferred :
+        sorted.find(entry => entry.tags?.length)?.name || sorted[0]?.name || '';
+      await compareAxes();
+    } catch (error) {
+      if (request === catalogRequest) axisSource.textContent = 'Could not load saved axes. ' + error.message;
+    }
+  }
+
+  function drawAxes(entry, overrides) {
+    const metadata = entry?.metadata;
+    const detected = metadata ? AFFOAxisOverrides.detectedAxes(metadata) : [];
+    const tags = new Set([...detected, ...overrides].map(axis => axis.tag));
+    const format = axis => axis ? `${axis.min}–${axis.max} (default ${axis.defaultValue})` : '—';
+    const body = axisTable.tBodies[0];
+    body.replaceChildren();
+    for (const tag of tags) {
+      const row = body.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = tag;
+      row.append(heading);
+      row.insertCell().textContent = format(detected.find(axis => axis.tag === tag));
+      row.insertCell().textContent = format(overrides.find(axis => axis.tag === tag));
+    }
+    axisTable.hidden = !tags.size;
+    const presets = metadata?.instances || [];
+    instances.hidden = !presets.length;
+    instances.querySelector('summary').textContent = 'Named instances (' + presets.length + ')';
+    instances.querySelector('ul').replaceChildren(...presets.map(preset => {
+      const item = document.createElement('li');
+      const values = Object.entries(preset.coordinates).map(([tag, value]) => tag + ' ' + value);
+      item.textContent = preset.name + (preset.fontStyle === 'italic' ? ' (italic)' : '') + ' · ' + values.join(', ');
+      return item;
+    }));
+    copyAxes.disabled = !detected.some(axis => !overrides.some(item => item.tag === axis.tag));
+    if (!entry) axisSource.textContent = 'Add a custom or local font to inspect its axes.';
+    else if (!metadata) axisSource.textContent = entry.local
+      ? 'No saved detection. Read the local font file to see its axes.'
+      : 'No saved detection. Select the font or run Check custom fonts in the picker, then refresh.';
+    else if (!detected.length) axisSource.textContent = 'No variable axes detected.';
+    else axisSource.textContent = entry.bundled ? 'Bundled font metadata' : 'Detected ranges and defaults';
+  }
+
+  async function compareAxes() {
+    const request = ++axisRequest;
+    const selected = axisFamily.value;
+    const entry = axisFamilies.get(selected);
+    let draft;
+    try {
+      draft = AFFOAxisOverrides.parse(axisEditor.value);
+      axisEditor.removeAttribute('aria-invalid');
+    } catch (error) {
+      axisEditor.setAttribute('aria-invalid', 'true');
+      axisWarnings.textContent = error.message;
+      drawAxes(entry, []);
+      copyAxes.disabled = true;
+      return;
+    }
+    const messages = [];
+    axisWarnings.replaceChildren();
+    copyAxes.disabled = true;
+    axisTable.hidden = instances.hidden = true;
+    axisSource.textContent = 'Reading saved axes…';
+    // Check every edited family, including those outside the selected row.
+    for (const name of new Set([selected, ...Object.keys(draft)])) {
+      const family = axisFamilies.get(name);
+      if (family?.tags && !family.local && !family.metadata) {
+        try {
+          const result = await browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName: name, metadataOnly: true });
+          if (request !== axisRequest) return;
+          family.metadata = result?.metadata;
+        } catch (_) {
+          if (request !== axisRequest) return;
+          messages.push('Could not read saved axes for ' + name + '.');
+        }
+      }
+      const list = Object.hasOwn(draft, name) ? draft[name] : [];
+      if (name === selected) drawAxes(entry, list);
+      if (list.length && !family) messages.push(name + ' is not a saved custom or local family.');
+      else messages.push(...AFFOAxisOverrides.warnings(name, list, family?.metadata));
+    }
+    for (const message of messages) {
+      const line = document.createElement('div');
+      line.textContent = message;
+      axisWarnings.append(line);
+    }
+  }
+
+  function copyDetectedAxes(family, metadata) {
+    const draft = AFFOAxisOverrides.parse(axisEditor.value);
+    const current = Object.hasOwn(draft, family) ? draft[family] : [];
+    const missing = AFFOAxisOverrides.detectedAxes(metadata).filter(axis => !current.some(item => item.tag === axis.tag));
+    fillEditor({ ...draft, [family]: [...current, ...missing] });
+    return missing.length;
   }
 
   async function saveCustomAxes() {
-    const editor = document.getElementById('custom-axes-editor');
     const status = document.getElementById('axes-status');
     try {
-      const result = validateAxesJson(editor.value);
-      await browser.storage.local.set({ affoCustomFontAxes: result.data, affoLocalFontMetadata: localMetadata });
-      // Re-format the editor with pretty-printed JSON
-      if (Object.keys(result.data).length > 0) {
-        editor.value = JSON.stringify(result.data, null, 2);
+      const data = AFFOAxisOverrides.parse(axisEditor.value);
+      const updates = { affoCustomFontAxes: data };
+      const staged = new Map(stagedAxisFiles);
+      if (staged.size) {
+        const stored = await browser.storage.local.get('affoLocalFontMetadata');
+        updates.affoLocalFontMetadata = { ...stored.affoLocalFontMetadata, ...Object.fromEntries(staged) };
       }
+      await browser.storage.local.set(updates);
+      for (const [family, metadata] of staged) {
+        localMetadata[family] = metadata;
+        if (stagedAxisFiles.get(family) === metadata) stagedAxisFiles.delete(family);
+      }
+      fillEditor(data);
+      compareAxes();
       status.textContent = 'Saved!';
       setTimeout(() => { status.textContent = ''; }, 2000);
     } catch (e) {
       status.textContent = 'Error: ' + (e.message || e);
-      setTimeout(() => { status.textContent = ''; }, 4000);
     }
   }
 
   async function resetCustomAxes() {
-    if (!confirm('Reset custom font axes to the default starter content?')) return;
-    const editor = document.getElementById('custom-axes-editor');
+    if (!confirm('Clear all manual axis overrides? Detected axes will be kept.')) return;
     const status = document.getElementById('axes-status');
     try {
-      const response = await fetch(browser.runtime.getURL('custom-fonts-axes-starter.json'));
-      const axesData = await response.json();
-      editor.value = Object.keys(axesData).length > 0 ? JSON.stringify(axesData, null, 2) : '';
-      await browser.storage.local.set({ affoCustomFontAxes: axesData });
-      status.textContent = 'Reset to default!';
-      setTimeout(() => { status.textContent = ''; }, 2000);
+      await browser.storage.local.set({ affoCustomFontAxes: {} });
+      fillEditor({});
+      compareAxes();
+      status.textContent = 'Overrides cleared.';
     } catch (e) {
-      status.textContent = 'Failed to load default axes.';
+      status.textContent = 'Could not clear overrides. ' + e.message;
     }
   }
 
   async function importCustomAxesFile() {
     const input = document.getElementById('custom-axes-file-input');
-    const editor = document.getElementById('custom-axes-editor');
     const status = document.getElementById('axes-status');
     const file = input && input.files && input.files[0];
     if (!file) return;
 
     try {
       const axesText = await readFileAsText(file);
-      const result = validateAxesJson(axesText);
-      editor.value = Object.keys(result.data).length > 0 ? JSON.stringify(result.data, null, 2) : '';
-      await browser.storage.local.set({ affoCustomFontAxes: result.data });
-      customAxesLoaded = true;
+      const data = AFFOAxisOverrides.parse(axesText);
+      await browser.storage.local.set({ affoCustomFontAxes: data });
+      fillEditor(data);
+      compareAxes();
       status.textContent = `Imported ${file.name}`;
       setTimeout(() => { status.textContent = ''; }, 2500);
     } catch (e) {
@@ -900,13 +1010,11 @@
   }
 
   async function exportCustomAxesFile() {
-    const editor = document.getElementById('custom-axes-editor');
     const status = document.getElementById('axes-status');
     try {
-      await loadCustomAxes();
-      const result = validateAxesJson(editor.value);
-      const axesText = JSON.stringify(result.data, null, 2) + '\n';
-      editor.value = Object.keys(result.data).length > 0 ? JSON.stringify(result.data, null, 2) : '';
+      const data = AFFOAxisOverrides.parse(axisEditor.value);
+      const axesText = JSON.stringify(data, null, 2) + '\n';
+      fillEditor(data);
       const exportResult = await exportTextFile('custom-font-axes.json', axesText, 'application/json');
       if (exportResult === 'unsupported') {
         status.textContent = 'Export not supported here.';
@@ -1888,6 +1996,20 @@
       document.getElementById('custom-css-file-input').click();
     }, exportCustomCssFile);
     document.getElementById('custom-css-file-input').addEventListener('change', importCustomCssFile);
+    axisFamily.addEventListener('change', compareAxes);
+    document.getElementById('refresh-axes').addEventListener('click', () => refreshAxisFamilies());
+    axisEditor.addEventListener('input', () => {
+      document.getElementById('axes-status').textContent = '';
+      compareAxes();
+    });
+    copyAxes.addEventListener('click', () => {
+      const family = axisFamilies.get(axisFamily.value);
+      const count = copyDetectedAxes(family.name, family.metadata);
+      compareAxes();
+      document.getElementById('axes-status').textContent =
+        `Copied ${count} ${count === 1 ? 'axis' : 'axes'} for ${family.name}. Save to apply.`;
+      axisEditor.focus();
+    });
     document.getElementById('save-axes').addEventListener('click', saveCustomAxes);
     document.getElementById('reset-axes').addEventListener('click', resetCustomAxes);
     setupImportExportButton('import-axes', () => {

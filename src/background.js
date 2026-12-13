@@ -3358,7 +3358,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
     }
 
     if (msg.type === 'affoCatalog') return AFFOFontCatalog.list();
-    if (msg.type === 'affoCatalogFamily') return AFFOFontCatalog.lookup(msg.fontName);
+    if (msg.type === 'affoCatalogFamily') return AFFOFontCatalog.lookup(msg.fontName, { metadataOnly: msg.metadataOnly === true });
     if (msg.type === 'affoGoogleFamilyInfo') return AFFOBackgroundFontRuntime.getGoogleFamilyInfo(msg.fontName);
     if (msg.type === 'affoCustomFontAxes' || msg.type === 'affoGoogleFontInstances') {
       return scheduleInspection(() => inspectFamily(msg));

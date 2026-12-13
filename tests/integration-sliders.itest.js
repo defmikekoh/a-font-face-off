@@ -179,7 +179,7 @@ test('folder discovery, named instances, optical sizing and preview-only axis in
         const page = await driver.getCurrentUrl();
         await driver.get(options);
         await driver.executeScript("document.getElementById('customTab').click();");
-        await driver.wait(() => driver.executeScript("return !!document.getElementById('custom-axes-editor').value"), 5000);
+        await driver.wait(() => driver.executeScript("return !document.getElementById('custom-axes-editor').disabled"), 5000);
         await driver.executeScript(`
             const input = document.getElementById('local-folder');
             const transfer = new DataTransfer();
@@ -192,6 +192,9 @@ test('folder discovery, named instances, optical sizing and preview-only axis in
             for (const id of ['select-all-variable','add-local-selection','save-local-fonts']) document.getElementById(id).click();
         `);
         await driver.wait(() => driver.executeScript("return !!document.getElementById('local-fonts-status').textContent"), 5000);
+        await driver.executeScript(`return browser.storage.local.set({ affoCustomFontAxes: {
+            'Named VF': [{ tag: 'wght', min: 200, max: 800, defaultValue: 450 }]
+        } })`);
         await driver.get(page);
         await openPopup(driver);
         const result = await popupExec(driver, `return (async () => {
@@ -225,9 +228,13 @@ test('folder discovery, named instances, optical sizing and preview-only axis in
             find('.axis-cancel').click();
             const restored = style.fontVariationSettings;
             find('[data-control="optical-sizing"].axis-reset-btn').click();
-            return { name, preset, optical, middle, unchanged, applied, moving, restored, reset: buildPayload('top') };
+            const def = getEffectiveFontDefinition('Named VF');
+            return { name, preset, optical, middle, unchanged, applied, moving, restored, reset: buildPayload('top'),
+                ranges: def.ranges, defaults: def.defaults };
         })();`);
         assert.equal(result.name, 'Display Bold');
+        assert.deepEqual(result.ranges, { wght: [200, 800], opsz: [9, 100] });
+        assert.deepEqual(result.defaults, { wght: 450, opsz: 100 });
         assert.deepEqual(result.preset.variableAxes, { wght: 700, opsz: 72 });
         assert.equal(result.preset.fontOpticalSizing, 'none');
         assert.equal(result.optical, 'none');
@@ -237,6 +244,58 @@ test('folder discovery, named instances, optical sizing and preview-only axis in
         assert.ok(result.moving > 0);
         assert.match(result.restored, /"wght" 550/);
         assert.equal(result.reset.fontOpticalSizing, undefined);
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('Settings compares saved web axes, preserves edits on copy and accepts empty overrides', async () => {
+    const { driver, profileDir } = await setup();
+    try {
+        const data = require('./variable-font-fixture').buildNamedWoff2().toString('base64');
+        const weight = { tag: 'wght', min: 200, max: 1100, defaultValue: 450 };
+        const draft = { Example: [weight, { tag: 'GRAD', min: -1, max: 1, defaultValue: 0 }] };
+        await openPopup(driver);
+        const options = await popupExec(driver, `return browser.storage.local.set({
+            affoCustomFontsCss: '@font-face {font-family: Example; src:url("data:font/woff2;base64,${data}");}',
+            affoCustomFontAxes: ${JSON.stringify(draft)}
+        }).then(() => browser.runtime.getURL('options.html'));`);
+        await driver.wait(() => popupExec(driver, `return browser.runtime.sendMessage({type:'affoCatalog'})
+            .then(items => items.some(item => item.name === 'Example'))`), 5000);
+        const lookup = () => popupExec(driver, `return browser.runtime.sendMessage({
+            type:'affoCatalogFamily',fontName:'Example',metadataOnly:true})`);
+        assert.deepEqual(await lookup(), { metadata: null });
+        await popupExec(driver, "return browser.runtime.sendMessage({type:'affoCustomFontAxes',fontName:'Example'})");
+        const saved = await lookup();
+        assert.equal(saved.rule, undefined);
+        assert.deepEqual(saved.metadata.ranges.wght, [100, 1000]);
+        await closePopup(driver);
+        await driver.get(options);
+        const run = script => driver.executeScript(script);
+        const click = id => run(`document.getElementById('${id}').click()`);
+        const read = () => run("return browser.storage.local.get('affoCustomFontAxes').then(data=>data.affoCustomFontAxes)");
+        await click('customTab');
+        await driver.wait(() => run("return !document.getElementById('copy-axes').disabled"), 5000);
+        const snapshot = await run(`return ['axis-comparison','axis-warnings','axis-instances'].map(id=>document.getElementById(id).textContent)`);
+        assert.match(snapshot[0], /100–1000.*200–1100/);
+        assert.match(snapshot[1], /wght.*outside/);
+        assert.match(snapshot[1], /GRAD.*not detected/);
+        assert.match(snapshot[2], /Display Bold.*700/);
+        await click('copy-axes');
+        const updated = await run("return JSON.parse(document.getElementById('custom-axes-editor').value)");
+        assert.deepEqual(updated.Example, [...draft.Example, { tag: 'opsz', min: 9, max: 100, defaultValue: 100 }]);
+        assert.deepEqual(await read(), draft);
+        await run("document.getElementById('custom-axes-editor').value = '[]'");
+        await click('save-axes');
+        assert.match(await run("return document.getElementById('axes-status').textContent"), /Error/);
+        assert.deepEqual(await read(), draft);
+        await run("document.getElementById('custom-axes-editor').value = ''");
+        await click('save-axes');
+        await driver.wait(async () => Object.keys(await read()).length === 0, 5000);
+        await driver.navigate().refresh();
+        await click('customTab');
+        await driver.wait(() => run("return !document.getElementById('custom-axes-editor').disabled"), 5000);
+        assert.equal(await run("return document.getElementById('custom-axes-editor').value"), '');
     } finally {
         await teardown(driver, profileDir);
     }

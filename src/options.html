@@ -808,23 +808,37 @@
       <span id="css-status" class="status"></span>
     </div>
 
-    <div style="margin-top: 24px;">
-      <label style="font-size: 16px; font-weight: bold; color: var(--text-color);">Custom Font Axes</label>
-      <p class="description">The popup detects axes when you select a custom web font. Entries here override the detected ranges and defaults for the listed axes. For a saved local family, choose its font file to fill in the editor. Only axis metadata is saved when you click Save. The file stays on this device.</p>
+    <div id="axis-overrides" style="margin-top: 24px;">
+      <label for="custom-axes-editor" style="font-size: 16px; font-weight: bold; color: var(--text-color);">Custom Font Axis Overrides</label>
+      <p class="description">Leave the editor empty to use detected axes. A JSON entry changes only the listed sliders for that exact family name. It cannot add support for an axis to a font.</p>
+      <section id="axis-inspector" aria-label="Detected font axes">
+        <label for="axis-family">Compare detected axes with your overrides</label>
+        <div class="editor-actions">
+          <select id="axis-family"></select>
+          <button id="refresh-axes" type="button">Refresh</button>
+        </div>
+        <p id="axis-source" role="status"></p>
+        <table id="axis-comparison" hidden>
+          <thead><tr><th>Tag</th><th>Detected</th><th>Override</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <details id="axis-instances" hidden><summary></summary><ul></ul></details>
+        <button id="copy-axes" type="button" disabled>Copy detected axes to editor</button>
+      </section>
       <div class="editor-actions" id="local-axis-tools" hidden>
         <select id="local-axis-family" aria-label="Local font family"></select>
         <input id="local-axis-file" class="hidden-file-input" type="file" accept=".ttf,.otf,.woff,.woff2">
-        <button id="read-local-axes" class="import-css-button">Read axes from file</button>
+        <button id="read-local-axes" disabled class="import-css-button">Read axes from file</button>
       </div>
-      <p class="description">You can also enter axes by family name in JSON.</p>
-      <pre class="axes-example">{ "Lil Grotesk": [{ "tag": "wght", "min": 100, "max": 900, "defaultValue": 400 }] }</pre>
-      <textarea id="custom-axes-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder='{ "Font Name": [{ "tag": "wght", "min": 100, "max": 900, "defaultValue": 400 }] }'></textarea>
+      <p class="description">Copying fills missing tags and keeps your edits. Save to apply. Only overrides sync. Local files stay on this device.</p>
+      <div id="axis-warnings" role="status"></div>
+      <textarea id="custom-axes-editor" disabled aria-describedby="axis-warnings" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder='{ "Font Name": [{ "tag": "wght", "min": 100, "max": 900, "defaultValue": 400 }] }'></textarea>
       <div class="editor-actions import-editor-actions">
         <input id="custom-axes-file-input" class="hidden-file-input" type="file" accept=".json,application/json">
-        <button id="reset-axes" class="reset-css-button">Reset to Default</button>
+        <button id="reset-axes" disabled class="reset-css-button">Clear overrides</button>
         <span class="editor-action-spacer"></span>
-        <button id="import-axes" class="import-css-button" title="Tap to import. Long-press to export.">Import</button>
-        <button id="save-axes" class="save-button">Save</button>
+        <button id="import-axes" disabled class="import-css-button" title="Tap to import. Long-press to export.">Import</button>
+        <button id="save-axes" disabled class="save-button">Save</button>
       </div>
       <div class="editor-status-row">
         <span id="axes-status" class="status"></span>
@@ -1053,6 +1067,7 @@
   <script src="block-javascript-utils.js"></script>
   <script src="messaging-utils.js"></script>
   <script src="local-font-utils.js"></script>
+  <script src="axis-overrides.js"></script>
   <script src="font-face-utils.js"></script>
   <script src="vendor/brotli/decode.js"></script>
   <script src="page-font-utils.js"></script>

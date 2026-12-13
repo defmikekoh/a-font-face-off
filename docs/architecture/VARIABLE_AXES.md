@@ -8,6 +8,24 @@
 - When the registry is unavailable, known axes use preset steps. Unknown axes with small or fractional ranges use 0.01, others use 1. Controls allow continuous values when a step would round a default, endpoint or restored coordinate.
 - Only active axes appear in saved configurations. Explicit defaults remain visible in favorite names and previews. Restoration ignores unavailable tags and retains the other controls.
 
+## Custom Font Axis Overrides
+
+In Settings → Custom CSS, choose a family to compare detected ranges, defaults
+and named instances with the current JSON draft. Select a custom web font or
+use **Check custom fonts** in the picker to discover missing metadata, then
+press **Refresh** in Settings. Refresh keeps unsaved edits. **Copy detected
+axes to editor** adds missing tags only. Press **Save** to apply the edits.
+**Clear overrides** removes the manual entries for all families.
+
+The editor checks unique, case-sensitive four-character tags, finite numbers,
+strictly increasing bounds and a default inside the range. Invalid entries in
+older storage remain editable and are skipped when building controls. A
+narrower range or different default is allowed. Undetected tags and bounds
+outside a known range produce advisory warnings. Manual tags still appear in
+the picker and cannot add capabilities to a font. Unknown metadata is not
+evidence that an axis is unsupported. Google metadata and one-shot WhatFont
+drafts use their own definitions.
+
 ## Picker, presets and animation
 
 The picker loads the Google variable tag index on the first filter request. It combines exact, case-sensitive axis matching with case-insensitive family search. Custom and local definitions take precedence over Google metadata. Selecting a custom family or pressing **Check custom fonts** saves completed discovery in the local family catalog. Future picker sessions can filter by those tags without loading family CSS. Ordinary Google font selection looks up one family and uses the axis registry without constructing the filter index.

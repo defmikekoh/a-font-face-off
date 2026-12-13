@@ -134,12 +134,12 @@
       });
     }
 
-    function lookup(name, { inspection = false } = {}) {
+    function lookup(name, { inspection = false, metadataOnly = false } = {}) {
       return serialize(async () => {
         const entry = (await current()).entries.find(item => item.name === name);
         if (!entry) return null;
         const metadata = entry.tags ? await read('axes:' + name) : null;
-        if (inspection && metadata) return { metadata };
+        if (metadataOnly || (inspection && metadata)) return { metadata };
         const rule = await read('rule:' + name);
         return { rule, metadata, hash: entry.hash };
       });
