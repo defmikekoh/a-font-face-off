@@ -2803,7 +2803,7 @@ function arrayBufferToPageFontDataUrl(buffer, fontUrl) {
   return `data:${mimeType};base64,${btoa(parts.join(''))}`;
 }
 
-async function embedPageFontSource(rule) {
+async function readFontSource(rule, embed) {
   const urls = AFFOPageFontUtils.extractRemoteFontUrls(rule);
   for (const url of urls) {
     try {
@@ -2814,6 +2814,7 @@ async function embedPageFontSource(rule) {
         continue;
       }
       const fontDefinition = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(response.data);
+      if (!embed) return { fontDefinition };
       const dataUrl = arrayBufferToPageFontDataUrl(response.data, url);
       return {
         rule: AFFOPageFontUtils.replaceFontFaceUrl(rule, url, dataUrl),
@@ -2893,7 +2894,7 @@ async function prepareFaceoffPageFontDraft(msg, sender) {
   }
 
   const selectedRule = AFFOPageFontUtils.selectBestFontFaceRule(rules, msg.fontWeight, msg.fontStyle);
-  const embedded = await embedPageFontSource(selectedRule);
+  const embedded = await readFontSource(selectedRule, true);
   const fontDefinition = AFFOPageFontUtils.mergeAxisDefinitions(
     embedded.fontDefinition,
     AFFOPageFontUtils.buildFontFaceAxisDefinition(selectedRule)
@@ -2911,7 +2912,7 @@ async function prepareFaceoffPageFontDraft(msg, sender) {
     fontFaceRule: embedded.rule
   };
   const fontWeight = Number(msg.fontWeight);
-  if (Number.isFinite(fontWeight) && !Object.prototype.hasOwnProperty.call(variableAxes, 'wght')) {
+  if (msg.fontWeight != null && Number.isFinite(fontWeight) && fontWeight > 0) {
     config.fontWeight = fontWeight;
   }
   if (msg.fontStyle === 'italic') config.fontStyle = 'italic';
@@ -3082,6 +3083,15 @@ async function handleAffoRuntimeMessage(msg, sender) {
         fontName: msg.fontName,
         fontConfig: msg.fontConfig || {}
       });
+    }
+
+    if (msg.type === 'affoCustomFontAxes') {
+      const rules = String(msg.fontFaceRule || '').match(/@font-face\s*{[^}]*}/gi) || [];
+      const rule = AFFOPageFontUtils.selectBestFontFaceRule(rules, 400, 'normal');
+      const { fontDefinition } = await readFontSource(rule, false);
+      return AFFOPageFontUtils.mergeAxisDefinitions(
+        fontDefinition, AFFOPageFontUtils.buildFontFaceAxisDefinition(rule)
+      );
     }
 
     if (msg.type === 'affoPrepareFaceoffPageFont') {

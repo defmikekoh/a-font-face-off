@@ -12,31 +12,7 @@ function clone(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
-function buildVariableTestFont() {
-    const fvar = Buffer.alloc(56);
-    fvar.writeUInt16BE(1, 0);
-    fvar.writeUInt16BE(16, 4);
-    fvar.writeUInt16BE(2, 6);
-    fvar.writeUInt16BE(2, 8);
-    fvar.writeUInt16BE(20, 10);
-    fvar.write('wght', 16, 'ascii');
-    fvar.writeInt32BE(100 * 65536, 20);
-    fvar.writeInt32BE(300 * 65536, 24);
-    fvar.writeInt32BE(1000 * 65536, 28);
-    fvar.write('opsz', 36, 'ascii');
-    fvar.writeInt32BE(9 * 65536, 40);
-    fvar.writeInt32BE(100 * 65536, 44);
-    fvar.writeInt32BE(100 * 65536, 48);
-
-    const font = Buffer.alloc(28 + fvar.length);
-    font.writeUInt32BE(0x00010000, 0);
-    font.writeUInt16BE(1, 4);
-    font.write('fvar', 12, 'ascii');
-    font.writeUInt32BE(28, 20);
-    font.writeUInt32BE(fvar.length, 24);
-    fvar.copy(font, 28);
-    return font.buffer.slice(font.byteOffset, font.byteOffset + font.byteLength);
-}
+const { buildVariableTestFont } = require('./variable-font-fixture');
 
 function createStorage(seed = {}) {
     const data = clone(seed);
@@ -313,6 +289,18 @@ describe('background WhatFont Face-off draft', () => {
         assert.match(storage.data.affoFaceoffPageFontDraft.config.fontFaceRule, /data:font\/ttf;base64/);
     });
 
+    it('discovers custom axes from a selected binary and supplements missing width from CSS', async () => {
+        const { context } = loadBackground({}, {
+            fetch: async () => ({ ok: true, arrayBuffer: async () => buildVariableTestFont() })
+        });
+        const result = await context.self.affoHandleRuntimeMessage({
+            type: 'affoCustomFontAxes',
+            fontFaceRule: '@font-face { font-family: Test; src: url("https://example.com/test.ttf"); font-weight: 200 700; font-stretch: 80% 120%; }'
+        }, {});
+        assert.deepEqual(result.ranges, { wght: [100, 1000], opsz: [9, 100], wdth: [80, 120] });
+        assert.equal(result.rule, undefined);
+    });
+
     it('retains computed axes proven by the downloaded font fvar table', async () => {
         const fontData = buildVariableTestFont();
         const { context, storage } = loadBackground({}, {
@@ -325,7 +313,7 @@ describe('background WhatFont Face-off draft', () => {
         const result = await context.self.affoHandleRuntimeMessage({
             type: 'affoPrepareFaceoffPageFont',
             fontName: 'Austin News',
-            fontWeight: 300,
+            fontWeight: 700,
             fontStyle: 'normal',
             variableAxes: { opsz: 9, wght: 300 },
             fontFaceRules: [{
@@ -339,6 +327,7 @@ describe('background WhatFont Face-off draft', () => {
         });
 
         assert.equal(result.success, true);
+        assert.equal(storage.data.affoFaceoffPageFontDraft.config.fontWeight, 700);
         assert.deepEqual(storage.data.affoFaceoffPageFontDraft.config.variableAxes, {
             wght: 300,
             opsz: 9

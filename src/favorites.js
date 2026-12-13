@@ -181,14 +181,8 @@ function create(popup) {
         }
 
         // Only show active variable axes
-        if (config.variableAxes && config.activeAxes) {
-            const activeAxesEntries = Object.entries(config.variableAxes)
-                .filter(([axis, value]) => {
-                    const fontDef = popup.getEffectiveFontDefinition(config.fontName);
-                    return hasInCollection(config && config.activeAxes, axis) &&
-                           fontDef && fontDef.defaults[axis] !== undefined &&
-                           parseFloat(value) !== fontDef.defaults[axis];
-                });
+        if (config.variableAxes) {
+            const activeAxesEntries = Object.entries(config.variableAxes);
 
             if (activeAxesEntries.length > 0) {
                 const axes = activeAxesEntries
@@ -290,20 +284,16 @@ function create(popup) {
         // Add variable axes that are active
         if (config.variableAxes && Object.keys(config.variableAxes).length > 0) {
             Object.entries(config.variableAxes).forEach(([axis, value]) => {
-                const fontDef = popup.getEffectiveFontDefinition(config.fontName);
-                if (fontDef && fontDef.defaults[axis] !== undefined &&
-                    parseFloat(value) !== fontDef.defaults[axis]) {
-                    // Abbreviate common axes
-                    let axisName = axis;
-                    switch(axis) {
-                        case 'wght': axisName = 'wt'; break;
-                        case 'wdth': axisName = 'wd'; break;
-                        case 'slnt': axisName = 'sl'; break;
-                        case 'opsz': axisName = 'opt'; break;
-                    }
-                    if (axisName) {
-                        parts.push(`${axisName}${value}`);
-                    }
+                // Abbreviate common axes
+                let axisName = axis;
+                switch(axis) {
+                    case 'wght': axisName = 'wt'; break;
+                    case 'wdth': axisName = 'wd'; break;
+                    case 'slnt': axisName = 'sl'; break;
+                    case 'opsz': axisName = 'opt'; break;
+                }
+                if (axisName) {
+                    parts.push(`${axisName}${value}`);
                 }
             });
         }
@@ -353,12 +343,7 @@ function create(popup) {
 
         // Only show active variable axes
         if (config.variableAxes && Object.keys(config.variableAxes).length > 0) {
-            const activeAxesEntries = Object.entries(config.variableAxes)
-                .filter(([axis, value]) => {
-                    const fontDef = popup.getEffectiveFontDefinition(config.fontName);
-                    return fontDef && fontDef.defaults[axis] !== undefined &&
-                           parseFloat(value) !== fontDef.defaults[axis];
-                });
+            const activeAxesEntries = Object.entries(config.variableAxes);
 
             if (activeAxesEntries.length > 0) {
                 const axes = activeAxesEntries

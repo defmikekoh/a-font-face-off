@@ -1,4 +1,4 @@
-/* global AFFOMessaging */
+/* global AFFOMessaging, AFFOPageFontUtils */
 /* Options page logic: manage known serif/sans lists and cloud sync (Google Drive / WebDAV) */
 (function(){
   const GDRIVE_AUTH_STATUS_KEY = 'affoGDriveAuthStatus';
@@ -348,6 +348,37 @@
     return fromTextarea(text);
   }
 
+  function updateLocalAxisFamilies(fonts) {
+    const select = document.getElementById('local-axis-family');
+    select.replaceChildren(...fonts.map(name => new window.Option(name, name)));
+    document.getElementById('local-axis-tools').hidden = !fonts.length;
+  }
+
+  async function readLocalAxes(event) {
+    const file = event.target.files[0];
+    const family = document.getElementById('local-axis-family').value;
+    if (!file || !family) return;
+    const status = document.getElementById('axes-status');
+    try {
+      const metadata = await AFFOPageFontUtils.buildFontBinaryAxisDefinition(await file.arrayBuffer());
+      if (!metadata.axes.length) {
+        status.textContent = 'No readable variable axes in this file.';
+        return;
+      }
+      const editor = document.getElementById('custom-axes-editor');
+      const { data } = validateAxesJson(editor.value);
+      const axes = metadata.axes.map(tag => ({
+        tag, min: metadata.ranges[tag][0], max: metadata.ranges[tag][1], defaultValue: metadata.defaults[tag]
+      }));
+      editor.value = JSON.stringify({ ...data, [family]: axes }, null, 2);
+      status.textContent = `Read ${axes.length} axes for ${family}. Review and save to apply.`;
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      event.target.value = '';
+    }
+  }
+
   async function loadLocalFonts() {
     if (localFontsLoaded) return;
     const editor = document.getElementById('local-fonts-editor');
@@ -355,6 +386,7 @@
     const stored = await browser.storage.local.get('affoLocalFonts');
     const fonts = normalizeLocalFontsInput(stored.affoLocalFonts || []);
     editor.value = toTextarea(fonts);
+    updateLocalAxisFamilies(fonts);
     localFontsLoaded = true;
   }
 
@@ -364,6 +396,7 @@
     const fonts = normalizeLocalFontsInput(editor.value);
     await browser.storage.local.set({ affoLocalFonts: fonts });
     editor.value = toTextarea(fonts);
+    updateLocalAxisFamilies(fonts);
     status.textContent = 'Saved!';
     setTimeout(() => { status.textContent = ''; }, 2000);
   }
@@ -1763,6 +1796,9 @@
   document.addEventListener('DOMContentLoaded', function(){
     initTabs();
     load();
+    const localAxisFile = document.getElementById('local-axis-file');
+    document.getElementById('read-local-axes').addEventListener('click', () => localAxisFile.click());
+    localAxisFile.addEventListener('change', readLocalAxes);
     document.getElementById('save-local-fonts').addEventListener('click', saveLocalFonts);
     document.getElementById('save-css').addEventListener('click', saveCustomCss);
     document.getElementById('reset-css').addEventListener('click', resetCustomCss);

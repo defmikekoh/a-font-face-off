@@ -503,6 +503,16 @@ li button {
     margin-top: 10px;
 }
 
+#local-axis-tools[hidden] {
+    display: none;
+}
+
+#local-axis-family {
+    min-width: 0;
+    flex: 1 1 160px;
+    font: inherit;
+}
+
 .editor-actions button {
     margin: 0;
 }

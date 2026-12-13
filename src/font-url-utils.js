@@ -98,10 +98,10 @@ function affoBuildCss2EntryFromFamily(fam) {
 
     const allTags = Array.from(tagsSet);
     const lower = allTags.filter(tag => /^[a-z]+$/.test(tag)).sort();
-    const upper = allTags.filter(tag => /^[A-Z]+$/.test(tag)).sort();
+    const upper = allTags.filter(tag => /^[A-Z][A-Z0-9]*$/.test(tag)).sort();
     const variableTags = Array.from(variableTagsSet);
     const variableLower = variableTags.filter(tag => /^[a-z]+$/.test(tag)).sort();
-    const variableUpper = variableTags.filter(tag => /^[A-Z]+$/.test(tag)).sort();
+    const variableUpper = variableTags.filter(tag => /^[A-Z][A-Z0-9]*$/.test(tag)).sort();
 
     return {
         tags: [...lower, ...upper],
@@ -145,7 +145,7 @@ function affoBuildCss2UrlFromEntry(fontName, entry) {
             return Array.isArray(range) && range.length === 2 && isFinite(range[0]) && isFinite(range[1]);
         });
         const lower = filtered.filter(tag => /^[a-z]+$/.test(tag)).sort();
-        const upper = filtered.filter(tag => /^[A-Z]+$/.test(tag)).sort();
+        const upper = filtered.filter(tag => /^[A-Z][A-Z0-9]*$/.test(tag)).sort();
         const orderedTags = [...lower, ...upper];
         const hasItal = orderedTags.includes('ital');
         const makeTuple = italicValue => orderedTags.map(tag => {

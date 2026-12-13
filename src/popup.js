@@ -902,17 +902,7 @@ function parseCustomFontsFromCss(cssText) {
 
     const defs = {};
     names.forEach(name => {
-        const meta = CUSTOM_FONT_AXES[name];
-        const axes = meta ? meta.axes : [];
-        const defaults = meta ? meta.defaults : {};
-        const ranges = meta ? meta.ranges : {};
-        const steps = {};
-        if (meta) {
-            axes.forEach(axis => {
-                steps[axis] = AXIS_STEP_DEFAULTS[axis] || 1;
-            });
-        }
-        defs[name] = { axes, defaults, ranges, steps, fontFaceRule: byName.get(name).join('\n') };
+        defs[name] = { ...axisControls(CUSTOM_FONT_AXES[name]), fontFaceRule: byName.get(name).join('\n') };
     });
 
     return { names, defs };
@@ -967,7 +957,7 @@ function rememberLocalFontName(fontName) {
     if (!fontName || String(fontName).toLowerCase() === 'default') return;
     if (hasCustomFontFaceDefinition(fontName)) return;
     if (!LOCAL_FONTS.includes(fontName)) LOCAL_FONTS.push(fontName);
-    fontDefinitions[fontName] = { axes: [], defaults: {}, ranges: {}, steps: {}, fontSource: 'local' };
+    fontDefinitions[fontName] = { ...axisControls(CUSTOM_FONT_AXES[fontName]), fontSource: 'local' };
 }
 
 function shouldMarkFontAsLocal(fontName, config) {
@@ -1148,6 +1138,42 @@ const AXIS_STEP_DEFAULTS = {
     SOFT: 0.1
 };
 
+function registryAxis(tag) {
+    return gfMetadata?.axisRegistry?.find?.(entry => entry.tag === tag);
+}
+
+function axisControls(definition = { axes: [], defaults: {}, ranges: {} }) {
+    const { axes, defaults, ranges } = definition;
+    const steps = {};
+    for (const tag of axes) {
+        const precision = registryAxis(tag)?.precision;
+        const [min, max] = ranges[tag];
+        // fvar has no step field. Keep fractional coordinates usable even
+        // when no Google registry entry exists for a custom design axis.
+        const fractional = max - min <= 2 || ![min, max, defaults[tag]].every(Number.isInteger);
+        const step = Number.isInteger(precision) ? 10 ** precision : AXIS_STEP_DEFAULTS[tag] || (fractional ? 0.01 : 1);
+        const aligned = value => Math.abs((value - min) / step - Math.round((value - min) / step)) < 1e-7;
+        steps[tag] = aligned(max) && aligned(defaults[tag]) ? step : 'any';
+    }
+    return { axes, defaults, ranges, steps };
+}
+
+const customAxisRequests = new WeakMap();
+function discoverCustomAxes(definition) {
+    if (!customAxisRequests.has(definition)) {
+        const request = browser.runtime.sendMessage({
+            type: 'affoCustomFontAxes', fontFaceRule: definition.fontFaceRule
+        }).then(metadata => {
+            if (metadata?.axes?.length) Object.assign(definition, axisControls(metadata));
+        }).catch(error => {
+            customAxisRequests.delete(definition);
+            affoDebugWarn('Custom font axis discovery failed', error);
+        });
+        customAxisRequests.set(definition, request);
+    }
+    return customAxisRequests.get(definition);
+}
+
 // Canonical default values for common axes
 const AXIS_DEFAULTS = {
     wght: 400,
@@ -1189,40 +1215,13 @@ async function getOrCreateFontDefinition(fontName) {
     const axes = Array.from(combinedAxes);
     const defaults = {};
     const ranges = {};
-    const steps = {};
+    const defaultRanges = { wght: [100, 1000], wdth: [75, 125], opsz: [8, 144], slnt: [-10, 0], ital: [0, 1] };
+    for (const axis of axes) {
+        ranges[axis] = curated?.ranges?.[axis] || defaultRanges[axis] || [0, 1000];
+        defaults[axis] = curated?.defaults?.[axis] ?? AXIS_DEFAULTS[axis] ?? 0;
+    }
 
-    axes.forEach(axis => {
-        const curatedRange = curated && curated.ranges ? curated.ranges[axis] : undefined;
-        const curatedDefault = curated && curated.defaults ? curated.defaults[axis] : undefined;
-        switch (axis) {
-            case 'wght':
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [100, 1000];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : AXIS_DEFAULTS.wght;
-                steps[axis] = AXIS_STEP_DEFAULTS.wght; break;
-            case 'wdth':
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [75, 125];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : AXIS_DEFAULTS.wdth;
-                steps[axis] = AXIS_STEP_DEFAULTS.wdth; break;
-            case 'opsz':
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [8, 144];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : AXIS_DEFAULTS.opsz;
-                steps[axis] = AXIS_STEP_DEFAULTS.opsz; break;
-            case 'slnt':
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [-10, 0];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : AXIS_DEFAULTS.slnt;
-                steps[axis] = AXIS_STEP_DEFAULTS.slnt; break;
-            case 'ital':
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [0, 1];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : AXIS_DEFAULTS.ital;
-                steps[axis] = AXIS_STEP_DEFAULTS.ital; break;
-            default:
-                ranges[axis] = Array.isArray(curatedRange) ? curatedRange : [0, 1000];
-                defaults[axis] = (curatedDefault !== undefined) ? curatedDefault : 0;
-                steps[axis] = AXIS_STEP_DEFAULTS[axis] || 1;
-        }
-    });
-
-    const def = { axes, defaults, ranges, steps };
+    const def = axisControls({ axes, defaults, ranges });
     dynamicFontDefinitions[fontName] = def;
     return def;
 }
@@ -1666,7 +1665,7 @@ function getActiveAxesFromUI(position) {
     const fontDef = getEffectiveFontDefinition(getCurrentFontName(position));
     if (fontDef && fontDef.axes) {
         fontDef.axes.forEach(axis => {
-            const controlGroup = document.querySelector(`#${position}-font-controls .control-group[data-axis="${axis}"]`);
+            const controlGroup = document.querySelector(`#${position}-font-controls .control-group[data-axis="${window.CSS.escape(axis)}"]`);
             if (controlGroup && !controlGroup.classList.contains('unset')) {
                 activeAxes.add(axis);
             }
@@ -1816,7 +1815,7 @@ function getCurrentUIConfig(position) {
     }
     if (activeLineHeight) config.lineHeight = parseFloat(lineHeight);
     if (activeLetterSpacing && letterSpacing != null) config.letterSpacing = parseFloat(letterSpacing);
-    if (activeWeight) config.fontWeight = parseInt(fontWeight);
+    if (activeWeight) config.fontWeight = Number(fontWeight);
     if (activeStyle && fontStyle === 'italic') config.fontStyle = 'italic';
     if (activeColor && fontColor !== 'default') config.fontColor = fontColor;
 
@@ -1857,7 +1856,7 @@ function isCurrentPanelStateEmpty(position) {
 // normalizeConfig() is now in config-utils.js
 
 // Helper function to wait for controls to exist
-async function waitForControls(position, maxWaitMs = 2000, config = null) {
+async function waitForControls(position, maxWaitMs = 2000) {
     const startTime = Date.now();
 
     while (Date.now() - startTime < maxWaitMs) {
@@ -1867,14 +1866,8 @@ async function waitForControls(position, maxWaitMs = 2000, config = null) {
             document.getElementById(`${position}-font-weight`)
         ];
 
-        // Also wait for variable axis controls if specified in config
-        if (config && config.variableAxes) {
-            for (const axis of Object.keys(config.variableAxes)) {
-                const axisControl = document.getElementById(`${position}-${axis}`);
-                controls.push(axisControl);
-            }
-        }
-
+        // loadFont builds axes synchronously once metadata is ready.
+        // Obsolete tags in saved settings may never have a matching slider.
         // Check if all required controls exist
         if (controls.every(control => control !== null)) {
             return;
@@ -1917,14 +1910,15 @@ async function applyFontConfig(position, config) {
         if (group) group.classList.remove('unset');
 
         // Suppress immediate apply/save during restore; we'll apply after values are set
-        // Must await so generateFontControls replaces any stale axis controls
-        // before waitForControls checks for them (avoids setting values on old elements)
-        fontLoadRequestId = await loadFont(position, config.fontName, { suppressImmediateApply: true, suppressImmediateSave: true, fontSource: config.fontSource });
+        fontLoadRequestId = await loadFont(position, config.fontName, {
+            suppressImmediateApply: true, suppressImmediateSave: true,
+            fontSource: config.fontSource, restoreAxes: config.variableAxes
+        });
         if (fontLoadRequestId === false) return;
     }
 
-    // Wait for font controls to be generated, then apply settings
-    await waitForControls(position, 2000, config);
+    // Wait for basic controls to be generated, then apply settings
+    await waitForControls(position);
     if (fontLoadRequestId != null && !isCurrentFontLoadRequest(position, fontLoadRequestId)) return;
 
     try {
@@ -1933,7 +1927,6 @@ async function applyFontConfig(position, config) {
         const fontSizeControl = document.getElementById(`${position}-font-size`);
         const lineHeightControl = document.getElementById(`${position}-line-height`);
         const letterSpacingCtrl = document.getElementById(`${position}-letter-spacing`);
-        const fontWeightControl = document.getElementById(`${position}-font-weight`);
         const fontStyleControl = document.getElementById(`${position}-font-style`);
         const fontColorControl = document.getElementById(`${position}-font-color`);
 
@@ -1948,7 +1941,7 @@ async function applyFontConfig(position, config) {
             lineHeightControl.setAttribute('value', lineHeightValue);
         }
         if (letterSpacingCtrl) letterSpacingCtrl.value = config.letterSpacing != null ? config.letterSpacing : 0;
-        if (fontWeightControl) fontWeightControl.value = config.fontWeight || 400;
+        restoreBasicWeight(position, config.fontWeight);
         if (fontStyleControl) fontStyleControl.value = config.fontStyle || 'normal';
         if (fontColorControl) {
             // Set to saved color if present, otherwise set to 'default' to clear any stale values
@@ -1982,8 +1975,6 @@ async function applyFontConfig(position, config) {
         if (lhVal) lhVal.textContent = config.lineHeight || 1.5;
         const lsVal = document.getElementById(`${position}-letter-spacing-value`);
         if (lsVal) lsVal.textContent = (config.letterSpacing != null ? config.letterSpacing : 0) + 'em';
-        const fwVal = document.getElementById(`${position}-font-weight-value`);
-        if (fwVal) fwVal.textContent = config.fontWeight || 400;
 
         // Restore active controls state from flattened config
         const activeControlsFromConfig = getActiveControlsFromConfig(config);
@@ -2020,24 +2011,7 @@ async function applyFontConfig(position, config) {
             }
         });
 
-        // Apply variable axis values and states
-        if (config.variableAxes) {
-            Object.entries(config.variableAxes).forEach(([axis, value]) => {
-                const control = document.getElementById(`${position}-${axis}`);
-                const textInput = document.getElementById(`${position}-${axis}-text`);
-                const controlGroup = document.querySelector(`#${position}-font-controls .control-group[data-axis="${axis}"]`);
-
-                if (control) {
-                    control.value = value;
-                    if (textInput) textInput.value = value;
-
-                    // Since the axis is in variableAxes, it's active - remove unset
-                    if (controlGroup) {
-                        controlGroup.classList.remove('unset');
-                    }
-                }
-            });
-        }
+        restoreAxisControls(position, config.variableAxes);
 
         // Apply the font preview
         if (fontLoadRequestId != null && !isCurrentFontLoadRequest(position, fontLoadRequestId)) return;
@@ -2209,25 +2183,28 @@ async function loadFont(position, fontName, options = {}) {
                 affoDebugWarn('Dynamic axis discovery failed', err);
             }
             if (!isCurrentFontLoadRequest(position, requestId)) return false;
-            // Axis discovery is optional; the family preview must still update.
-            generateFontControls(position, fontName);
-            restoreFontSettings(position, fontName);
-            if (!suppressImmediateApply) {
-                applyFont(position);
-            }
         } else {
-            // Ensure custom font CSS is injected for popup preview when a
-            // matching @font-face rule exists. Plain local fonts need no load.
             ensureCustomFontInjected(fontName);
-            // Generate controls for this font (if not already done)
-            generateFontControls(position, fontName);
-            restoreFontSettings(position, fontName);
-            if (!suppressImmediateApply) {
-                applyFont(position);
+            const definition = fontDefinitions[fontName];
+            if (definition?.fontFaceRule && !CUSTOM_FONT_AXES[fontName] && !isEphemeralPageFontName(fontName)) {
+                const discovery = discoverCustomAxes(definition);
+                const savedAxes = options?.restoreAxes || getFontMemory(position)?.[fontName]?.variableAxes;
+                if (savedAxes && Object.keys(savedAxes).length) {
+                    await discovery;
+                } else if (!definition.axes.length) {
+                    // Do not block the preview or a font switch on a CDN request.
+                    discovery.then(() => {
+                        if (definition.axes.length && isCurrentFontLoadRequest(position, requestId) &&
+                            getCurrentFontName(position) === fontName) generateFontControls(position, fontName);
+                    });
+                }
             }
         }
 
         if (!isCurrentFontLoadRequest(position, requestId)) return false;
+        generateFontControls(position, fontName);
+        if (!options?.restoreAxes) restoreFontSettings(position, fontName);
+        if (!suppressImmediateApply) applyFont(position);
 
         // Basic controls are set up via DOMContentLoaded event listeners
 
@@ -2354,7 +2331,11 @@ function generateFontControls(position, fontName) {
         const range = fontDef.ranges[axis];
         const step = fontDef.steps[axis];
         const defaultValue = fontDef.defaults[axis];
-        const axisData = axisInfo[axis] || { name: axis, description: `${axis} axis` };
+        const registry = registryAxis(axis);
+        const axisData = axisInfo[axis] || {
+            name: registry?.displayName || axis,
+            description: registry?.description || `${axis} axis`
+        };
 
         const controlGroup = document.createElement('div');
         controlGroup.className = 'control-group unset'; // Start as unset/dimmed
@@ -2861,10 +2842,14 @@ function restoreFontSettings(position, fontName) {
         if (sizeGroup) sizeGroup.classList.remove('unset');
     }
 
+    if (saved.fontWeight != null) {
+        restoreBasicWeight(position, saved.fontWeight);
+        document.getElementById(`${position}-font-weight`)?.closest('.control-group')?.classList.remove('unset');
+    }
+
     const basicControls = [
         { key: 'lineHeight', controlId: `${position}-line-height`, textId: `${position}-line-height-text`, dataControl: 'line-height' },
         { key: 'letterSpacing', controlId: `${position}-letter-spacing`, textId: `${position}-letter-spacing-text`, dataControl: 'letter-spacing' },
-        { key: 'fontWeight', controlId: `${position}-font-weight`, textId: null, dataControl: 'weight' },
         { key: 'fontStyle', controlId: `${position}-font-style`, textId: null, dataControl: 'style' },
     ];
 
@@ -2890,17 +2875,40 @@ function restoreFontSettings(position, fontName) {
         if (colorGroup) colorGroup.classList.remove('unset');
     }
 
-    // Restore variable axes — only axes present in saved config
-    if (saved.variableAxes) {
-        Object.entries(saved.variableAxes).forEach(([axis, value]) => {
-            const control = document.getElementById(`${position}-${axis}`);
-            const textControl = document.getElementById(`${position}-${axis}-text`);
-            const controlGroup = document.querySelector(`#${position}-font-controls .control-group[data-axis="${axis}"]`);
-            if (control) control.value = value;
-            if (textControl) textControl.value = value;
-            if (controlGroup) controlGroup.classList.remove('unset');
-        });
-    }
+    restoreAxisControls(position, saved.variableAxes);
+}
+
+function restoreBasicWeight(position, weight = 400) {
+    const slider = document.getElementById(`${position}-font-weight`);
+    if (!slider) return;
+    // Preserve imported CSS weights outside the normal 100..900 / 50 grid.
+    const value = Math.max(1, Math.min(1000, Number(weight)));
+    slider.min = Math.min(100, value);
+    slider.max = Math.max(900, value);
+    slider.step = value % 50 === 0 ? 50 : Number.isInteger(value) ? 1 : 'any';
+    slider.value = value;
+    const display = document.getElementById(`${position}-font-weight-value`);
+    if (display) display.textContent = slider.value;
+}
+
+function restoreAxisControls(position, axes) {
+    // Iterate generated controls, so stale or unknown keys cannot affect
+    // another control. A saved config replaces any per-family memory.
+    document.querySelectorAll(`#${position}-font-controls .control-group[data-axis]`).forEach(group => {
+        const axis = group.dataset.axis;
+        const value = axes?.[axis];
+        const active = Number.isFinite(value);
+        group.classList.toggle('unset', !active);
+        if (!active) return;
+        const slider = document.getElementById(`${position}-${axis}`);
+        // A page or favorite can specify a finer coordinate than the UI step.
+        slider.value = value;
+        if (Number(slider.value) !== value && value >= Number(slider.min) && value <= Number(slider.max)) {
+            slider.step = 'any';
+            slider.value = value;
+        }
+        document.getElementById(`${position}-${axis}-text`).value = slider.value;
+    });
 }
 
 function updateWeightOverrideHint(position, config) {
@@ -2968,16 +2976,14 @@ function applyFont(position, { saveState = true } = {}) {
     if (cfg.letterSpacing != null) style += ` letter-spacing: ${cfg.letterSpacing}em;`;
     const requestedCssWeight = getRequestedCssWeight(cfg);
     if (requestedCssWeight !== null) style += ` font-weight: ${requestedCssWeight};`;
+    const width = getEffectiveWidth(cfg);
+    if (width !== null) style += ` font-stretch: ${width}%;`;
     const requestedStyle = getRequestedFontStyle(cfg);
     if (requestedStyle !== null) style += ` font-style: ${requestedStyle};`;
     if (cfg.fontColor) style += ` color: ${cfg.fontColor};`;
 
-    if (cfg.variableAxes && Object.keys(cfg.variableAxes).length > 0) {
-        const varSettings = Object.entries(cfg.variableAxes)
-            .map(([axis, value]) => `"${axis}" ${value}`)
-            .join(', ');
-        if (varSettings) style += ` font-variation-settings: ${varSettings};`;
-    }
+    const varSettings = buildAllAxisSettings(cfg);
+    if (varSettings.length) style += ` font-variation-settings: ${varSettings.join(', ')};`;
 
     textElement.style.cssText = style;
 
@@ -3074,7 +3080,6 @@ async function loadPendingFaceoffPageFontDraft() {
             : [];
         const defaults = {};
         const ranges = {};
-        const steps = {};
         axes.forEach(axis => {
             const rawRange = rawDefinition.ranges[axis].map(Number);
             const range = [Math.min(rawRange[0], rawRange[1]), Math.max(rawRange[0], rawRange[1])];
@@ -3083,17 +3088,13 @@ async function loadPendingFaceoffPageFontDraft() {
             defaults[axis] = Number.isFinite(rawDefault)
                 ? Math.max(range[0], Math.min(range[1], rawDefault))
                 : range[0];
-            steps[axis] = AXIS_STEP_DEFAULTS[axis] || 1;
         });
         Object.keys(config.variableAxes).forEach(axis => {
             if (!axes.includes(axis)) delete config.variableAxes[axis];
         });
 
         fontDefinitions[config.fontName] = {
-            axes,
-            defaults,
-            ranges,
-            steps,
+            ...axisControls({ axes, defaults, ranges }),
             fontFaceRule: config.fontFaceRule
         };
         ephemeralPageFontNames.add(config.fontName);
@@ -3527,7 +3528,6 @@ const favorites = AFFOFavorites.create({
     getCurrentPanelState,
     getActiveOrigin,
     getTargetTabForPopup,
-    getEffectiveFontDefinition,
     applyFontConfig,
     selectLineFont(config) { return globalThis.AFFOLineChangePopup.selectFont(config); },
     markPanelAsSroulette,
@@ -4142,7 +4142,9 @@ const BASIC_CONTROL_DEFAULTS = {
 function resetBasicControl(position, controlName, { unset = true } = {}) {
     const config = BASIC_CONTROL_DEFAULTS[controlName];
     if (!config) return;
-    if (controlName === 'font-size') {
+    if (controlName === 'weight') {
+        restoreBasicWeight(position);
+    } else if (controlName === 'font-size') {
         setFontSizeUnit(position, 'px', { value: FONT_SIZE_UNIT_CONFIG.px.defaultValue });
     } else {
         for (const suffix of ['', '-text']) {
@@ -4437,12 +4439,7 @@ function restoreUIFromDomainStorage() {
                         });
                     }
 
-                    if (savedFont.fontWeight) {
-                        const fontWeightSlider = document.getElementById(`${fontType}-font-weight`);
-                        const fontWeightValue = document.getElementById(`${fontType}-font-weight-value`);
-                        if (fontWeightSlider) fontWeightSlider.value = savedFont.fontWeight;
-                        if (fontWeightValue) fontWeightValue.textContent = savedFont.fontWeight;
-                    }
+                    if (savedFont.fontWeight) restoreBasicWeight(fontType, savedFont.fontWeight);
 
                     if (savedFont.fontStyle) {
                         const fontStyleSelect = document.getElementById(`${fontType}-font-style`);

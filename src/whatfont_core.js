@@ -220,7 +220,9 @@ function _whatFont() {
 
             // Registered axes use high-level CSS properties, not font-variation-settings.
             // Check those properties and map back to axis tags when non-default.
-            if (!axes.hasOwnProperty('wght')) {
+            // Only explicit wght should override the basic weight in Face-off.
+            this.hasExplicitWeightAxis = axes.hasOwnProperty('wght');
+            if (!this.hasExplicitWeightAxis) {
                 var weight = parseFloat(computedStyle.getPropertyValue('font-weight'));
                 if (isFinite(weight) && weight !== 400) {
                     axes.wght = weight;
@@ -1032,6 +1034,8 @@ function _whatFont() {
 
             compareButton.click(function(e) {
                 var fontWeight = parseFloat(typeInfo.weight);
+                var transferAxes = Object.assign({}, typeInfo.variableAxes);
+                if (!typeInfo.hasExplicitWeightAxis) delete transferAxes.wght;
                 e.preventDefault();
                 e.stopPropagation();
                 if (!browserAPI || !browserAPI.runtime || !browserAPI.runtime.sendMessage) {
@@ -1045,7 +1049,7 @@ function _whatFont() {
                     fontName: typeInfo.current,
                     fontWeight: isFinite(fontWeight) ? fontWeight : null,
                     fontStyle: typeInfo.style,
-                    variableAxes: typeInfo.variableAxes || {},
+                    variableAxes: transferAxes,
                     fontFaceRules: collectFontFaceRules(typeInfo.current),
                     capturedFontFaces: collectCapturedFontFaces(typeInfo.current),
                     stylesheetUrls: collectStylesheetUrls(),

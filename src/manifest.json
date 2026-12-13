@@ -32,6 +32,7 @@
         "local-font-utils.js",
         "font-warm-utils.js",
         "content-startup.js",
+        "config-utils.js",
         "left-toolbar.js",
         "content-sroulette-runtime.js",
         "font-face-utils.js",

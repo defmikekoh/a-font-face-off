@@ -2948,57 +2948,6 @@
     maybeCleanupSharedDomObserver();
   }
 
-  // Shared CSS helpers for weight/axis handling.
-  // Registered axes use high-level CSS properties (font-weight, font-stretch, font-style)
-  // AND are included in font-variation-settings to bypass @font-face descriptor clamping.
-
-  // This is the face-selection weight, not necessarily the rendered weight:
-  // an explicit variableAxes.wght is emitted separately and overrides it.
-  function getRequestedCssWeight(config) {
-    if (config.fontWeight != null && isFinite(Number(config.fontWeight))) return Number(config.fontWeight);
-    if (config.variableAxes && config.variableAxes.wght != null && isFinite(Number(config.variableAxes.wght))) return Number(config.variableAxes.wght);
-    return null;
-  }
-
-  function getEffectiveWidth(config) {
-    if (config.wdthVal != null && isFinite(Number(config.wdthVal))) return Number(config.wdthVal);
-    if (config.variableAxes && config.variableAxes.wdth != null && isFinite(Number(config.variableAxes.wdth))) return Number(config.variableAxes.wdth);
-    return null;
-  }
-
-  function getEffectiveSlant(config) {
-    if (config.slntVal != null && isFinite(Number(config.slntVal))) return Number(config.slntVal);
-    if (config.variableAxes && config.variableAxes.slnt != null && isFinite(Number(config.variableAxes.slnt))) return Number(config.variableAxes.slnt);
-    return null;
-  }
-
-  function getEffectiveItalic(config) {
-    if (config.fontStyle === 'italic') return 1;
-    if (config.variableAxes && config.variableAxes.ital != null && isFinite(Number(config.variableAxes.ital))) return Number(config.variableAxes.ital);
-    return null;
-  }
-
-  function getRequestedFontStyle(config) {
-    var italic = getEffectiveItalic(config);
-    if (italic !== null && italic >= 1) return 'italic';
-    var slant = getEffectiveSlant(config);
-    return slant !== null ? 'oblique ' + (-slant) + 'deg' : null;
-  }
-
-  // Returns array of '"axis" value' strings for ALL axes (registered + custom).
-  // Bypasses @font-face descriptor clamping for registered axes.
-  function buildAllAxisSettings(config) {
-    var settings = [];
-    if (config.variableAxes) {
-      Object.entries(config.variableAxes).forEach(function ([axis, value]) {
-        if (isFinite(Number(value))) {
-          settings.push('"' + axis + '" ' + value);
-        }
-      });
-    }
-    return settings;
-  }
-
   function buildBoldAxisSettings(config, weightOverride) {
     var axes = {};
     if (config && config.variableAxes) {

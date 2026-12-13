@@ -797,7 +797,13 @@
 
     <div style="margin-top: 24px;">
       <label style="font-size: 16px; font-weight: bold; color: var(--text-color);">Custom Font Axes</label>
-      <p class="description">Define variable axis metadata for custom fonts. Use JSON format: font family name maps to an array of axes, each with tag, min, max, and defaultValue. Example:</p>
+      <p class="description">The popup detects axes when you select a custom web font. Entries here override detection for that family. For a saved local family, choose its font file to fill in the editor. Only axis metadata is saved when you click Save. The file stays on this device.</p>
+      <div class="editor-actions" id="local-axis-tools" hidden>
+        <select id="local-axis-family" aria-label="Local font family"></select>
+        <input id="local-axis-file" class="hidden-file-input" type="file" accept=".ttf,.otf,.woff,.woff2">
+        <button id="read-local-axes" class="import-css-button">Read axes from file</button>
+      </div>
+      <p class="description">You can also enter axes by family name in JSON.</p>
       <pre class="axes-example">{ "Lil Grotesk": [{ "tag": "wght", "min": 100, "max": 900, "defaultValue": 400 }] }</pre>
       <textarea id="custom-axes-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder='{ "Font Name": [{ "tag": "wght", "min": 100, "max": 900, "defaultValue": 400 }] }'></textarea>
       <div class="editor-actions import-editor-actions">
@@ -1034,6 +1040,8 @@
   <script src="block-javascript-utils.js"></script>
   <script src="messaging-utils.js"></script>
   <script src="local-font-utils.js"></script>
+  <script src="font-face-utils.js"></script>
+  <script src="page-font-utils.js"></script>
   <script src="options.js"></script>
   <script src="jquery.js"></script>
   <script src="whatfont_core.js"></script>

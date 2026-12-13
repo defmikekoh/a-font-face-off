@@ -146,6 +146,7 @@ and are excluded from local-storage exports and cloud sync.
 | `gfMetadataTimestamp` | Timestamp for metadata cache age checks | `1699999999999` |
 | `gfFamilyListCache` | Cached Google Fonts family names for popup picker hydration without loading full axis metadata | `["Inter", "Roboto"]` |
 | `gfFamilyListTimestamp` | Timestamp for family-list cache age checks | `1699999999999` |
+| `affoCustomFontAxes` | Family-specific axis metadata for custom and local fonts, synced as `custom-font-axes.json` | `{"Example": [{"tag":"wght","min":100,"max":900,"defaultValue":400}]}` |
 | `affoLocalFonts` | User-managed local desktop font family names | `["Iowan Old Style", "Aptos"]` |
 | `affoCustomFontsCss` | Custom font @font-face CSS override | `"@font-face { ... }"` |
 | `affoAggressiveDomains` | Domains where CSS uses `!important`; absent-setting default shown | `["www.thedeepview.com"]` |
@@ -322,11 +323,11 @@ Page fonts sent from a pinned WhatFont card use temporary `affoFaceoffPageFontDr
 
 ## Custom Font Definitions
 
-Custom fonts are defined in `custom-fonts.css`. All detected `font-family` values are treated as pinned custom fonts.
+Custom fonts are defined in the Custom Font CSS editor and the packaged `sil-fonts.css`. All detected `font-family` values are treated as pinned custom fonts.
 
 ### Storage override (optional)
 
-If present, `affoCustomFontsCss` in `browser.storage.local` overrides the packaged `custom-fonts.css` contents.
+If present, `affoCustomFontsCss` in `browser.storage.local` overrides the packaged `custom-fonts-starter.css` contents.
 
 ### CUSTOM_FONTS
 
@@ -358,15 +359,17 @@ User-managed local desktop font family names from `affoLocalFonts`. These are sh
 
 ### fontDefinitions (popup.js)
 
-Map of custom font family name to definition object. All custom font definitions are non-variable and use empty axis metadata. Built by parsing `custom-fonts.css` and `ap-fonts.css` at popup startup.
+Map of custom and local family names to definitions. The popup reads overrides from `affoCustomFontAxes` (initially `custom-fonts-axes-starter.json`). In Settings → Custom CSS, selecting a font file stages its `fvar` metadata for the selected saved local family. Save writes the edited metadata. The file itself stays in memory.
+
+For custom web fonts without manual metadata, the popup requests axes on selection. The background returns `{ axes, defaults, ranges }` for the preferred normal face. The popup adds slider steps and keeps the result in memory. Local families have `fontSource: "local"` in place of `fontFaceRule`.
 
 ```javascript
 {
-  "Apercu Pro": {
-    "axes": [],
-    "defaults": {},
-    "ranges": {},
-    "steps": {},
+  "Example": {
+    "axes": ["wght"],
+    "defaults": { "wght": 400 },
+    "ranges": { "wght": [100, 900] },
+    "steps": { "wght": 1 },
     "fontFaceRule": "@font-face { ... }"
   }
 }

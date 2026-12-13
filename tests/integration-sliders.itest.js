@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const firefox = require('selenium-webdriver/firefox');
-const { setup, teardown, openPopup, popupExec } = require('./selenium-helper');
+const { buildVariableTestFont } = require('./variable-font-fixture');
+const { setup, teardown, openPopup, closePopup, popupExec } = require('./selenium-helper');
 
 test('slider bursts, text commits, axis reset, and immediate popup close preserve final configs', async () => {
     const { driver, profileDir } = await setup();
@@ -82,6 +83,88 @@ test('slider bursts, text commits, axis reset, and immediate popup close preserv
         await popupExec(driver, "return performModeSwitch('faceoff');");
         await driver.wait(async () => popupExec(driver, `return !!getCurrentUIConfig('top');`), 15000);
         assert.equal(await popupExec(driver, `return getCurrentUIConfig('top').lineHeight;`), 2.17);
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('axis controls preserve fractional values, preview width and skip obsolete tags', async () => {
+    const { driver, profileDir } = await setup();
+    try {
+        await openPopup(driver);
+        await popupExec(driver, `return browser.storage.local.set({
+            affoCustomFontsCss: '@font-face { font-family: "CDN Test"; src: local("Arial"); font-weight: 200 800; }',
+            affoLocalFonts: ['Local Test'],
+            affoCustomFontAxes: { 'Local Test': [
+                { tag: 'wdth', min: 75, max: 125, defaultValue: 100 },
+                { tag: 'TEST', min: 0, max: 1, defaultValue: 0 }
+            ] }
+        }).then(() => true);`);
+        await closePopup(driver);
+        await openPopup(driver);
+        const result = await popupExec(driver, `return (async () => {
+            await performModeSwitch('faceoff');
+            await ensureCustomFontsLoaded();
+            const registry = await fetch(browser.runtime.getURL('data/gf-axis-registry.json')).then(r => r.json());
+            rememberGfMetadata(registry);
+            const handjet = await getOrCreateFontDefinition('Handjet');
+            await applyFontConfig('top', { fontName: 'Local Test', fontSource: 'local',
+                variableAxes: { wdth: 89.5, TEST: 0.35, GONE: 1 } });
+            const style = document.getElementById('top-font-text').style;
+            const local = getCurrentUIConfig('top');
+            const width = style.fontStretch;
+            const variations = style.fontVariationSettings;
+            await applyFontConfig('top', { fontName: 'CDN Test', fontWeight: 470, variableAxes: { wght: 450.5 } });
+            return { step: handjet.steps.ELGR, local, width, variations,
+                custom: getCurrentUIConfig('top') };
+        })();`);
+        assert.equal(result.step, 0.1);
+        assert.equal(result.local.fontSource, 'local');
+        assert.deepEqual(result.local.variableAxes, { wdth: 89.5, TEST: 0.35 });
+        assert.equal(result.width, '89.5%');
+        assert.match(result.variations, /"wdth" 89.5/);
+        assert.equal(result.custom.fontWeight, 470);
+        assert.deepEqual(result.custom.variableAxes, { wght: 450.5 });
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
+test('local font file import stages metadata and saves only the axes', async () => {
+    const { driver, profileDir } = await setup();
+    try {
+        await openPopup(driver);
+        const options = await popupExec(driver, `return browser.storage.local.set({
+            affoLocalFonts: ['Local VF'], affoCustomFontAxes: { Existing: [] }
+        }).then(() => browser.runtime.getURL('options.html'));`);
+        await closePopup(driver);
+        await driver.get(options);
+        await driver.executeScript("document.getElementById('customTab').click();");
+        await driver.wait(() => driver.executeScript(`
+            return document.getElementById('local-axis-family').value === 'Local VF' &&
+                document.getElementById('custom-axes-editor').value.includes('Existing');
+        `), 5000);
+        await driver.executeScript(`
+            const input = document.getElementById('local-axis-file');
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([new Uint8Array(arguments[0])], 'local.ttf'));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change'));
+        `, Array.from(new Uint8Array(buildVariableTestFont())));
+        await driver.wait(() => driver.executeScript(`
+            return document.getElementById('custom-axes-editor').value.includes('Local VF');
+        `), 5000);
+        const read = () => driver.executeAsyncScript(`
+            const done = arguments[0];
+            browser.storage.local.get('affoCustomFontAxes').then(data => done(data.affoCustomFontAxes));
+        `);
+        assert.deepEqual(await read(), { Existing: [] });
+        await driver.executeScript("document.getElementById('save-axes').click();");
+        await driver.wait(async () => (await read())['Local VF'], 5000);
+        assert.deepEqual(await read(), { Existing: [], 'Local VF': [
+            { tag: 'wght', min: 100, max: 1000, defaultValue: 300 },
+            { tag: 'opsz', min: 9, max: 100, defaultValue: 100 }
+        ] });
     } finally {
         await teardown(driver, profileDir);
     }

@@ -147,3 +147,11 @@ test('favorites instances own their loaded data and order independently', async 
         else global.browser = previousBrowser;
     }
 });
+
+test('explicit default axes appear in the favorite name and both previews', () => {
+    const config = { fontName: 'Test', fontWeight: 700, variableAxes: { wght: 400, slnt: 0 } };
+    const favorites = create({ getCurrentUIConfig: () => config });
+    assert.match(favorites.generateFontConfigName('body'), /700wt, wt400, sl0/);
+    assert.match(favorites.generateConfigPreview('body'), /wght: 400, slnt: 0/);
+    assert.match(favorites.generateDetailedFavoritePreview(config), /wght:400, slnt:0/);
+});

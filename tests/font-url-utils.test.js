@@ -66,3 +66,16 @@ describe('font-url-utils', () => {
         );
     });
 });
+
+it('requests every variable tag in the bundled registry, including Bitcount numbered axes', () => {
+    const metadata = require('../src/data/gf-axis-registry.json');
+    const entries = affoBuildCss2AxisRangesFromMetadata(metadata);
+    for (const family of metadata.familyMetadataList) {
+        if (!family.axes?.length) continue;
+        const tags = family.axes.map(axis => axis.tag).sort();
+        assert.deepEqual(entries[family.family].variableTags.slice().sort(), tags, family.family);
+        const url = affoBuildCss2UrlFromMetadata(family.family, metadata);
+        const requested = url.split(':').pop().split('@')[0].split(',');
+        for (const tag of tags) assert.ok(requested.includes(tag), family.family + ' ' + tag);
+    }
+});
