@@ -2161,7 +2161,7 @@ async function loadFont(position, fontName, options = {}) {
 
         if (fontName !== 'Default' && !hasCustomFontFaceDefinition(fontName) && !useLocalSource) {
             // Also kick off dynamic axis discovery in background for Google families
-            loadGoogleFont(fontName);
+            loadGoogleFont(fontName, position, requestId);
             try {
                 await getOrCreateFontDefinition(fontName);
             } catch (err) {
@@ -2210,6 +2210,7 @@ async function loadFont(position, fontName, options = {}) {
             saveExtensionState();
         }
 
+        trimPreviewFonts(fontName);
         return requestId;
     } catch (error) {
         console.error(`Error loading font ${fontName} for ${position}:`, error);
@@ -2235,7 +2236,7 @@ function initializeFontPreconnects() {
     ensurePreconnect('https://fonts.gstatic.com', true);
 }
 
-function loadGoogleFont(fontName) {
+function loadGoogleFont(fontName, position, requestId) {
     // Skip loading for default/empty fonts
     if (!fontName || String(fontName).trim() === '' || String(fontName).toLowerCase() === 'default') {
         return Promise.resolve();
@@ -2248,7 +2249,7 @@ function loadGoogleFont(fontName) {
     // Prefer axis-tag form to guarantee variable family + axes are served
     return buildCss2Url(fontName).then(fontUrl => {
         // Skip if no URL was generated (should already be handled by buildCss2Url, but double-check)
-        if (!fontUrl) return;
+        if (!fontUrl || !isCurrentFontLoadRequest(position, requestId)) return;
 
         // Check for duplicate stylesheets by URL
         const existingByUrl = document.head.querySelector(`link[rel="stylesheet"][href="${fontUrl}"]`);
@@ -2271,6 +2272,8 @@ function loadGoogleFont(fontName) {
         };
         link.onerror = () => { try { affoDebugWarn(`[Fonts] css2 failed for ${fontName}: ${fontUrl}`); } catch (_) {} };
         document.head.appendChild(link);
+        previewFonts.set(fontName, { node: link, urls: [] });
+        trimPreviewFonts(fontName);
     });
 }
 
@@ -3028,12 +3031,35 @@ function applyFont(position, { saveState = true } = {}) {
 // Lazily inject a custom font's @font-face CSS into the popup for preview.
 // Converts data: URLs to blob: URLs because Firefox extension popups
 // don't load data: URL fonts even with CSP font-src data:.
-const injectedCustomFonts = new Set();
+// Keep the displayed families and two recent previews for quick switching.
+// Only dispose nodes and URLs created by this popup.
+const previewFonts = new Map();
+function trimPreviewFonts(current) {
+    const latest = previewFonts.get(current);
+    if (latest) {
+        previewFonts.delete(current);
+        previewFonts.set(current, latest);
+    }
+    const active = new Set([current]);
+    for (const display of document.querySelectorAll('[id$="-font-display"], [id$="-font-name"]')) {
+        active.add(display.textContent.trim());
+    }
+    const unused = [...previewFonts.keys()].filter(name => !active.has(name));
+    for (const name of unused.slice(0, -2)) {
+        const { node, urls } = previewFonts.get(name);
+        node.remove();
+        for (const url of urls) URL.revokeObjectURL(url);
+        previewFonts.delete(name);
+        // One-shot WhatFont drafts have no catalog copy.
+        if (fontDefinitions[name]?.catalog) delete fontDefinitions[name].fontFaceRule;
+    }
+}
+
 function ensureCustomFontInjected(fontName) {
-    if (injectedCustomFonts.has(fontName)) return;
+    if (previewFonts.has(fontName)) return;
     const def = fontDefinitions[fontName];
     if (!def || !def.fontFaceRule) return;
-    injectedCustomFonts.add(fontName);
+    const urls = [];
 
     let css = def.fontFaceRule;
     // Convert data: URLs to blob: URLs for Firefox CSP compatibility
@@ -3050,7 +3076,9 @@ function ensureCustomFontInjected(fontName) {
                     const bytes = new Uint8Array(binary.length);
                     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
                     const blob = new Blob([bytes], { type: parsed[1].toLowerCase() });
-                    return `url("${URL.createObjectURL(blob)}")`;
+                    const url = URL.createObjectURL(blob);
+                    urls.push(url);
+                    return `url("${url}")`;
                 } catch (error) {
                     affoDebugWarn('Failed to convert embedded custom font to a blob URL:', error);
                     return match;
@@ -3063,6 +3091,7 @@ function ensureCustomFontInjected(fontName) {
     style.id = `affo-custom-font-${fontName.replace(/\s+/g, '-')}`;
     document.head.appendChild(style);
     style.textContent = css;
+    previewFonts.set(fontName, { node: style, urls });
     affoDebugLog(`Injected custom font @font-face rules for: ${fontName}`);
 }
 

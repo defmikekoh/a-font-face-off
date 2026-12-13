@@ -929,6 +929,7 @@
             !rules.some(rule => rule.target?.kind === 'sroulette');
         scope = key;
         rules = next;
+        runtime?.scheduleFontCleanup();
         resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette');
         const poolRules = next.filter(rule => rule.target && rule.target.kind === 'sroulette');
         if (poolRules.length) {
@@ -965,6 +966,7 @@
             for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change');
             if (rules.length) applyConfiguredRules();
         },
+        get activeFamilies() { return resolvedRules.map(rule => rule.target.fontName); },
         get highlighting() { return !!highlightFamily; }
     };
     browser.runtime.onMessage.addListener((msg, sender, respond) => {

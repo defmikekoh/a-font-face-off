@@ -3088,11 +3088,74 @@
   }
 
   // Track fonts currently being loaded to prevent duplicate concurrent loads
-  var fontsCurrentlyLoading = {};
+  var fontsCurrentlyLoading = Object.create(null);
+  const pageFonts = new Map();
+  const appliedFamilies = new Map();
+  const preparingFamilies = new Map();
+  let cleanupTimer;
+
+  // Collect after swaps settle. Keep the previous face until the replacement
+  // has actually applied, plus every other panel and resolved Line Change rule.
+  function scheduleFontCleanup() {
+    if (!pageFonts.size || cleanupTimer) return;
+    cleanupTimer = setTimeout(function () {
+      cleanupTimer = null;
+      const active = new Set(globalThis.AFFOLineChange.activeFamilies);
+      for (const name of appliedFamilies.values()) active.add(name);
+      for (const pending of preparingFamilies.values()) active.add(pending.name);
+      for (const type of ['body', 'serif', 'sans', 'mono']) {
+        active.add(lastReappliedEntry?.[type]?.fontName);
+        active.add(inlineConfigs[type]?.fontConfig?.fontName);
+      }
+      for (const [name, resource] of pageFonts) {
+        if (active.has(name) || fontsCurrentlyLoading[name]) continue;
+        stopLazyGoogleSubsetObserver(name, 'unused family');
+        resource.style?.remove();
+        for (const { face, loaded, key } of resource.faces) {
+          document.fonts.delete(face);
+          delete loaded[key];
+        }
+        for (const key of resource.readyKeys) delete configuredFontReadyPromises[key];
+        pageFonts.delete(name);
+      }
+    }, 1000);
+  }
+
+  function clearAppliedFamilies() {
+    appliedFamilies.clear();
+    scheduleFontCleanup();
+  }
+
+  // The popup prepares a face before committing the storage change. Expire
+  // abandoned preparations even if the popup closes during a swap.
+  function preparePageFont(config, type) {
+    const previous = preparingFamilies.get(type);
+    if (previous) clearTimeout(previous.timer);
+    const pending = { name: config.fontName };
+    preparingFamilies.set(type, pending);
+    pending.timer = setTimeout(() => {
+      preparingFamilies.delete(type);
+      scheduleFontCleanup();
+    }, PREPARED_FONT_SWAP_TTL_MS);
+    scheduleFontCleanup();
+    return waitForConfiguredFontReady(config, type);
+  }
+
+  async function registerPageFace(name, face, loaded, key) {
+    await face.load();
+    const resource = pageFonts.get(name);
+    if (!resource) return; // A deferred subset finished after retirement.
+    document.fonts.add(face);
+    loaded[key] = true;
+    resource.faces.push({ face, loaded, key });
+  }
+
 
   function loadFont(fontConfig, fontType) {
     var fontName = fontConfig.fontName;
     if (!fontName) return Promise.resolve();
+
+    if (!pageFonts.has(fontName)) pageFonts.set(fontName, { faces: [], readyKeys: new Set() });
 
     // Prevent concurrent loads of the same font
     if (fontsCurrentlyLoading[fontName]) {
@@ -3129,6 +3192,7 @@
             fontFaceStyle.id = fontFaceStyleId;
             fontFaceStyle.textContent = fontFaceRule;
             document.head.appendChild(fontFaceStyle);
+            pageFonts.get(fontName).style = fontFaceStyle;
           }
           return Promise.resolve();
         }
@@ -3159,16 +3223,18 @@
     fontsCurrentlyLoading[fontName] = loadingPromise;
     loadingPromise.then(function () {
       delete fontsCurrentlyLoading[fontName];
+      scheduleFontCleanup();
       debugLog(`[AFFO Content] Font ${fontName} loading completed, removed from tracking`);
     }).catch(function (e) {
       delete fontsCurrentlyLoading[fontName];
+      scheduleFontCleanup();
       debugLog(`[AFFO Content] Font ${fontName} loading failed, removed from tracking:`, e);
     });
 
     return loadingPromise;
   }
 
-  globalThis.AFFOLineChange.connect({ loadFont, buildInlineFontProperties, shouldUseInlineApply, shouldUseAggressive });
+  globalThis.AFFOLineChange.connect({ loadFont, scheduleFontCleanup, buildInlineFontProperties, shouldUseInlineApply, shouldUseAggressive });
 
   var configuredFontReadyPromises = {};
   var preparedFontSwapAnchors = {};
@@ -3253,6 +3319,7 @@
       throw error;
     });
 
+    pageFonts.get(fontConfig.fontName).readyKeys.add(key);
     configuredFontReadyPromises[key] = readyPromise;
     return readyPromise;
   }
@@ -3639,6 +3706,10 @@
         var variantLabel = (index + 1) + '/' + customFontFaceJobs.length;
         var variantTimer = createAffoTimer('Custom FontFace ' + fontName + ' variant ' + (index + 1));
 
+        if (!pageFonts.has(fontName)) {
+          delete queuedCustomFontFaceKeys[loadKey];
+          return Promise.resolve({ ok: false, byteLength: 0 });
+        }
         if (loadedCustomFontFaceKeys[loadKey]) {
           debugLog(`[AFFO Content] Custom FontFace already loaded for ${fontName} variant ${index + 1}, skipping`);
           variantTimer.end('(already loaded)');
@@ -3684,10 +3755,7 @@
 
             // Create FontFace with ArrayBuffer and descriptors
             var fontFace = new FontFace(fontName, arrayBuffer, descriptors);
-            document.fonts.add(fontFace);
-
-            return fontFace.load().then(function () {
-              loadedCustomFontFaceKeys[loadKey] = true;
+            return registerPageFace(fontName, fontFace, loadedCustomFontFaceKeys, loadKey).then(function () {
               debugLog(`[AFFO Content] Custom FontFace API successful for ${fontName} data: URL variant ${index + 1}`);
               variantTimer.end('(data URL loaded)');
               return { ok: true, byteLength: arrayBuffer.byteLength };
@@ -3726,10 +3794,7 @@
 
             // Create FontFace with ArrayBuffer and descriptors
             var fontFace = new FontFace(fontName, arrayBuffer, descriptors);
-            document.fonts.add(fontFace);
-
-            return fontFace.load().then(function () {
-              loadedCustomFontFaceKeys[loadKey] = true;
+            return registerPageFace(fontName, fontFace, loadedCustomFontFaceKeys, loadKey).then(function () {
               debugLog(`[AFFO Content] Custom FontFace API successful for ${fontName} variant ${index + 1}`);
               variantTimer.end('(loaded)');
               return { ok: true, byteLength: arrayBuffer.byteLength };
@@ -4372,6 +4437,7 @@
               var descriptors = descriptorMap[woff2Url] || { display: 'swap' };
               var loadKey = getGoogleFontFaceLoadKey(fontName, descriptors);
               delete queuedGoogleFontFaceKeys[loadKey];
+              if (!pageFonts.has(fontName)) return Promise.resolve({ ok: false, byteLength: 0 });
               if (loadedGoogleFontFaceKeys[loadKey]) {
                 debugLog(`[AFFO Content] FontFace already loaded for ${fontName} subset ${displayLabel}, skipping`);
                 subsetTimer.end('(already loaded)');
@@ -4400,10 +4466,7 @@
 
                   // Create FontFace with ArrayBuffer - load each subset
                   var fontFace = new FontFace(fontName, arrayBuffer, descriptors);
-                  document.fonts.add(fontFace);
-
-                  return fontFace.load().then(function () {
-                    loadedGoogleFontFaceKeys[loadKey] = true;
+                  return registerPageFace(fontName, fontFace, loadedGoogleFontFaceKeys, loadKey).then(function () {
                     debugLog(`[AFFO Content] FontFace API successful for ${fontName} subset ${displayLabel}`);
                     subsetTimer.end('(loaded)');
                     return { ok: true, byteLength: arrayBuffer.byteLength };
@@ -5245,6 +5308,10 @@
         applyFontSizeScale(fontConfig, fontType);
       }
 
+      if (lastReappliedEntry?.[fontType]?.fontName === fontConfig.fontName) {
+        appliedFamilies.set(fontType, fontConfig.fontName);
+        scheduleFontCleanup();
+      }
       return AFFOFontSwapUtils.restoreViewportAnchorAfterLayout(viewportAnchor, window);
     }).catch(function (error) {
       debugWarn(`[AFFO Content] ${fontType} CSS apply failed:`, error);
@@ -5268,6 +5335,10 @@
         restoreProtectedInlineStyles();
       }
       lastReappliedEntry = entry || null;
+      for (const type of appliedFamilies.keys()) {
+        if (!entry?.[type]?.fontName) appliedFamilies.delete(type);
+      }
+      scheduleFontCleanup();
       syncSrouletteCssTrackingForEntry(entry);
       syncObservedTmiCssTypesFromEntry(entry);
       clearFontSizeScalesNotInEntry(entry);
@@ -5357,6 +5428,7 @@
         // Storage removals and SPA scope changes have their own cleanup paths.
         if (reinjected) {
           lastReappliedEntry = null;
+          clearAppliedFamilies();
           requestSrouletteCssRemoval();
           clearObservedTmiCssTypes();
           refreshSharedTmiCssObserver();
@@ -5541,6 +5613,7 @@
     });
     restoreProtectedInlineStyles();
     lastReappliedEntry = null;
+    clearAppliedFamilies();
     var entry = globalThis.AFFOScopeUtils.getEntry(map, location);
     if (!entry || waitForItDomains.includes(currentOrigin)) return;
     var effective = await resolveSrouletteEntry(entry);
@@ -5605,6 +5678,7 @@
 
                 if (!entry) {
                   lastReappliedEntry = null;
+                  clearAppliedFamilies();
                   requestSrouletteCssRemoval();
                   clearAllFontSizeScales();
                   if (getIsSubstack() && pendingSubstackRoulette) {
@@ -5732,6 +5806,7 @@
         } else {
           removeExistingAffoStylesForStorageChange();
           lastReappliedEntry = null;
+          clearAppliedFamilies();
           requestSrouletteCssRemoval();
           clearObservedTmiCssTypes();
           refreshSharedTmiCssObserver();
@@ -5782,7 +5857,7 @@
         if (['body', 'serif', 'sans', 'mono'].indexOf(preparedType) === -1) {
           sendResponse({ success: false, error: 'Invalid fontType: ' + preparedType });
         } else {
-          waitForConfiguredFontReady(message.fontConfig || {}, preparedType).then(function () {
+          preparePageFont(message.fontConfig || {}, preparedType).then(function () {
             capturePreparedFontSwapAnchor(preparedType);
             sendResponse({ success: true });
           }).catch(function (error) {
@@ -5830,6 +5905,7 @@
       } else if (message.action === 'restoreOriginal') {
         try {
           lastReappliedEntry = null;
+          clearAppliedFamilies();
           requestSrouletteCssRemoval();
           // Clean up shared inline-apply infrastructure
           inlineConfigs = {};
@@ -5926,7 +6002,7 @@
     var fontType = detail.fontType;
     if (['body', 'serif', 'sans', 'mono'].indexOf(fontType) === -1) return;
     window.__affoFontSwapDone[fontType] = false;
-    waitForConfiguredFontReady(detail.fontConfig || {}, fontType).then(function () {
+    preparePageFont(detail.fontConfig || {}, fontType).then(function () {
       capturePreparedFontSwapAnchor(fontType);
       window.__affoFontSwapDone[fontType] = { done: true, success: true };
     }).catch(function (error) {

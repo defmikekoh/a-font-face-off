@@ -189,7 +189,15 @@ Google/custom WOFF2 files fetched by `background-font-runtime.js` for FontFace-o
 }
 ```
 
-The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is deferred after startup, throttled by `affoFontCacheLastMaintenance`, and uses the store's `timestamp` index. The legacy `browser.storage.local.affoFontCache` byte-array cache is no longer used and is removed by cache startup/clear paths.
+Database version 2 adds a `metadata` store keyed by URL. Each font has a
+`{ url, size, timestamp }` record. The empty string key holds the total byte
+count in `size` and has no timestamp, so it stays outside the timestamp
+index. A version 1 upgrade reads each existing font once to populate these
+records. Writes, eviction, expiry and clearing update both stores in one
+transaction. Normal writes read only the total and affected URL metadata.
+Over-budget batches walk metadata newest first and keep entries that fit.
+
+The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is deferred after startup, throttled by `affoFontCacheLastMaintenance`, and uses the metadata store's `timestamp` index. The legacy `browser.storage.local.affoFontCache` byte-array cache is no longer used and is removed by cache startup/clear paths.
 
 ### Cloud Sync Metadata (`affoSyncMeta`)
 **Purpose**: Tracks per-item change timestamps for bidirectional cloud sync (Google Drive or WebDAV). Each synced item is a single file in the remote folder.

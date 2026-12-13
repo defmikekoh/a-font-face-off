@@ -42,6 +42,15 @@ test('custom catalog retrieves one family, reuses discovery, and invalidates onl
         assert.equal(result.injected, rule('Probe'));
         assert.equal(result.other, false);
         assert.ok(result.instances > 0);
+        const info = await popup(`return (async () => {
+            await browser.runtime.sendMessage({ type: 'flushFontCache' });
+            return browser.runtime.sendMessage({ type: 'getFontCacheInfo' });
+        })()`);
+        assert.equal(info.ok, true);
+        assert.equal(info.count, 1);
+        assert.equal(info.totalSize, buildNamedTestFont().byteLength);
+        assert.ok(info.oldestTimestamp > 0);
+        assert.equal(info.oldestTimestamp, info.newestTimestamp);
         const first = await lookup('Probe');
         assert.deepEqual(first.metadata.axes, result.axes);
         await seed(rule('Probe') + rule('Third'));

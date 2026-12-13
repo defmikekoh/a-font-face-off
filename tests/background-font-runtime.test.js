@@ -12,7 +12,7 @@ function cloneEntry(entry) {
     if (!entry) return entry;
     return {
         url: entry.url,
-        data: cloneArrayBuffer(entry.data),
+        data: entry.data && cloneArrayBuffer(entry.data),
         timestamp: entry.timestamp,
         size: entry.size
     };
@@ -99,9 +99,25 @@ function createFakeIndexedDB() {
                     return undefined;
                 });
             },
-            openCursor() {
+            index(name) {
+                const rows = () => [...record.entries.values()].filter(item => item[name] != null)
+                    .sort((a, b) => a[name] - b[name]);
+                return {
+                    count: () => makeRequestSuccess(transaction, () => rows().length),
+                    openKeyCursor: (_, direction) => makeRequestSuccess(transaction, () => {
+                        const item = rows().at(direction === 'prev' ? -1 : 0);
+                        return item && { key: item[name] };
+                    }),
+                    openCursor: (range, direction) => {
+                        const list = rows().filter(item => !range || item[name] <= range.upper);
+                        if (direction === 'prev') list.reverse();
+                        return this.openCursor(list.map(item => [item.url, item]));
+                    }
+                };
+            },
+            openCursor(ordered) {
                 const request = {};
-                const rows = Array.from(record.entries.entries()).map(([key, value]) => [key, cloneEntry(value)]);
+                const rows = ordered || Array.from(record.entries.entries()).map(([key, value]) => [key, cloneEntry(value)]);
                 let index = 0;
                 startTransactionRequest(transaction);
 
@@ -164,7 +180,7 @@ function createFakeIndexedDB() {
                 return createObjectStoreApi(record, null);
             },
             transaction(name) {
-                getStoreRecord(name);
+                [name].flat().forEach(getStoreRecord);
                 return createTransaction();
             },
             close() {}
@@ -172,18 +188,18 @@ function createFakeIndexedDB() {
     }
 
     return {
+        stores,
         open() {
             const request = {};
             setTimeout(() => {
                 const db = createDb();
                 request.result = db;
+                const oldVersion = stores.has('fonts') ? 1 : 0;
                 request.transaction = createTransaction();
                 if (typeof request.onupgradeneeded === 'function') {
-                    request.onupgradeneeded({ target: request });
+                    request.onupgradeneeded({ target: request, oldVersion });
                 }
-                setTimeout(() => {
-                    if (typeof request.onsuccess === 'function') request.onsuccess({ target: request });
-                }, 0);
+                request.transaction.oncomplete = () => request.onsuccess({ target: request });
             }, 0);
             return request;
         }
@@ -210,7 +226,7 @@ function createStorage(seed = {}) {
     };
 }
 
-function loadRuntime({ fetchImpl, indexedDB, storageSeed, buildCss2UrlImpl } = {}) {
+function loadRuntime({ fetchImpl, indexedDB, storageSeed, buildCss2UrlImpl, limit } = {}) {
     const storage = createStorage(storageSeed);
     const context = vm.createContext({
         console,
@@ -220,6 +236,7 @@ function loadRuntime({ fetchImpl, indexedDB, storageSeed, buildCss2UrlImpl } = {
         },
         fetch: fetchImpl || (async () => ({ ok: true, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) })),
         indexedDB,
+        IDBKeyRange: { upperBound: upper => ({ upper }) },
         performance: { now: () => 0 },
         setTimeout,
         clearTimeout,
@@ -236,7 +253,8 @@ function loadRuntime({ fetchImpl, indexedDB, storageSeed, buildCss2UrlImpl } = {
     });
 
     const sourcePath = path.join(__dirname, '..', 'src', 'background-font-runtime.js');
-    vm.runInContext(fs.readFileSync(sourcePath, 'utf8'), context, { filename: 'background-font-runtime.js' });
+    const source = fs.readFileSync(sourcePath, 'utf8');
+    vm.runInContext(limit ? source.replace('80 * 1024 * 1024', String(limit)) : source, context, { filename: 'background-font-runtime.js' });
     return { runtime: context.AFFOBackgroundFontRuntime, storage };
 }
 
@@ -425,4 +443,82 @@ describe('background font runtime cache', () => {
         assert.equal(second.cached, true);
         assert.equal(second.data, '@font-face { font-family: Test; }');
     });
+});
+
+it('accounts for eviction, replacement and expiry without scanning binary records', async () => {
+    const indexedDB = createFakeIndexedDB();
+    const { runtime } = loadRuntime({
+        indexedDB, limit: 6,
+        fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })
+    });
+    const fetchOne = async url => {
+        await runtime.handleFetchMessage({ url, binary: true });
+        await runtime.flushCacheWrites();
+    };
+    await fetchOne('first');
+    const entries = indexedDB.stores.get('fonts').entries;
+    const metadata = indexedDB.stores.get('metadata').entries;
+    Object.defineProperty(entries.get('first'), 'data', {
+        get() { throw new Error('unexpected binary read during bookkeeping'); }
+    });
+    await fetchOne('second');
+    assert.deepEqual([...entries.keys()], ['second']);
+    assert.equal((await runtime.getCacheInfo()).totalSize, 4);
+    entries.get('second').timestamp = 1;
+    metadata.get('second').timestamp = 1;
+    await fetchOne('second');
+    assert.equal((await runtime.getCacheInfo()).totalSize, 4);
+    metadata.get('second').timestamp = 1;
+    await runtime.clearExpiredCache();
+    assert.equal(entries.size, 0);
+    assert.equal((await runtime.getCacheInfo()).totalSize, 0);
+});
+
+it('shares one binary across inspections and page loads, aborting only for the last consumer', async () => {
+    const requests = [];
+    const { runtime } = loadRuntime({
+        fetchImpl: (url, { signal }) => new Promise((resolve, reject) => {
+            requests.push({ signal, resolve });
+            signal.addEventListener('abort', () => reject(signal.reason));
+        })
+    });
+    const msg = { url: 'https://example.com/one.ttf', binary: true };
+    const a = new globalThis.AbortController();
+    const b = new globalThis.AbortController();
+    const first = runtime.handleFetchMessage(msg, a.signal);
+    const page = runtime.handleFetchMessage(msg);
+    const second = runtime.handleFetchMessage(msg, b.signal);
+    await new Promise(resolve => globalThis.setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    a.abort();
+    b.abort();
+    await Promise.all([assert.rejects(first), assert.rejects(second)]);
+    assert.equal(requests[0].signal.aborted, false);
+    const data = new ArrayBuffer(4);
+    requests[0].resolve({ ok: true, arrayBuffer: async () => data });
+    assert.equal((await page).data, data);
+    const c = new globalThis.AbortController();
+    const only = runtime.handleFetchMessage(msg, c.signal);
+    await new Promise(resolve => globalThis.setImmediate(resolve));
+    c.abort();
+    await assert.rejects(only);
+    assert.equal(requests[1].signal.aborted, true);
+});
+
+it('upgrades the v1 cache without losing font bytes or timestamps', async () => {
+    const indexedDB = createFakeIndexedDB();
+    const timestamp = Date.now() - 1000;
+    const entries = new Map(['a', 'b'].map((url, i) => [url, {
+        url, size: 1, data: new Uint8Array([i + 1]).buffer, timestamp: timestamp + i
+    }]));
+    indexedDB.stores.set('fonts', { entries, indexes: new Set(['timestamp']) });
+    const { runtime } = loadRuntime({ indexedDB });
+    const info = await runtime.getCacheInfo();
+    assert.equal(info.count, 2);
+    assert.equal(info.totalSize, 2);
+    assert.equal(info.oldestTimestamp, timestamp);
+    assert.equal(info.newestTimestamp, timestamp + 1);
+    const hit = await runtime.handleFetchMessage({ url: 'b', binary: true });
+    assert.equal(hit.cached, true);
+    assert.deepEqual([...new Uint8Array(hit.data)], [2]);
 });

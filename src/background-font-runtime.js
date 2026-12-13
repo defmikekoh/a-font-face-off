@@ -11,7 +11,10 @@
 
   const FONT_CACHE_KEY = 'affoFontCache';
   const FONT_CACHE_DB_NAME = 'affo-font-cache';
-  const FONT_CACHE_DB_VERSION = 1;
+  const FONT_CACHE_DB_VERSION = 2;
+  const META = 'metadata';
+  const TOTAL = ''; // Reserved key. Font URLs are nonempty.
+  const CACHE_STORES = ['fonts', META];
   const FONT_CACHE_STORE = 'fonts';
   const FONT_CACHE_MAINTENANCE_KEY = 'affoFontCacheLastMaintenance';
   const CACHE_TTL = 365 * 24 * 60 * 60 * 1000; // 1 year
@@ -56,14 +59,26 @@
       const request = idb.open(FONT_CACHE_DB_NAME, FONT_CACHE_DB_VERSION);
       request.onupgradeneeded = function(event) {
         const db = event.target.result;
+        const meta = db.createObjectStore(META, { keyPath: 'url' });
+        meta.createIndex('timestamp', 'timestamp');
         let store;
         if (!db.objectStoreNames.contains(FONT_CACHE_STORE)) {
           store = db.createObjectStore(FONT_CACHE_STORE, { keyPath: 'url' });
         } else {
           store = request.transaction.objectStore(FONT_CACHE_STORE);
         }
-        if (!store.indexNames.contains('timestamp')) {
-          store.createIndex('timestamp', 'timestamp', { unique: false });
+        // Backfill v1 once inside the upgrade transaction. New databases
+        // start empty. No subsequent accounting operation reads font bytes.
+        if (event.oldVersion === 1) {
+          let size = 0;
+          store.openCursor().onsuccess = ({ target }) => {
+            const cursor = target.result;
+            if (!cursor) { meta.put({ url: TOTAL, size }); return; }
+            const entry = cursor.value;
+            size += entry.size;
+            meta.put({ url: entry.url, size: entry.size, timestamp: entry.timestamp });
+            cursor.continue();
+          };
         }
       };
       request.onsuccess = function(event) {
@@ -100,16 +115,6 @@
       transaction.onerror = function() { reject(transaction.error || new Error('IndexedDB transaction failed')); };
       transaction.onabort = function() { reject(transaction.error || new Error('IndexedDB transaction aborted')); };
     });
-  }
-
-  function cloneArrayBuffer(buffer) {
-    if (buffer instanceof ArrayBuffer) {
-      return buffer.slice(0);
-    }
-    if (ArrayBuffer.isView(buffer)) {
-      return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-    }
-    return new Uint8Array(buffer || []).buffer;
   }
 
   async function removeLegacyStorageFontCache() {
@@ -234,7 +239,7 @@
       if (pendingEntry && Date.now() - pendingEntry.timestamp < CACHE_TTL) {
         const duration = (performance.now() - startTime).toFixed(2);
         debugLog(`[AFFO Background] Font cache HIT from pending writes (${duration}ms) for ${url}`);
-        return cloneArrayBuffer(pendingEntry.data);
+        return pendingEntry.data;
       }
 
       const db = await openFontCacheDb();
@@ -244,14 +249,9 @@
       if (entry && Date.now() - entry.timestamp < CACHE_TTL) {
         const duration = (performance.now() - startTime).toFixed(2);
         debugLog(`[AFFO Background] Font cache HIT from IndexedDB (${duration}ms) for ${url}`);
-        return cloneArrayBuffer(entry.data);
+        return entry.data;
       }
-      if (entry) {
-        const writeTx = db.transaction(FONT_CACHE_STORE, 'readwrite');
-        const done = transactionDone(writeTx);
-        writeTx.objectStore(FONT_CACHE_STORE).delete(url);
-        await done.catch(() => { });
-      }
+      // Expired records are replaced on fetch or removed by daily maintenance.
       debugLog(`[AFFO Background] Font cache MISS for ${url}`);
       return null;
     } catch (e) {
@@ -265,7 +265,7 @@
       if (!getIndexedDb()) return;
       pendingCacheWrites.set(url, {
         url,
-        data: cloneArrayBuffer(arrayBufferData),
+        data: arrayBufferData,
         timestamp: Date.now(),
         size: arrayBufferData.byteLength
       });
@@ -296,29 +296,34 @@
       return;
     }
 
-    const entriesToWrite = Array.from(pendingCacheWrites.values()).map(entry => ({
-      url: entry.url,
-      data: cloneArrayBuffer(entry.data),
-      timestamp: entry.timestamp,
-      size: entry.size
-    }));
+    // Background consumers treat buffers as immutable. IndexedDB clones
+    // them on put and extension messaging copies them on delivery.
+    const entriesToWrite = Array.from(pendingCacheWrites.values());
     pendingCacheWrites.clear();
 
     try {
       debugLog(`[AFFO Background] Flushing ${entriesToWrite.length} cached fonts to IndexedDB...`);
       const startTime = performance.now();
 
-      let totalSize = 0;
       const db = await openFontCacheDb();
-      const transaction = db.transaction(FONT_CACHE_STORE, 'readwrite');
+      const transaction = db.transaction(CACHE_STORES, 'readwrite');
       const done = transactionDone(transaction);
       const store = transaction.objectStore(FONT_CACHE_STORE);
-      for (const entry of entriesToWrite) {
-        store.put(entry);
-        totalSize += entry.size;
-      }
+      const meta = transaction.objectStore(META);
+      const totalSize = entriesToWrite.reduce((sum, entry) => sum + entry.size, 0);
+      // IndexedDB runs these callbacks in request order in a single writer.
+      let bytes;
+      meta.get(TOTAL).onsuccess = e => { bytes = e.target.result?.size || 0; };
+      entriesToWrite.forEach((entry, i) => {
+        const { url, timestamp, size } = entry;
+        meta.get(url).onsuccess = e => {
+          bytes += size - (e.target.result?.size || 0);
+          store.put(entry);
+          const write = meta.put({ url, timestamp, size });
+          if (i === entriesToWrite.length - 1) write.onsuccess = () => trimCache(store, meta, bytes);
+        };
+      });
       await done;
-      await enforceCacheSizeLimit();
       await removeLegacyStorageFontCache();
 
       const duration = (performance.now() - startTime).toFixed(2);
@@ -329,101 +334,48 @@
     }
   }
 
-  async function collectCacheEntries() {
-    const db = await openFontCacheDb();
-    const transaction = db.transaction(FONT_CACHE_STORE, 'readonly');
-    const store = transaction.objectStore(FONT_CACHE_STORE);
-    return new Promise((resolve, reject) => {
-      const entries = [];
-      const request = store.openCursor();
-      request.onsuccess = function(event) {
-        const cursor = event.target.result;
-        if (!cursor) {
-          resolve(entries);
-          return;
-        }
-        const entry = cursor.value || {};
-        entries.push({
-          url: entry.url || cursor.key,
-          timestamp: Number(entry.timestamp) || 0,
-          size: Number(entry.size) || (entry.data && entry.data.byteLength) || 0
-        });
-        cursor.continue();
-      };
-      request.onerror = function() {
-        reject(request.error || new Error('IndexedDB cursor failed'));
-      };
-    });
-  }
-
-  async function enforceCacheSizeLimit() {
-    const entries = await collectCacheEntries();
-    const currentSize = entries.reduce((sum, entry) => sum + (entry.size || 0), 0);
-    if (currentSize <= MAX_CACHE_SIZE_BYTES) return;
-
-    debugLog(`[AFFO Background] IndexedDB font cache too large (${(currentSize / (1024 * 1024)).toFixed(2)}MB), cleaning...`);
-    const sorted = entries.slice().sort((a, b) => b.timestamp - a.timestamp);
-    let newSize = 0;
-    const urlsToDelete = [];
-
-    sorted.forEach(entry => {
-      if (newSize + entry.size <= MAX_CACHE_SIZE_BYTES) {
-        newSize += entry.size;
-      } else {
-        urlsToDelete.push(entry.url);
+  function trimCache(store, meta, bytes) {
+    if (bytes <= MAX_CACHE_SIZE_BYTES) {
+      meta.put({ url: TOTAL, size: bytes });
+      return;
+    }
+    // Keep newest entries that fit, skipping oversized individual fonts.
+    let kept = 0;
+    meta.index('timestamp').openCursor(null, 'prev').onsuccess = e => {
+      const cursor = e.target.result;
+      if (!cursor) { meta.put({ url: TOTAL, size: kept }); return; }
+      const { url, size } = cursor.value;
+      if (kept + size <= MAX_CACHE_SIZE_BYTES) kept += size;
+      else {
+        store.delete(url);
+        cursor.delete();
       }
-    });
-
-    if (!urlsToDelete.length) return;
-    const db = await openFontCacheDb();
-    const transaction = db.transaction(FONT_CACHE_STORE, 'readwrite');
-    const done = transactionDone(transaction);
-    const store = transaction.objectStore(FONT_CACHE_STORE);
-    urlsToDelete.forEach(url => store.delete(url));
-    await done;
-    debugLog(`[AFFO Background] Cleaned IndexedDB font cache: deleted ${urlsToDelete.length} entries, kept ${(newSize / (1024 * 1024)).toFixed(2)}MB`);
+      cursor.continue();
+    };
   }
 
   async function clearExpiredCache() {
     try {
-      if (!getIndexedDb()) {
-        await removeLegacyStorageFontCache();
-        return;
-      }
-      const db = await openFontCacheDb();
-      const now = Date.now();
-      let cleaned = 0;
-      const transaction = db.transaction(FONT_CACHE_STORE, 'readwrite');
-      const done = transactionDone(transaction);
-      const store = transaction.objectStore(FONT_CACHE_STORE);
-
-      await new Promise((resolve, reject) => {
-        const cutoff = now - CACHE_TTL;
-        const canUseTimestampIndex = root.IDBKeyRange && typeof store.index === 'function';
-        const request = canUseTimestampIndex
-          ? store.index('timestamp').openCursor(root.IDBKeyRange.upperBound(cutoff))
-          : store.openCursor();
-        request.onsuccess = function(event) {
-          const cursor = event.target.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          const entry = cursor.value || {};
-          if (canUseTimestampIndex || now - entry.timestamp >= CACHE_TTL) {
+      if (getIndexedDb()) {
+        const db = await openFontCacheDb();
+        const tx = db.transaction(CACHE_STORES, 'readwrite');
+        const done = transactionDone(tx);
+        const meta = tx.objectStore(META);
+        const store = tx.objectStore(FONT_CACHE_STORE);
+        const cutoff = Date.now() - CACHE_TTL;
+        let removed = 0;
+        meta.index('timestamp').openCursor(root.IDBKeyRange.upperBound(cutoff)).onsuccess = e => {
+          const cursor = e.target.result;
+          if (cursor) {
+            removed += cursor.value.size;
+            store.delete(cursor.value.url);
             cursor.delete();
-            cleaned++;
+            cursor.continue();
+          } else if (removed) {
+            meta.get(TOTAL).onsuccess = event => meta.put({ url: TOTAL, size: event.target.result.size - removed });
           }
-          cursor.continue();
         };
-        request.onerror = function() {
-          reject(request.error || new Error('IndexedDB cursor failed'));
-        };
-      });
-      await done;
-
-      if (cleaned > 0) {
-        debugLog(`[AFFO Background] Cleaned ${cleaned} expired IndexedDB font cache entries`);
+        await done;
       }
       await removeLegacyStorageFontCache();
     } catch (e) {
@@ -445,9 +397,10 @@
         return;
       }
       const db = await openFontCacheDb();
-      const transaction = db.transaction(FONT_CACHE_STORE, 'readwrite');
+      const transaction = db.transaction(CACHE_STORES, 'readwrite');
       const done = transactionDone(transaction);
       transaction.objectStore(FONT_CACHE_STORE).clear();
+      transaction.objectStore(META).clear();
       await done;
     } catch (e) {
       debugWarn('[AFFO Background] Error clearing IndexedDB font cache:', e);
@@ -467,15 +420,16 @@
           backend: 'unavailable'
         };
       }
-      const entries = await collectCacheEntries();
-      const totalSize = entries.reduce((sum, entry) => sum + (entry.size || 0), 0);
-      const timestamps = entries.map(entry => entry.timestamp).filter(Boolean);
+      const db = await openFontCacheDb();
+      const meta = db.transaction(META, 'readonly').objectStore(META);
+      const index = meta.index('timestamp');
+      const [total, count, first, last] = await Promise.all([
+        meta.get(TOTAL), index.count(), index.openKeyCursor(), index.openKeyCursor(null, 'prev')
+      ].map(idbRequestToPromise));
       return {
-        ok: true,
-        count: entries.length,
-        totalSize,
-        oldestTimestamp: timestamps.length ? Math.min.apply(Math, timestamps) : 0,
-        newestTimestamp: timestamps.length ? Math.max.apply(Math, timestamps) : 0,
+        ok: true, count, totalSize: total?.size || 0,
+        oldestTimestamp: first?.key || 0,
+        newestTimestamp: last?.key || 0,
         backend: 'indexedDB'
       };
     } catch (e) {
@@ -533,58 +487,47 @@
     signal?.throwIfAborted();
     const url = msg.url;
     const binary = !!msg.binary;
-    // An inspection must never abort a page's shared download.
-    const fetchKey = signal ? Symbol() : (binary ? 'binary:' : 'text:') + url;
-
-    if (binary) {
-      const cachedData = await getCachedFont(url);
-      if (cachedData) {
-        return { ok: true, binary: true, data: cachedData, cached: true };
-      }
-    } else {
-      const cachedText = getCachedTextFetch(url);
-      if (cachedText != null) {
-        return { ok: true, binary: false, data: cachedText, cached: true };
-      }
-    }
-
-    if (inFlightFetches.has(fetchKey)) {
-      debugLog(`[AFFO Background] Coalescing in-flight ${binary ? 'binary' : 'text'} fetch for ${url}`);
-      return inFlightFetches.get(fetchKey);
-    }
-
-    const fetchPromise = (async function() {
+    const key = (binary ? 'binary:' : 'text:') + url;
+    let job = inFlightFetches.get(key);
+    if (!job) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(function() {
-        try { controller.abort(); } catch (_) { }
-      }, AFFO_FETCH_TIMEOUT_MS);
-
-      const abort = () => controller.abort();
-      signal?.addEventListener('abort', abort, { once: true });
-      try {
-        signal?.throwIfAborted();
-        const res = await fetch(url, { credentials: 'omit', signal: controller.signal });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        if (binary) {
-          const buf = await res.arrayBuffer();
-          signal?.throwIfAborted();
-          await setCachedFont(url, buf);
-          return { ok: true, binary: true, data: buf, cached: false };
+      job = { controller, users: 0 };
+      inFlightFetches.set(key, job);
+      job.promise = fetchResource(url, binary, controller).finally(() => {
+        if (inFlightFetches.get(key) === job) inFlightFetches.delete(key);
+      });
+    }
+    job.users++;
+    if (!signal) return job.promise; // A page needs this until completion.
+    return new Promise((resolve, reject) => {
+      function cancel() {
+        if (--job.users === 0) {
+          if (inFlightFetches.get(key) === job) inFlightFetches.delete(key);
+          job.controller.abort();
         }
-        const text = await res.text();
-        setCachedTextFetch(url, text);
-        return { ok: true, binary: false, data: text, cached: false };
-      } finally {
-        clearTimeout(timeoutId);
-        signal?.removeEventListener('abort', abort);
+        reject(signal.reason);
       }
-    })();
+      signal.addEventListener('abort', cancel, { once: true });
+      job.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    });
+  }
 
-    inFlightFetches.set(fetchKey, fetchPromise);
+  async function fetchResource(url, binary, controller) {
+    const { signal } = controller;
+    const cached = binary ? await getCachedFont(url) : getCachedTextFetch(url);
+    signal.throwIfAborted();
+    if (cached != null) return { ok: true, binary, data: cached, cached: true };
+    const timeout = setTimeout(() => controller.abort(), AFFO_FETCH_TIMEOUT_MS);
     try {
-      return await fetchPromise;
+      const res = await fetch(url, { credentials: 'omit', signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = binary ? await res.arrayBuffer() : await res.text();
+      signal.throwIfAborted();
+      if (binary) await setCachedFont(url, data);
+      else setCachedTextFetch(url, data);
+      return { ok: true, binary, data, cached: false };
     } finally {
-      inFlightFetches.delete(fetchKey);
+      clearTimeout(timeout);
     }
   }
 

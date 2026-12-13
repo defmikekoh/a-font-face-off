@@ -37,6 +37,8 @@ test('storage edits filter the walker and apply work, while forced refreshes sti
     const calls = [];
     const context = vm.createContext({
         lastReappliedEntry: null,
+        appliedFamilies: new Map(),
+        scheduleFontCleanup() {},
         shouldSkipDuplicateEntryReapply: () => false,
         syncSrouletteCssTrackingForEntry() {},
         syncObservedTmiCssTypesFromEntry() {},

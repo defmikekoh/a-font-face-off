@@ -55,19 +55,29 @@ Google fonts no longer rely on page-level Google Fonts `<link>` injection. On ev
 
 Binary font responses are cached in IndexedDB (`affo-font-cache` / `fonts`) as `ArrayBuffer` records keyed by URL. This avoids the old `browser.storage.local.affoFontCache` format, which stored large `Array.from(Uint8Array)` payloads and created avoidable serialization/deserialization pressure on Android Firefox. Cache management still uses a 1-year TTL and an 80MB size cap; the Options page queries/clears the cache through background runtime messages.
 
-The background runtime also coalesces concurrent `affoFetch` requests for the same URL and keeps a short in-memory cache for text responses such as Google Fonts CSS. Pending IndexedDB writes are readable immediately, so the document-start warm and content-script load share one WOFF2 request even when they overlap. This prevents popup/page reload races from issuing duplicate CSS or WOFF2 fetches in the same wake window.
+The background shares in-flight requests by URL and response type across inspection, warming and page loads and keeps a short in-memory cache for text responses such as Google Fonts CSS. Pending IndexedDB writes are readable immediately, so the document-start warm and content-script load share one WOFF2 request even when they overlap. Each inspection can disconnect independently. The last consumer leaving aborts the fetch. Background consumers treat binary buffers as immutable and reuse them through the write queue. IndexedDB and extension messaging handle their own copies.
 
 Before requesting Google WOFF2 files, `content.js` samples visible text nodes from the current document, converts them to Unicode code points, and selects only `@font-face` entries whose `unicode-range` overlaps the page text. Loads started within two seconds share that snapshot, while lazy-subset checks force a fresh scan. The visibility scan caches ancestor results, and parsed Google Fonts CSS is memoized, avoiding repeated DOM/computed-style and CSS parsing work across TMI families. The configured weight is ordered before the supplemental bold face inside each subset group. The initial FontFace pass is capped by a byte budget, so a complex variable family can render with the first needed subset while selected secondary subsets are deferred to idle time and loaded serially. Subsets whose scripts are not present in the initial visible text stay unloaded; a short-lived mutation observer only queues them later if newly added text overlaps those unicode ranges.
 
-Expired-cache maintenance is deferred five seconds after a background wake, runs at most once per 24 hours (tracked by `affoFontCacheLastMaintenance`), and uses the IndexedDB `timestamp` index to visit only expired rows. Full cache status scans are debug-only.
+Expired-cache maintenance is deferred five seconds after a background wake, runs at most once per 24 hours (tracked by `affoFontCacheLastMaintenance`), and uses the IndexedDB `timestamp` index to visit only expired rows. Cache statistics use the running byte count, indexed record count and endpoint timestamps.
 
 Custom font `@font-face` blocks support WOFF2, WOFF, TrueType (TTF), and OpenType (OTF) sources over HTTP(S) or base64 `data:` URLs. Source parsing follows the effective final `src` descriptor, skips obsolete EOT/SVG sources, recognizes both `format()` hints and URL/data-MIME formats, and tries the remaining supported sources in declaration order when decoding or fetching one fails. They use the same initial byte-budget and idle serial-defer model on FontFace-only domains, preventing multi-variant custom families from decoding every selected variant in parallel during first apply.
 
 Variable-axis metadata is read from WOFF2, WOFF, TTF, and OTF binaries when an `fvar` table is present.
 
+## Page font lifetime
+
+The content script tracks its own stylesheet nodes and loaded FontFace
+objects by family. A cleanup pass one second after changes preserves active
+panels, pending swaps and resolved Line Change targets, including Sroulette
+selections. A popup preparation expires after 30 seconds if abandoned.
+When the last use ends, cleanup removes only owned resources, stops lazy
+subset observation and invalidates load and readiness keys. Reselecting a
+retired family can register it again.
+
 ## Custom Font Architecture
 
-- The popup requests the family index from the background. It retrieves and registers CSS on first selection of each custom family. A popup can retain the families it has previewed until it closes.
+- The popup requests the family index from the background. It retrieves and registers CSS on first selection of each custom family. The popup keeps displayed families and two recent previews. Eviction removes owned Google stylesheets or custom styles, revokes their blob URLs and discards any catalog-backed rule text. One-shot WhatFont drafts keep their source text so they can be previewed again.
 - The content script requests a single family via `affoCatalogFamily`. See [Derived family catalog](DATA_STRUCTURES.md#derived-family-catalog).
 - Live popup configs can include `fontFaceRule`. Saving UI state, domain settings or favorites strips the rule.
 - Embedded custom fonts may use WOFF2, WOFF, TTF, or OTF base64 data URLs. On FontFace-only domains (x.com), `tryCustomFontFaceAPI` detects the data MIME, decodes base64 → ArrayBuffer → FontFace.
