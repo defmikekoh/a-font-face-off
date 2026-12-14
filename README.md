@@ -8,6 +8,7 @@
 
 <p align="center">
   <img src="docs/affo-face-off-mode.png" alt="A Font Face-off screenshot showing font comparison on Android" width="300">
+  <img src="docs/affo-line-change-mode.jpg" alt="A Font Face-off screenshot showing Line Change mode on a Note 10" width="300" style="margin-left: 12px;">
   <img src="docs/affo-third-man-in-mode.png" alt="A Font Face-off screenshot from Note10" width="300" style="margin-left: 12px;">
   <img src="docs/affo-third-man-in-mode-selection.png" alt="A Font Face-off screenshot showing Third Man In mode selection" width="300" style="margin-left: 12px;">
 </p>
