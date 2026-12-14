@@ -35,10 +35,10 @@ I created this extension because looking at the Spectral font on my Android tabl
 
 ## Exploring variable fonts
 
-1. In the picker, change **All fonts** to **Variable fonts** or an axis such as `wdth`. Search narrows the results further. **Check custom fonts** fetches the configured families to include their detected axes.
-2. Under **Variable Axes**, choose a named instance if the file provides one. For Google Fonts, click **Find named instances** to read the web font on demand.
-3. Open **Animate axes** and press **Play** for a quick preview. To compare two designs, adjust the sliders and press **Set A**, then adjust them again and press **Set B**. Drag the blend slider or pause playback and choose **Use blend** to keep those coordinates. **Cancel** restores the preview.
-4. **Optical sizing** offers Default, Auto, and Off. Reset the manual `opsz` slider to let the browser follow this setting.
+1. Open the font picker from the **Font Family** control. Change **All fonts** to **Variable fonts** or an axis such as `wdth`; search narrows the results further. **Check custom fonts** fetches the configured families to include their detected axes.
+2. Select a font, then find **Variable Axes** below **Basic Properties** in its controls panel. Choose a named instance there if the file provides one. For Google Fonts, click **Find named instances** in that section to read the web font on demand.
+3. In **Variable Axes**, open **Animate axes** and press **Play** for a quick preview. To compare two designs, adjust the sliders and press **Set A**, then adjust them again and press **Set B**. Drag the blend slider or pause playback and choose **Use blend** to keep those coordinates. **Cancel** restores the preview.
+4. **Optical sizing** is in **Basic Properties**, above **Variable Axes**. It offers Default, Auto, and Off. Reset the manual `opsz` slider in **Variable Axes** to let the browser follow this setting.
 
 In **Settings → Custom CSS**, use **Scan installed fonts** where available, or **Scan font folder** to inspect files locally. Choose variable families, click **Add selected to editor**, then **Save**. The extension uses the installed fonts by name. A folder scan does not install fonts.
 
