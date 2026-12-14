@@ -190,6 +190,12 @@ migrated; all domains start early unless explicitly added to the new list.
 
 ## Line Change
 
+On `www.thedeepview.com/articles/` pages with saved Line Change rules,
+`page-deepview-scroll.js` temporarily wraps the page’s `scrollTo`. Closed menus
+mounting during startup restore an empty body offset as negative zero, which
+resets early scrolling. The guard skips only `(0, -0)` while scrolled down on
+the initial path. It expires at load or after 10 seconds, whichever comes first.
+
 With no active Line Change rules, highlights or painted elements, source
 listing counts visible text by first family and yields between batches.
 Concurrent requests share a scan. Only the sorted names and preferred family

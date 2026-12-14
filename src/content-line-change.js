@@ -937,6 +937,14 @@
         const canUpdate = !forceRefresh && scope === key && !highlightFamily && sourcesReady &&
             !pendingScan && pendingRoots?.size === 0 && !pendingFrame && !resumeTimer &&
             !rules.some(rule => rule.target?.kind === 'sroulette');
+        if (scope === undefined && next.length && location.hostname === 'www.thedeepview.com' &&
+            location.pathname.startsWith('/articles/') && document.readyState !== 'complete') {
+            const script = document.createElement('script');
+            script.src = browser.runtime.getURL('page-deepview-scroll.js');
+            script.setAttribute('data-affo-guard', '');
+            script.onload = script.onerror = () => script.remove();
+            document.documentElement.appendChild(script);
+        }
         scope = key;
         rules = next;
         runtime?.scheduleFontCleanup();

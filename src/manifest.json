@@ -50,6 +50,10 @@
   },
   "web_accessible_resources": [
     {
+      "resources": ["page-deepview-scroll.js"],
+      "matches": ["https://www.thedeepview.com/*"]
+    },
+    {
       "resources": [
         "page-font-face-capture.js",
         "wf.css",
