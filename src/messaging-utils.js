@@ -142,7 +142,9 @@
         if (error) reject(new Error(error));
         else resolve(value);
       }
-      cancel = () => finish(null);
+      cancel = message.type === 'affoScanCustomFonts'
+        ? () => port.postMessage({ type: 'affoStopCustomFontScan' })
+        : () => finish(null);
       port.onMessage.addListener(reply => {
         if (cancel && reply.progress) onProgress?.(reply.progress);
         else finish(reply.result, reply.error);

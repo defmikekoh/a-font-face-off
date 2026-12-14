@@ -727,8 +727,8 @@ function getContextFromUrlParams() {
     };
 }
 
-async function openOptionsFromPopup() {
-    const optionsUrl = browser.runtime.getURL('options.html');
+async function openOptionsFromPopup(axes = false) {
+    const optionsUrl = browser.runtime.getURL('options.html') + (axes ? '#axis-overrides' : '');
     const closePopup = () => {
         try { window.close(); } catch (_) {}
     };
@@ -738,7 +738,7 @@ async function openOptionsFromPopup() {
     const isAndroid = /Android/i.test(navigator.userAgent || '');
     if (isAndroid) {
         try {
-            const result = await browser.runtime.sendMessage({ type: 'affoOpenOptionsPage' });
+            const result = await browser.runtime.sendMessage({ type: 'affoOpenOptionsPage', axes });
             if (result && result.ok !== false) {
                 closePopup();
                 return;
@@ -747,7 +747,7 @@ async function openOptionsFromPopup() {
             affoDebugWarn('[AFFO Popup] Background options open failed, trying tab fallback:', e);
         }
     }
-    if (!isAndroid && browser.runtime && typeof browser.runtime.openOptionsPage === 'function') {
+    if (!axes && !isAndroid && browser.runtime && typeof browser.runtime.openOptionsPage === 'function') {
         try {
             await browser.runtime.openOptionsPage();
             closePopup();
@@ -1110,16 +1110,6 @@ function mergeDiscoveredAxes(definition, metadata) {
         axes, defaults: { ...metadata.defaults, ...definition.defaults },
         ranges: { ...metadata.ranges, ...definition.ranges }
     }), { instances: metadata.instances || [] });
-}
-
-function scanCustomFonts(names, onProgress) {
-    return inspectFont('picker', { type: 'affoScanCustomFonts', names }, progress => {
-        const { fontName, metadata } = progress;
-        if (metadata && fontDefinitions[fontName]?.catalog) {
-            mergeDiscoveredAxes(fontDefinitions[fontName], metadata);
-        }
-        onProgress(progress);
-    });
 }
 
 async function discoverCustomAxes(fontName, owner) {
@@ -3550,8 +3540,6 @@ const fontPicker = AFFOFontPicker.create({
     get gfFamilyList() { return gfFamilyList; },
     get fontDefinitions() { return fontDefinitions; },
     ensureCss2AxisRanges,
-    scanCustomFonts,
-    cancelInspection,
     ensureGfFamilyList,
     ensureCustomFontsLoaded,
     get CUSTOM_FONTS() { return CUSTOM_FONTS; },
@@ -3579,6 +3567,11 @@ const fontPicker = AFFOFontPicker.create({
 
 async function initializePopup() {
     affoDebugLog('DOMContentLoaded fired, starting popup initialization');
+
+    document.getElementById('manage-axes').addEventListener('click', event => {
+        event.preventDefault();
+        openOptionsFromPopup(true).catch(error => console.error('[AFFO Popup] Failed to open axis settings:', error));
+    });
 
     const openOptionsButton = document.getElementById('open-options-button');
     if (openOptionsButton) {

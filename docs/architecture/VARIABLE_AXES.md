@@ -11,9 +11,10 @@
 ## Custom Font Axis Overrides
 
 In Settings → Custom CSS, choose a family to compare detected ranges, defaults
-and named instances with the current JSON draft. Select a custom web font or
-use **Check custom fonts** in the picker to discover missing metadata, then
-press **Refresh** in Settings. Refresh keeps unsaved edits. **Copy detected
+and named instances with the current JSON draft. Choose **Manage axes ↗** in the picker to open this section directly.
+**Scan custom font axes** checks saved web fonts and refreshes the comparison
+automatically. If a font was detected elsewhere while Settings was open,
+use **Refresh**. Both paths preserve unsaved edits. **Copy detected
 axes to editor** adds missing tags only. Press **Save** to apply the edits.
 **Clear overrides** removes the manual entries for all families.
 
@@ -28,17 +29,24 @@ drafts use their own definitions.
 
 ## Picker, presets and animation
 
-The picker loads the Google variable tag index on the first filter request. It combines exact, case-sensitive axis matching with case-insensitive family search. Custom and local definitions take precedence over Google metadata. Selecting a custom family or pressing **Check custom fonts** saves completed discovery in the local family catalog. Future picker sessions can filter by those tags without loading family CSS. Ordinary Google font selection looks up one family and uses the axis registry without constructing the filter index.
+The picker loads the Google variable tag index on the first filter request. It combines exact, case-sensitive axis matching with case-insensitive family search. Custom and local definitions take precedence over Google metadata. Selecting a custom family or running **Scan custom font axes** in Settings saves completed discovery in the local family catalog. Future picker sessions can filter by those tags without loading family CSS. Ordinary Google font selection looks up one family and uses the axis registry without constructing the filter index.
 
-**Check custom fonts** reads the current catalog first and skips verified
+**Scan custom font axes** reads the current catalog first and skips verified
 families, including static ones, before fetching any family rules. A file in
 the progress display is one distinct list of alternative sources within a
 family. The background tries supported sources in declaration order and
 counts that list once. For base64 data URLs it decodes the binary locally
 and uses the WOFF2, WOFF, TTF or OTF parser without a network request.
-**Stop**, closing the picker or selecting **All fonts** cancels the active
-inspection. A later scan reuses completed families and retries incomplete
-ones. CSS ranges supplement binary metadata and manual overrides still win.
+The progress bar tracks files. The status shows the active family and
+remaining family and file counts. **Stop** waits for completed results
+to be saved. Closing the Settings tab cancels active work. The summary
+counts newly verified, previously checked and incomplete families, plus
+any families left after Stop. A later scan reuses completed families
+and retries incomplete ones. A single failure shows its family, weight,
+style and reason. Select the filename to reveal a selectable URL. Multiple
+failures are grouped under a disclosure. Only source lists for which all
+alternatives failed produce warnings. Embedded data stays out of the report.
+CSS ranges supplement binary metadata and manual overrides still win.
 
 ### First-scan memory use
 
@@ -61,7 +69,7 @@ results across embedded and remote aliases. It keeps the raw axis
 definition separate from each family's CSS and manual overrides.
 Failed parses are evicted. Clearing the font cache clears this map.
 
-**Check custom fonts** uses one inspection port. Where the background
+**Scan custom font axes** uses one inspection port. Where the background
 supports dedicated workers, the first uncached parse starts
 `font-inspection-worker.js`. Embedded buffers transfer ownership.
 Remote files are cloned because pending cache writes or other readers
@@ -72,7 +80,7 @@ cancel a different consumer's parse. The worker terminates on completion,
 error or disconnect. Chromium MV3 service workers without a Worker
 constructor run the same parser inline.
 
-Picker scans pause after 1 MiB of binary work or 16 ms of inspection,
+Settings scans pause after 1 MiB of binary work or 16 ms of inspection,
 with delays capped at 24 ms. A quiet interval resets the budget. The
 pauses allow input and other browser work to run between files. They
 do not force garbage collection or interrupt a synchronous decode.

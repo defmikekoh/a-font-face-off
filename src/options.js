@@ -806,6 +806,131 @@
     }
   }
 
+  function showScanFailures(failures) {
+    const container = document.getElementById('axis-scan-failures');
+    container.replaceChildren();
+    if (!failures.length) return;
+    let list = container;
+    if (failures.length > 1) {
+      list = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Show ' + failures.length + ' failures';
+      list.append(summary);
+      container.append(list);
+    }
+    for (const { fontName, face, reason, url, embedded } of failures) {
+      const row = document.createElement('div');
+      row.className = 'scan-failure';
+      const family = document.createElement('strong');
+      family.textContent = fontName;
+      const cause = document.createElement('span');
+      cause.textContent = reason;
+      row.append('⚠ ', family, ' · ' + face + ' · ', cause);
+      if (url) {
+        const source = new URL(url);
+        const details = document.createElement('details');
+        const filename = document.createElement('summary');
+        filename.textContent = source.pathname.split('/').pop() || source.host;
+        filename.title = 'Show full URL';
+        const address = document.createElement('code');
+        address.textContent = url;
+        details.append(filename, address);
+        row.append(details);
+      } else if (embedded) {
+        row.append(' · Embedded font');
+      }
+      list.append(row);
+    }
+  }
+
+  function setupCustomAxisScan() {
+    const start = document.getElementById('scan-custom-axes');
+    const stop = document.getElementById('stop-custom-axes');
+    const status = document.getElementById('axis-scan-status');
+    const progress = document.getElementById('axis-scan-progress');
+    const count = n => n + (n === 1 ? ' family' : ' families');
+    let job;
+
+    stop.addEventListener('click', () => {
+      stop.disabled = true;
+      status.textContent = 'Stopping and saving completed families…';
+      job?.cancel();
+    });
+
+    start.addEventListener('click', async () => {
+      if (start.disabled) return;
+      start.disabled = start.hidden = true;
+      stop.disabled = stop.hidden = false;
+      stop.focus({ preventScroll: true });
+      progress.removeAttribute('value');
+      progress.hidden = false;
+      const failures = [];
+      showScanFailures(failures);
+      status.textContent = 'Checking saved results…';
+      let finished = 0;
+      let incomplete = 0;
+      try {
+        const catalog = await browser.runtime.sendMessage({ type: 'affoCatalog' });
+        const pending = catalog.filter(entry => !entry.tags);
+        const skipped = catalog.length - pending.length;
+        const total = pending.reduce((sum, entry) => sum + entry.files, 0);
+        progress.max = Math.max(1, total);
+        progress.value = 0;
+        if (!pending.length) {
+          status.textContent = 'Already checked · ' + count(skipped) + ' verified';
+          return;
+        }
+        if (stop.disabled) {
+          status.textContent = 'Stopped before scanning.';
+          return;
+        }
+        let file = 0;
+        let previousFiles = 0;
+        const report = () => {
+          if (stop.disabled || finished === pending.length) return;
+          const left = total - progress.value;
+          status.textContent = pending[finished].name + ' · ' + count(pending.length - finished) +
+            ' · ' + left + (left === 1 ? ' file left' : ' files left');
+        };
+        report();
+        job = AFFOMessaging.inspectFont({
+          type: 'affoScanCustomFonts', names: pending.map(entry => entry.name)
+        }, event => {
+          const entry = pending[finished];
+          if (event.file) {
+            file++;
+          } else {
+            if (event.incomplete) {
+              incomplete++;
+              for (const failure of event.failures) failures.push({ fontName: event.fontName, ...failure });
+            }
+            finished++;
+            previousFiles += entry.files;
+            file = 0;
+          }
+          progress.value = previousFiles + file;
+          report();
+        });
+        const result = await job.promise;
+        const summary = [result.stopped ? 'Stopped' : 'Scan complete', finished - incomplete + ' verified'];
+        if (incomplete) summary.push(incomplete + ' incomplete');
+        if (skipped) summary.push(skipped + ' skipped');
+        if (finished < pending.length) summary.push(count(pending.length - finished) + ' remaining');
+        status.textContent = summary.join(' · ');
+      } catch (error) {
+        status.textContent = 'Scan failed. ' + error.message;
+      } finally {
+        showScanFailures(failures);
+        job = null;
+        const returnFocus = document.activeElement === stop || document.activeElement === document.body;
+        progress.hidden = stop.hidden = true;
+        start.disabled = start.hidden = false;
+        if (returnFocus) start.focus({ preventScroll: true });
+        await refreshAxisFamilies();
+      }
+    });
+  }
+
   // The inspector reads the catalog, never font rules or files. Keep the
   // draft separate from discovery, including across refreshes and tab changes.
   const axisEditor = document.getElementById('custom-axes-editor');
@@ -892,7 +1017,7 @@
     if (!entry) axisSource.textContent = 'Add a custom or local font to inspect its axes.';
     else if (!metadata) axisSource.textContent = entry.local
       ? 'No saved detection. Read the local font file to see its axes.'
-      : 'No saved detection. Select the font or run Check custom fonts in the picker, then refresh.';
+      : 'No saved detection. Scan custom font axes above or select the font in the picker.';
     else if (!detected.length) axisSource.textContent = 'No variable axes detected.';
     else axisSource.textContent = entry.bundled ? 'Bundled font metadata' : 'Detected ranges and defaults';
   }
@@ -1986,6 +2111,15 @@
     initTabs();
     load();
     setupFontScan();
+    setupCustomAxisScan();
+    const showAxisSettings = () => {
+      if (window.location.hash !== '#axis-overrides') return;
+      document.getElementById('customTab').click();
+      document.getElementById('axis-overrides').scrollIntoView();
+      document.getElementById('scan-custom-axes').focus({ preventScroll: true });
+    };
+    showAxisSettings();
+    window.addEventListener('hashchange', showAxisSettings);
     const localAxisFile = document.getElementById('local-axis-file');
     document.getElementById('read-local-axes').addEventListener('click', () => localAxisFile.click());
     localAxisFile.addEventListener('change', readLocalAxes);

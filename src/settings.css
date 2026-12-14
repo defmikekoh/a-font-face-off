@@ -493,6 +493,60 @@ li button {
     min-width: 0;
 }
 
+#axis-scan-actions [hidden] {
+    display: none;
+}
+
+#axis-scan-progress {
+    min-width: 0;
+    flex: 1 1 8em;
+    accent-color: var(--primary-color);
+}
+
+#axis-scan-status {
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 8px 0 12px;
+    overflow-wrap: anywhere;
+}
+
+#axis-scan-failures:not(:empty) {
+    margin: 0 0 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#axis-scan-failures summary {
+    cursor: pointer;
+    padding: 3px 0;
+}
+
+.scan-failure {
+    border-left: 3px solid var(--secondary-color);
+    padding-left: 9px;
+    margin: 6px 0;
+}
+
+.scan-failure summary, .scan-failure code {
+    font: 12px/1.5 monospace;
+}
+
+.scan-failure span {
+    display: inline-block;
+}
+
+.scan-failure details:not([open]) code {
+    display: none;
+}
+
+.scan-failure code {
+    display: block;
+    background: var(--tab-background);
+    padding: 6px;
+    user-select: all;
+}
+
 #axis-inspector {
     background: var(--tab-background);
     padding: 12px;

@@ -65,11 +65,7 @@ function create(popup) {
         let lastQuery = null;
 
         const filter = document.getElementById('font-picker-filter');
-        const filterInfo = document.getElementById('font-filter-info');
         const status = document.getElementById('font-filter-status');
-        const scan = document.getElementById('font-filter-scan');
-        const stop = document.getElementById('font-filter-stop');
-        let activeScan;
         let googleAxes;
         let indexRequest;
 
@@ -93,8 +89,6 @@ function create(popup) {
         }
 
         filter.addEventListener('change', async () => {
-            if (!filter.value) stopScan();
-            filterInfo.hidden = !filter.value;
             listEl.scrollTop = 0;
             lastQuery = null;
             if (filter.value && !googleAxes) {
@@ -106,73 +100,6 @@ function create(popup) {
                 if (popup.gfFamilyList?.length) refreshFamilies();
             }
             updateFilters();
-        });
-        function finishScan(message) {
-            activeScan = null;
-            scan.disabled = scan.hidden = false;
-            stop.hidden = true;
-            updateFilters();
-            if (message) status.textContent = message + ' · ' + status.textContent;
-        }
-
-        function stopScan() {
-            if (!activeScan) return;
-            popup.cancelInspection('picker');
-            finishScan('Stopped');
-        }
-
-        stop.addEventListener('click', () => {
-            stopScan();
-            scan.focus();
-        });
-
-        scan.addEventListener('click', async () => {
-            // A stopped scan may still be awaiting the catalog or its last
-            // port response when the user starts another one.
-            const run = {};
-            activeScan = run;
-            scan.disabled = scan.hidden = true;
-            stop.hidden = false;
-            stop.focus();
-            status.textContent = 'Checking saved results…';
-            try {
-                const catalog = await browser.runtime.sendMessage({ type: 'affoCatalog' });
-                if (activeScan !== run) return;
-                const pending = catalog.filter(entry => {
-                    const def = popup.fontDefinitions[entry.name];
-                    if (!def?.catalog) return false;
-                    def.cachedTags = entry.tags;
-                    return !entry.tags;
-                });
-                let remaining = pending.reduce((total, entry) => total + entry.files, 0);
-                if (!pending.length) return finishScan('Already checked');
-                let i = 0;
-                let after = remaining - pending[0].files;
-                const report = () => {
-                    const familiesLeft = pending.length - i;
-                    status.textContent = pending[i].name + ' · ' + familiesLeft +
-                        (familiesLeft === 1 ? ' family' : ' families') + ' · ' + remaining +
-                        (remaining === 1 ? ' file left' : ' files left');
-                };
-                report();
-                const result = await popup.scanCustomFonts(pending.map(entry => entry.name), progress => {
-                    if (activeScan !== run) return;
-                    if (progress.file) {
-                        remaining = Math.max(after, remaining - 1);
-                    } else {
-                        remaining = after;
-                        if (++i === pending.length) return;
-                        after -= pending[i].files;
-                    }
-                    report();
-                });
-                if (activeScan !== run) return;
-                finishScan(result.incomplete ? result.incomplete + ' incomplete' : 'Checked');
-            } catch (error) {
-                if (activeScan !== run) return;
-                affoDebugWarn('Custom font scan failed', error);
-                finishScan('Could not check fonts');
-            }
         });
 
         function normalize(str) { return (str || '').toLowerCase(); }
@@ -206,7 +133,7 @@ function create(popup) {
             refreshFamilies();
             searchEl.value = '';
             filter.value = '';
-            filterInfo.hidden = true;
+            status.textContent = '';
             updateFilters();
             modal.classList.add('visible');
             // Reflect expanded state on trigger for accessibility and chevron rotation
@@ -216,7 +143,6 @@ function create(popup) {
         }
 
         function close() {
-            stopScan();
             modal.classList.remove('visible');
             document.getElementById(`${currentPosition}-font-display`)?.setAttribute('aria-expanded', 'false');
         }
@@ -297,7 +223,7 @@ function create(popup) {
                 if (section.title.hidden === visible) section.title.hidden = !visible;
                 if (section.letter && section.letter.hidden === visible) section.letter.hidden = !visible;
             });
-            if (filter.value && !scan.disabled) status.textContent = count + (count === 1 ? ' match' : ' matches');
+            status.textContent = filter.value ? count + (count === 1 ? ' match' : ' matches') : '';
         }
 
         listEl.addEventListener('click', event => {

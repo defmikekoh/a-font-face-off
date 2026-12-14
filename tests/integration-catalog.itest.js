@@ -103,7 +103,7 @@ test('Google family selection leaves the complete popup axis index for explicit 
     }
 });
 
-test('picker skips verified families, reads embedded axes, reports files left and stops active downloads', async () => {
+test('Manage axes opens Settings, where scans skip verified families, stop, resume and refresh the picker', async () => {
     const requests = [];
     let aborted = false;
     const server = createServer((req, res) => {
@@ -117,12 +117,13 @@ test('picker skips verified families, reads embedded axes, reports files left an
     });
     const { driver, profileDir } = await setup();
     const popup = script => popupExec(driver, script);
-    const click = id => popup(`document.getElementById('${id}').click()`);
-    const status = () => popup("return document.getElementById('font-filter-status').textContent");
-    const catalog = () => popup("return browser.runtime.sendMessage({type:'affoCatalog'})");
+    const settings = script => driver.executeScript(script);
+    const click = id => settings(`document.getElementById('${id}').click()`);
+    const status = () => settings("return document.getElementById('axis-scan-status').textContent");
+    const catalog = () => settings("return browser.runtime.sendMessage({type:'affoCatalog'})");
     const openPicker = async () => {
         await openPopup(driver);
-        await click('top-font-display');
+        await popup("document.getElementById('top-font-display').click()");
         await driver.wait(() => popup("return document.getElementById('font-picker-modal').classList.contains('visible')"), 5000);
         await popup(`const filter = document.getElementById('font-picker-filter');
             filter.value = '*';
@@ -137,40 +138,131 @@ test('picker skips verified families, reads embedded axes, reports files left an
         const css = face('Embedded', data) + face('Embedded', data) +
             face('Remote', url + '/first') + face('Remote', url + '/slow') + face('Last', url + '/last');
         await openPicker();
+        const original = await driver.getWindowHandle();
+        assert.equal(await popup("return !!document.getElementById('font-filter-scan')"), false);
+        await popup("document.getElementById('manage-axes').click()");
+        const tab = await driver.wait(async () => (await driver.getAllWindowHandles()).find(id => id !== original), 5000);
+        await driver.switchTo().window(tab);
+        await driver.wait(async () => (await driver.getCurrentUrl()).endsWith('options.html#axis-overrides'), 5000);
+        await driver.wait(() => settings("return !document.getElementById('custom-axes-editor').disabled"), 5000);
+        assert.equal(await settings("return document.getElementById('customTab').classList.contains('active')"), true);
         const initial = await catalog();
         assert.ok(initial.every(entry => entry.bundled && Array.isArray(entry.tags)));
         assert.equal(initial.reduce((sum, entry) => sum + entry.files, 0), 77);
-        await click('font-filter-scan');
+        await click('scan-custom-axes');
         await driver.wait(async () => (await status()).includes('Already checked'), 3000);
-        const info = await popup("return browser.runtime.sendMessage({type:'getFontCacheInfo'})");
+        const info = await settings("return browser.runtime.sendMessage({type:'getFontCacheInfo'})");
         assert.equal(info.count, 0);
-        await popup(`return browser.storage.local.set({affoCustomFontsCss:${JSON.stringify(css)}}).then(() => true)`);
+        await settings(`return browser.storage.local.set({affoCustomFontsCss:${JSON.stringify(css)}}).then(() => true)`);
         await driver.wait(async () => (await catalog()).some(entry => entry.name === 'Embedded' && entry.files === 1), 5000);
-        await closePopup(driver);
-        await openPicker();
-        await click('font-filter-scan');
+        await driver.navigate().refresh();
+        await driver.wait(() => settings("return Array.from(document.getElementById('axis-family').options).some(o=>o.value==='Remote')"), 5000);
+        await settings("document.getElementById('axis-family').value='Remote'; document.getElementById('custom-axes-editor').value='  {}';");
+        await click('scan-custom-axes');
         await driver.wait(async () => requests.includes('/slow') && (await status()).includes('2 files left'), 5000);
         assert.match(await status(), /Remote.*2 families/);
-        await click('font-filter-stop');
-        await driver.wait(() => aborted, 4000);
+        await click('stop-custom-axes');
+        await driver.wait(async () => aborted && (await status()).startsWith('Stopped'), 4000);
         assert.match(await status(), /Stopped/);
         assert.deepEqual(requests, ['/first', '/slow']);
-        const saved = await popup("return browser.runtime.sendMessage({type:'affoCatalogFamily',fontName:'Embedded'})");
+        const saved = await settings("return browser.runtime.sendMessage({type:'affoCatalogFamily',fontName:'Embedded'})");
         assert.deepEqual(saved.metadata.ranges.opsz, [9, 100]);
         assert.equal(saved.metadata.instances[0].name, 'Display Bold');
         assert.equal((await catalog()).find(entry => entry.name === 'Remote').tags, undefined);
-        await click('font-filter-scan');
-        await driver.wait(async () => (await status()).startsWith('Checked'), 8000);
+        await click('scan-custom-axes');
+        await driver.wait(async () => (await status()).startsWith('Scan complete'), 8000);
         assert.deepEqual(requests, ['/first', '/slow', '/slow', '/last']);
-        await closePopup(driver);
-        await openPicker();
-        await click('font-filter-scan');
+        assert.match(await status(), /2 verified/);
+        await driver.wait(() => settings("return document.querySelector('#axis-comparison tbody').textContent.includes('opsz')"), 5000);
+        assert.equal(await settings("return document.getElementById('custom-axes-editor').value"), '  {}');
+        await click('scan-custom-axes');
         await driver.wait(async () => (await status()).includes('Already checked'), 3000);
+        await driver.switchTo().window(original);
+        await openPicker();
+        assert.equal(await popup(`return Array.from(document.querySelectorAll('.font-picker-item:not([hidden])'))
+            .some(item => item.textContent === 'Remote')`), true);
+        await closePopup(driver);
+        await driver.switchTo().window(tab);
         assert.equal(requests.length, 4);
-        await popup("return browser.runtime.sendMessage({type:'clearFontCache'})");
+        await settings("return browser.runtime.sendMessage({type:'clearFontCache'})");
         const cleared = await catalog();
         assert.ok(cleared.filter(item => item.bundled).every(item => item.tags.length === 0));
         assert.equal(cleared.find(item => item.name === 'Embedded').tags, undefined);
+    } finally {
+        server.closeAllConnections();
+        server.close();
+        await teardown(driver, profileDir);
+    }
+});
+
+test('Settings shows a failed filename, folds multiple errors and clears them on retry', async () => {
+    let repaired = false;
+    const server = createServer((req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (!repaired && req.url.startsWith('/GuardianTextEgyptian-Medium.woff2.woff2')) {
+            res.writeHead(403).end();
+        } else {
+            res.end(Buffer.from(buildNamedTestFont()));
+        }
+    });
+    const { driver, profileDir } = await setup();
+    const run = script => driver.executeScript(script);
+    const scan = async () => {
+        await run("document.getElementById('scan-custom-axes').click()");
+        const status = () => run("return document.getElementById('axis-scan-status').textContent");
+        await driver.wait(async () => (await status()).startsWith('Scan complete'), 8000);
+        return status();
+    };
+    try {
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const base = 'http://127.0.0.1:' + server.address().port;
+        const file = 'GuardianTextEgyptian-Medium.woff2.woff2';
+        const url = base + '/' + file + '?v=123';
+        const css = `@font-face {font-family:"GuardianTextEgyptian m";font-weight:500;src:url("${url}");}
+            @font-face {font-family:Alternate;src:url("${url}"),url("${base}/valid.ttf");}`;
+        await openPopup(driver);
+        const settings = await popupExec(driver, `return browser.storage.local.set({
+            affoCustomFontsCss:${JSON.stringify(css)}
+        }).then(()=>browser.runtime.getURL('options.html')+'#axis-overrides')`);
+        await closePopup(driver);
+        await driver.get(settings);
+        const waitFamily = name => driver.wait(() => run(`return Array.from(document.querySelectorAll('#axis-family option'))
+            .some(option=>option.value===${JSON.stringify(name)})`), 5000);
+        await waitFamily('Alternate');
+        assert.match(await scan(), /1 verified · 1 incomplete · 6 skipped/);
+        const failure = await run(`const container = document.getElementById('axis-scan-failures');
+            const row = container.querySelector('.scan-failure');
+            const summary = row.querySelector('summary');
+            const visible = !!summary.offsetHeight;
+            const hidden = !row.querySelector('code').offsetHeight;
+            summary.click();
+            return { visible, hidden, count:container.querySelectorAll('.scan-failure').length,
+                label:row.textContent, filename:summary.textContent, url:row.querySelector('code').innerText };`);
+        assert.equal(failure.count, 1);
+        assert.ok(failure.visible && failure.hidden, JSON.stringify(failure));
+        assert.match(failure.label, /GuardianTextEgyptian m · 500 normal · HTTP 403/);
+        assert.equal(failure.filename, file);
+        assert.equal(failure.url, url);
+        const broken = css + '@font-face {font-family:BadData;font-style:italic;src:url("data:font/woff2;base64,!bad!");}';
+        const replace = async text => {
+            await run(`return browser.storage.local.set({ affoCustomFontsCss:${JSON.stringify(text)} })`);
+            await driver.wait(() => run(`return browser.runtime.sendMessage({type:'affoCatalog'}).then(entries =>
+                entries.some(entry=>entry.name==='BadData')===${text === broken})`), 5000);
+        };
+        await replace(broken);
+        assert.match(await scan(), /2 incomplete/);
+        const multiple = await run(`const group = document.querySelector('#axis-scan-failures > details');
+            const closed = !group.open;
+            group.querySelector('summary').click();
+            return { closed, text:group.textContent, expanded:group.open };`);
+        assert.ok(multiple.closed && multiple.expanded);
+        assert.match(multiple.text, /Show 2 failures/);
+        assert.match(multiple.text, /BadData · 400 italic · Invalid font · Embedded font/);
+        assert.doesNotMatch(multiple.text, /base64|!bad!/);
+        repaired = true;
+        await replace(css);
+        assert.doesNotMatch(await scan(), /incomplete/);
+        assert.equal(await run("return document.getElementById('axis-scan-failures').childElementCount"), 0);
     } finally {
         server.closeAllConnections();
         server.close();

@@ -135,6 +135,7 @@ function loadBackground(seed = {}, options = {}) {
         AFFOSroulette,
         AFFOScopeUtils: require('../src/scope-utils.js'),
         AFFOPageFontUtils,
+        AFFOFontFaceUtils: require('../src/font-face-utils'),
         affoParseGfMetadataText: () => ({}),
         affoGetMetadataFamilies: () => [],
         buildCss2UrlForFamily: () => '',
@@ -860,7 +861,8 @@ it('scans in batches, transfers only owned buffers and verifies cloned worker re
     assert.ok(remote.byteLength > 0);
     assert.deepEqual(writes, [8, 2]);
     assert.equal(progress.filter(event => event.file).length, 10);
-    assert.equal(progress[1].metadata.instances[0].name, 'Display Bold');
+    assert.equal(progress[1].fontName, 'alias0');
+    assert.equal(progress[1].metadata, undefined);
     assert.equal(stopped, 1);
     assert.equal(AFFOPageFontUtils.hasVerifiedAxes(AFFOPageFontUtils.fromWorkerResult(null)), false);
 });
@@ -882,4 +884,29 @@ it('terminates an active scan worker on disconnect without saving a partial fami
     };
     await assert.rejects(context.scanCustomFonts(['a'], controller.signal, () => {}), { name: 'AbortError' });
     assert.equal(stopped, 1);
+});
+
+it('reports failed alternatives only once with specific reasons and no raw exception text', async () => {
+    const { context } = loadBackground({}, {
+        fetch: async url => {
+            if (url.endsWith('timeout')) throw Object.assign(new Error('private details'), { name: 'AbortError' });
+            if (url.endsWith('network')) throw new Error('private details');
+            if (url.endsWith('invalid')) return { ok: true, arrayBuffer: async () => Buffer.from('not a font') };
+            return { ok: true, arrayBuffer: async () => Buffer.from('wOF2broken') };
+        }
+    });
+    const urls = ['timeout', 'network', 'invalid', 'broken'].map(path => 'url("https://example.org/' + path + '")');
+    const rule = `@font-face {font-weight: 200 750; font-style: italic; src: ${urls.join(', ')};}`;
+    context.AFFOFontCatalog = {
+        lookup() { return { rule: rule + rule }; },
+        saveBatch() { assert.fail('unverified family was saved'); }
+    };
+    const events = [];
+    const result = await context.scanCustomFonts(['Test'], new globalThis.AbortController().signal, e => events.push(e));
+    assert.equal(result.incomplete, 1);
+    assert.equal(events.length, 2);
+    assert.deepEqual(Array.from(events[1].failures, f => f.reason),
+        ['Timeout', 'Download failed', 'Invalid font', 'Unreadable font tables']);
+    assert.ok(events[1].failures.every(f => f.face === '200 750 italic'));
+    assert.doesNotMatch(JSON.stringify(events), /private details/);
 });

@@ -27,6 +27,11 @@ Favorites initialization, the picker and Sroulette share a single favorites read
 
 The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search uses pre-normalized family names and changes `hidden` only where visibility differs. Empty sections and their alphabet links are hidden together; selection and alphabet jumps use delegated click handlers. Section positions are read only when a jump is requested, removing the previous layout reads after every search. Rows remain in DOM while filtered and are released with the popup document.
 
+The picker's **Manage axes ↗** link opens `options.html#axis-overrides` in a
+tab. Settings selects Custom CSS and scrolls to the scan controls. The
+picker reads saved catalog tags for filtering. Selecting an individual font
+still discovers its axes on demand.
+
 ## Storage Operations
 
 ### Panel Helper Module

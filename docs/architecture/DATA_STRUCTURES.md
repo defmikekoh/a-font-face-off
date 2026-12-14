@@ -407,9 +407,14 @@ results. Changed and removed families lose their cached axes in the same
 transaction as the rule update. A late discovery must match the current hash.
 Schema 2 invalidates older descriptor-only results for embedded fonts.
 
-The picker sends `affoScanCustomFonts` with pending family names over an
-`affo-inspection` port. Each progress message reports a file or the
-metadata for one family. The background batches up to eight completed
+Settings sends `affoScanCustomFonts` with pending family names over an
+`affo-inspection` port. Progress messages contain `{ file: true }` or
+`{ fontName, incomplete }`. Incomplete families include a transient `failures`
+array with the face weight and style, a short reason, and either a remote
+URL without credentials or an embedded font marker. Diagnostics are never
+saved with the axis metadata. Settings sends `affoStopCustomFontScan` on the
+same port and waits for the last batch to commit before refreshing the
+comparison. The background batches up to eight completed
 `{ name, hash, metadata }` records per IndexedDB transaction. It rechecks
 hashes, writes matching axis records and updates the index once. Completion
 or disconnect flushes the remaining verified records. Individual family

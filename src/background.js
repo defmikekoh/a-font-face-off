@@ -1,4 +1,4 @@
-/* global AFFOPageFontUtils, AFFOMessaging, AFFOFontCatalog */
+/* global AFFOFontFaceUtils, AFFOPageFontUtils, AFFOMessaging, AFFOFontCatalog */
 // Dev-mode logging: build step sets AFFO_DEBUG = false for production
 var AFFO_DEBUG = true;
 function affoDebugLog() {
@@ -2804,7 +2804,7 @@ function arrayBufferToPageFontDataUrl(buffer, fontUrl) {
 }
 
 // Each job reads one binary at a time. Share both slots across all popups,
-// picker scans, WhatFont cards and page-font imports.
+// Settings scans, WhatFont cards and page-font imports.
 const inspectionQueue = [];
 let runningInspections = 0;
 function pumpInspections() {
@@ -2950,7 +2950,7 @@ async function readFamilyAxes(css, google = false, signal, onProgress, parser) {
       sources.set(key, source);
       if (urls.length && onProgress) {
         signal?.throwIfAborted();
-        onProgress();
+        onProgress(source.failures);
         if (source.started != null) {
           const delay = scanPauseMs(source.started, performance.now(), source.bytes);
           if (delay) {
@@ -2977,10 +2977,26 @@ async function readFamilyAxes(css, google = false, signal, onProgress, parser) {
 async function readFontSource(rule, embed, signal, sources, parser) {
   signal?.throwIfAborted();
   const urls = sources || AFFOPageFontUtils.extractRemoteFontUrls(rule);
+  // A later src alternative can satisfy the face. Return diagnostics only
+  // when every supported source failed, never including embedded data.
+  const failures = [];
   for (const url of urls) {
+    const embedded = /^data:/i.test(url);
+    const fail = reason => {
+      if (!sources) return;
+      const failure = { reason };
+      if (!embedded) {
+        try {
+          const remote = new URL(url);
+          remote.username = remote.password = '';
+          failure.url = remote.href;
+        } catch (_) { failure.reason = 'Invalid URL'; }
+      } else failure.embedded = true;
+      failures.push(failure);
+    };
     try {
       // Embedded custom sources never enter the network or the URL cache.
-      if (/^data:/i.test(url)) {
+      if (embedded) {
         const started = performance.now();
         const { data, fontDefinition: staticFace } = AFFOPageFontUtils.inspectEmbeddedFont(
           url.slice(url.indexOf(',') + 1), AFFOMessaging.decodeBinaryResponseData
@@ -2990,12 +3006,17 @@ async function readFontSource(rule, embed, signal, sources, parser) {
         const fontDefinition = await inspectBinary(data, signal, parser, true);
         signal?.throwIfAborted();
         if (AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) return { fontDefinition, started, bytes };
+        fail('Unreadable font tables');
         continue;
       }
       const response = await AFFOBackgroundFontRuntime.handleFetchMessage({ url, binary: true }, signal);
       signal?.throwIfAborted();
-      if (!response || !response.ok || !response.data) continue;
+      if (!response?.ok || !response.data) {
+        fail('Download failed');
+        continue;
+      }
       if (!AFFOPageFontUtils.detectFontBinaryFormat(response.data)) {
+        fail('Invalid font');
         affoDebugWarn('[AFFO Background] Page font response has an unsupported binary signature:', url);
         continue;
       }
@@ -3003,7 +3024,10 @@ async function readFontSource(rule, embed, signal, sources, parser) {
       const fontDefinition = sources ? await inspectBinary(response.data, signal, parser)
         : await AFFOPageFontUtils.buildFontBinaryAxisDefinition(response.data);
       signal?.throwIfAborted();
-      if (sources && !AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) continue;
+      if (sources && !AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)) {
+        fail('Unreadable font tables');
+        continue;
+      }
       if (!embed) return { fontDefinition, started, bytes: response.data.byteLength };
       const dataUrl = arrayBufferToPageFontDataUrl(response.data, url);
       return {
@@ -3012,11 +3036,20 @@ async function readFontSource(rule, embed, signal, sources, parser) {
       };
     } catch (e) {
       signal?.throwIfAborted();
+      if (/^HTTP [0-9]{3}$/.test(e?.message)) fail(e.message);
+      else if (e?.name === 'AbortError' || e?.name === 'TimeoutError') fail('Timeout');
+      else if (e?.message === 'Font worker failed') fail(e.message);
+      else fail(embedded ? 'Invalid font' : 'Download failed');
       affoDebugWarn('[AFFO Background] Font inspection failed:', /^data:/i.test(url) ? 'embedded font' : url, e);
     }
   }
+  if (failures.length) {
+    const weight = AFFOFontFaceUtils.getDescriptorValue(rule, 'font-weight') || '400';
+    const style = AFFOFontFaceUtils.getDescriptorValue(rule, 'font-style') || 'normal';
+    for (const failure of failures) failure.face = weight + ' ' + style;
+  }
   return {
-    rule,
+    rule, failures,
     fontDefinition: { axes: [], defaults: {}, ranges: {} }
   };
 }
@@ -3163,7 +3196,14 @@ async function inspectFamily(msg, signal, scan) {
 // Keep one port for a scan. Each family still yields its queue slot to
 // interactive requests. Never persist a partial family on Stop or disconnect.
 async function scanCustomFonts(names, signal, report) {
-  const scan = { batch: [], parser: createScanParser(signal), onFile: () => report({ file: true }) };
+  const scan = {
+    batch: [],
+    parser: createScanParser(signal),
+    onFile(failures) {
+      if (failures) scan.failures.push(...failures);
+      report({ file: true });
+    }
+  };
   const { batch } = scan;
   let incomplete = 0;
   async function flush() {
@@ -3172,11 +3212,12 @@ async function scanCustomFonts(names, signal, report) {
   try {
     for (const fontName of names) {
       signal.throwIfAborted();
+      scan.failures = [];
       const metadata = await scheduleInspection(() =>
         inspectFamily({ fontName }, signal, scan), signal);
       signal.throwIfAborted();
       if (metadata.incomplete) incomplete++;
-      report({ fontName, metadata });
+      report(metadata.incomplete ? { fontName, incomplete: true, failures: scan.failures } : { fontName, incomplete: false });
       if (batch.length >= 8) await flush();
     }
     return { incomplete };
@@ -3186,14 +3227,24 @@ async function scanCustomFonts(names, signal, report) {
   }
 }
 
-// Disconnecting the request port (including closing the popup) releases
+// Disconnecting the request port (including closing Settings) releases
 // queued work and aborts the current fetch, even while awaiting its body.
 browser.runtime.onConnect?.addListener(port => {
   if (port.name !== 'affo-inspection') return;
   const controller = new AbortController();
   const { signal } = controller;
-  port.onDisconnect.addListener(() => controller.abort());
+  let connected = true;
+  port.onDisconnect.addListener(() => {
+    connected = false;
+    controller.abort();
+  });
   port.onMessage.addListener(msg => {
+    // Stop keeps the port open for acknowledgment after the last batch
+    // commits. Closing the tab still cancels without needing a reply.
+    if (msg.type === 'affoStopCustomFontScan') {
+      controller.abort();
+      return;
+    }
     const run = msg.type === 'affoInspectPageFontAxes'
       ? () => resolvePageFont(msg, port.sender, signal)
       : () => inspectFamily(msg, signal);
@@ -3201,8 +3252,12 @@ browser.runtime.onConnect?.addListener(port => {
       ? scanCustomFonts(msg.names, signal, progress => port.postMessage({ progress }))
       : scheduleInspection(run, signal);
     request.then(
-      result => { if (!signal.aborted) port.postMessage({ result }); },
-      error => { if (!signal.aborted) port.postMessage({ error: error.message }); }
+      result => { if (connected) port.postMessage({ result }); },
+      error => {
+        if (!connected) return;
+        if (signal.aborted && error === signal.reason) port.postMessage({ result: { stopped: true } });
+        else port.postMessage({ error: error.message });
+      }
     );
   });
 });
@@ -3210,7 +3265,7 @@ browser.runtime.onConnect?.addListener(port => {
 async function handleAffoRuntimeMessage(msg, sender) {
     if (msg.type === 'affoOpenOptionsPage') {
       try {
-        const optionsUrl = browser.runtime.getURL('options.html');
+        const optionsUrl = browser.runtime.getURL('options.html') + (msg.axes ? '#axis-overrides' : '');
         const tab = await browser.tabs.create({ url: optionsUrl, active: true });
         if (tab && tab.id != null && typeof browser.tabs.update === 'function') {
           await browser.tabs.update(tab.id, { active: true });

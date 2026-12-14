@@ -811,6 +811,13 @@
     <div id="axis-overrides" style="margin-top: 24px;">
       <label for="custom-axes-editor" style="font-size: 16px; font-weight: bold; color: var(--text-color);">Custom Font Axis Overrides</label>
       <p class="description">Leave the editor empty to use detected axes. A JSON entry changes only the listed sliders for that exact family name. It cannot add support for an axis to a font.</p>
+      <div class="editor-actions" id="axis-scan-actions">
+        <button id="scan-custom-axes" type="button">Scan custom font axes</button>
+        <button id="stop-custom-axes" type="button" hidden>Stop</button>
+        <progress id="axis-scan-progress" aria-label="Custom font files checked" hidden></progress>
+      </div>
+      <div id="axis-scan-status" role="status">Checks saved custom web fonts and skips verified families.</div>
+      <div id="axis-scan-failures"></div>
       <section id="axis-inspector" aria-label="Detected font axes">
         <label for="axis-family">Compare detected axes with your overrides</label>
         <div class="editor-actions">
