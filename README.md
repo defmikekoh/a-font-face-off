@@ -48,7 +48,7 @@ In **Settings → Custom CSS**, use **Scan installed fonts** where available, or
   - Just want a simple Violentmonkey/Tampermonkey user.js for the SIL fonts and don't want the full extension? There's one in userscripts/.
 - **Unicode box drawing** — Use Iosevka Charon Mono from Google Fonts or the GitHub-hosted Iosevka Fixed SS05 extended-width build for fixed-pitch box-drawing and ASCII-art layouts.
 - **Quick Pick** — Press the top-most button in the left toolbar (hockey stick and mask icon) to open a favorites panel directly on the page. Apply saved fonts without opening the popup.
-- **Wait For It** — Long-press the WhatFont button to delay font detection until the page finishes loading dynamic content. Configure per-domain in quick pick or options.
+- **Apply After Parsing** — Delay font application until a page’s HTML has finished parsing, which can help prevent font mismatches or layout issues. Configure per-domain in Quick Pick or Settings; reload pages after changing the setting.
 - **Substack Roulette** — Randomly applies a different favorite font each time you visit a Substack page. Configure which favorites participate in options.
 - **Cloud sync** — Sync domain settings, favorites, and custom fonts CSS via Google Drive or WebDAV.
 - **Page Up/Down & Close Tab** — Toolbar buttons to scroll up or down by one viewport height (configurable overlap, long-press for alternate overlap), plus a close-tab button.
