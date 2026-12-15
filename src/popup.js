@@ -1598,6 +1598,12 @@ function getCurrentFontName(position) {
 
 function getActiveAxesFromUI(position) {
     const activeAxes = new Set();
+    if (position === 'line' && document.getElementById('line-font-display').textContent === 'Default') {
+        // Default has no catalog entry. The rendered sliders belong to the page source.
+        document.querySelectorAll('#line-axes-container .control-group[data-axis]:not(.unset)')
+            .forEach(group => activeAxes.add(group.dataset.axis));
+        return activeAxes;
+    }
     const fontDef = getEffectiveFontDefinition(getCurrentFontName(position));
     if (fontDef && fontDef.axes) {
         fontDef.axes.forEach(axis => {
@@ -1647,6 +1653,7 @@ function getCurrentUIConfig(position) {
 
     affoDebugLog(`getCurrentUIConfig(${position}): Final fontName="${fontName}"`);
 
+    const activeAxes = getActiveAxes(position);
     // If no specific font is selected, we can still have control settings applied to default font
     // Only return undefined if there are absolutely no active controls
     if (!fontName) {
@@ -1660,7 +1667,8 @@ function getCurrentUIConfig(position) {
         const styleGroup = document.querySelector(`#${position}-font-controls .control-group[data-control="style"]`);
         const colorGroup = document.querySelector(`#${position}-font-controls .control-group[data-control="color"]`);
 
-        const hasActiveControls = opticalSizing || (sizeGroup && !sizeGroup.classList.contains('unset')) ||
+        const hasActiveControls = (position === 'line' && activeAxes.size > 0) ||
+                                 opticalSizing || (sizeGroup && !sizeGroup.classList.contains('unset')) ||
                                  (lineHeightGroup && !lineHeightGroup.classList.contains('unset')) ||
                                  (letterSpacingGroup && !letterSpacingGroup.classList.contains('unset')) ||
                                  (weightGroup && !weightGroup.classList.contains('unset')) ||
@@ -1758,16 +1766,12 @@ function getCurrentUIConfig(position) {
     if (activeColor && fontColor !== 'default') config.fontColor = fontColor;
 
     // Get variable axis values (only for active/modified axes)
-    const activeAxes = getActiveAxes(position);
-
-    const fontDef = getEffectiveFontDefinition(fontName);
-    if (fontDef && fontDef.axes.length > 0) {
-        fontDef.axes.forEach(axis => {
-            const control = document.getElementById(`${position}-${axis}`);
-            if (control && activeAxes.has(axis)) {
-                config.variableAxes[axis] = parseFloat(control.value);
-            }
-        });
+    const pageAxes = position === 'line' && !fontName;
+    const fontDef = pageAxes ? null : getEffectiveFontDefinition(fontName);
+    for (const axis of activeAxes) {
+        if (!pageAxes && !fontDef.axes.includes(axis)) continue;
+        const control = document.getElementById(`${position}-${axis}`);
+        if (control) config.variableAxes[axis] = parseFloat(control.value);
     }
 
     return config;
@@ -1833,11 +1837,12 @@ async function applyFontConfig(position, config) {
     }
     // Set font family; an unset family displays Default.
     if (config.fontName === null || String(config.fontName).toLowerCase() === 'default') {
-        beginFontLoadRequest(position);
+        fontLoadRequestId = beginFontLoadRequest(position);
         const disp = document.getElementById(`${position}-font-display`);
         const group = disp && disp.closest('.control-group');
         if (disp) { disp.textContent = 'Default'; disp.classList.add('placeholder'); }
         if (group) group.classList.add('unset');
+        if (position === 'line') await globalThis.AFFOLineChangePopup.loadSourceAxes(fontLoadRequestId);
     } else {
         // Update font display element to show the actual font name
         const disp = document.getElementById(`${position}-font-display`);
@@ -2269,12 +2274,12 @@ function ensureCss2AxisRanges() {
 
 const axisPreviewStops = new Map();
 
-function generateFontControls(position, fontName) {
+function generateFontControls(position, fontName, pageDefinition) {
     axisPreviewStops.get(position)?.();
     axisPreviewStops.delete(position);
     const axesContainer = document.getElementById(`${position}-axes-container`);
     // Pull dynamic defs when available
-    const fontDef = dynamicFontDefinitions[fontName] || fontDefinitions[fontName];
+    const fontDef = pageDefinition || dynamicFontDefinitions[fontName] || fontDefinitions[fontName];
 
     // Clear existing axes controls
     if (!axesContainer) return; // Safety check
@@ -2286,7 +2291,7 @@ function generateFontControls(position, fontName) {
     }
 
     const preview = document.getElementById(`${position}-font-text`);
-    if (preview) {
+    if (preview && !pageDefinition) {
         const google = !hasCustomFontFaceDefinition(fontName) && fontDef.fontSource !== 'local';
         axisPreviewStops.set(position, globalThis.AFFOAxisPreview.mount({
             container: axesContainer, definition: fontDef, preview,
@@ -3987,7 +3992,7 @@ function setupControlResetListeners() {
             const position = getPanelPositionFromElement(e.target);
 
             if (position) {
-                beginFontLoadRequest(position);
+                const request = beginFontLoadRequest(position);
                 affoDebugLog('Position determined:', position);
                 const fontDisplay = document.getElementById(`${position}-font-display`);
                 const fontSelect = document.getElementById(`${position}-font-select`);
@@ -4022,6 +4027,7 @@ function setupControlResetListeners() {
                         if (fontSelect) {
                             fontSelect.value = fontSelect.options[0]?.value || '';
                         }
+                        if (position === 'line') globalThis.AFFOLineChangePopup.loadSourceAxes(request);
                         applyFont(position);
                     }
 

@@ -3123,7 +3123,13 @@ async function resolvePageFont(msg, sender, signal) {
   if (msg.type === 'affoInspectPageFontAxes') {
     const { fontDefinition } = await readFontSource(selectedRule, false, signal);
     return AFFOPageFontUtils.hasVerifiedAxes(fontDefinition)
-      ? { success: true, axes: fontDefinition.axes, weightRange: fontDefinition.ranges.wght }
+      ? {
+          success: true,
+          axes: fontDefinition.axes,
+          defaults: fontDefinition.defaults,
+          ranges: fontDefinition.ranges,
+          weightRange: fontDefinition.ranges.wght
+        }
       : { success: false };
   }
 

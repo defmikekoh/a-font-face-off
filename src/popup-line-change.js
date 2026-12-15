@@ -1,4 +1,4 @@
-/* global favorites, sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont */
+/* global favorites, sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont, AFFOMessaging, inspectFont, isCurrentFontLoadRequest, axisControls, generateFontControls */
 (() => {
     'use strict';
     const el = id => document.getElementById(id);
@@ -14,6 +14,61 @@
     let busy = false;
     let selectedSource = '';
     let selectedPool = null;
+    // Share the panel's request lifetime with replacement font loads.
+    async function loadSourceAxes(request) {
+        const source = selectedSource;
+        const current = () => selectedSource === source && !selectedPool &&
+            isCurrentFontLoadRequest('line', request) && el('line-font-display').textContent === 'Default';
+        const container = el('line-axes-container');
+        generateFontControls('line', null);
+        if (!source) return;
+        container.textContent = 'Reading page font axes…';
+        try {
+            const tab = await getTargetTabForPopup();
+            if (!tab?.id) throw new Error('No target page');
+            const [page] = await AFFOMessaging.executeScript(browser, {
+                target: { tabId: tab.id },
+                func: function(sourceName) {
+                    const family = value => {
+                        const match = String(value || '').trim().match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
+                        return (match && (match[1] || match[2] || match[3]) || '').trim().toLowerCase();
+                    };
+                    const target = String(sourceName || '').trim().toLowerCase();
+                    const rules = [], seen = new Set(), stylesheets = new Set();
+                    const visit = (items, base) => {
+                        for (const rule of items || []) {
+                            if (rule.style && /^@font-face/i.test(rule.cssText || '') && family(rule.style.getPropertyValue('font-family')) === target) {
+                                const cssText = String(rule.cssText || '');
+                                if (!seen.has(cssText)) { seen.add(cssText); rules.push({ cssText, baseUrl: base || document.baseURI }); }
+                            } else if (rule.cssRules) visit(rule.cssRules, base);
+                        }
+                    };
+                    for (const sheet of document.styleSheets || []) {
+                        if (sheet.href) stylesheets.add(sheet.href);
+                        try { visit(sheet.cssRules || sheet.rules, sheet.href || document.baseURI); } catch (_) {}
+                    }
+                    for (const link of document.querySelectorAll('link[rel~="stylesheet"][href]')) stylesheets.add(link.href);
+                    const capturedFontFaces = globalThis.AFFOGetCapturedPageFontFaces?.(sourceName) || [];
+                    return { capturedFontFaces, fontFaceRules: rules, stylesheetUrls: [...stylesheets], pageUrl: location.href };
+                },
+                args: [source]
+            });
+            if (!current()) return;
+            if (!page) throw new Error('Missing page font information');
+            const metadata = await inspectFont('line', {
+                type: 'affoInspectPageFontAxes', fontName: source,
+                fontWeight: 400, fontStyle: 'normal', ...page
+            });
+            if (!current()) return;
+            if (metadata?.success) {
+                generateFontControls('line', null, axisControls(metadata));
+            } else {
+                container.textContent = 'Page font axes could not be verified.';
+            }
+        } catch {
+            if (current()) container.textContent = 'Page font axes could not be verified.';
+        }
+    }
 
     function pickPoolConfig(data, pool) {
         const names = Array.isArray(data[ AFFOSroulette.getPoolStorageKey(pool) ]) ? data[ AFFOSroulette.getPoolStorageKey(pool) ] : [];
@@ -263,7 +318,7 @@
         });
     }
 
-    globalThis.AFFOLineChangePopup = { setSharedMode, bind, closePanels: () => setPanel(null), selectPool, clearPool, selectFont, updateButtons, open: () => run(async () => {
+    globalThis.AFFOLineChangePopup = { setSharedMode, bind, closePanels: () => setPanel(null), selectPool, clearPool, selectFont, updateButtons, loadSourceAxes, open: () => run(async () => {
         scope = null;
         mappings = [];
         setPanel(null);
