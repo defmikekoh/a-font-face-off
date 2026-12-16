@@ -137,7 +137,7 @@ and are excluded from local-storage exports and cloud sync.
 | `affoKnownSans` | User-defined sans-serif font families | `["Inter", "Arial"]` |
 | `affoFontFaceOnlyDomains` | Domains requiring FontFace-only loading; absent-setting default shown | `["x.com"]` |
 | `affoFontFaceOnlyDomainsMeta` | Per-origin sync metadata for FontFace-only domains | `{ version: 1, byOrigin: { "x.com": { modified: 1700000000000 } } }` |
-| `affoInlineApplyDomains` | Domains requiring inline style application; absent-setting default shown | `["x.com"]` |
+| `affoInlineApplyDomains` | Domains opting into inline style application; absent-setting default shown | `[]` |
 | `affoInlineApplyDomainsMeta` | Per-origin sync metadata for inline-apply domains | `{ version: 1, byOrigin: { "x.com": { modified: 1700000000000 } } }` |
 | `affoFavorites` | User's favorite font configurations | `[{fontName: "Inter", fontSize: 16}]` |
 | `affoFavoritesOrder` | Order of favorite configurations | `[0, 2, 1]` |

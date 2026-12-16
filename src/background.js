@@ -2500,7 +2500,7 @@ async function runSyncAttempt(options = {}) {
       filename: SYNC_INLINE_DOMAINS_NAME,
       metaFilename: SYNC_INLINE_DOMAINS_META_NAME,
       label: 'Inline apply domains',
-      defaultOrigins: ['x.com']
+      defaultOrigins: []
     },
     {
       key: AGGRESSIVE_DOMAINS_KEY,

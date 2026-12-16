@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const acorn = require('acorn');
 const source = fs.readFileSync(require.resolve('../src/content.js'), 'utf8');
-const names = new Set(['getHybridSelector', 'isInlineBodyTarget', 'elementHasOwnText', 'isHybridInlineTarget', 'filterInlineTmiTargets', 'getInlineMutationRoot', 'getHybridMutationSelector']);
+const names = new Set(['getFontSizeScaleSelector', 'getHybridSelector', 'isInlineBodyTarget', 'elementHasOwnText', 'isHybridInlineTarget', 'filterInlineTmiTargets', 'getInlineMutationRoot', 'getHybridMutationSelector']);
 const functions = [];
 function collect(node) {
     if (!node || typeof node !== 'object') return;
@@ -111,4 +111,16 @@ test('custom face completion on X leaves application to font readiness', () => {
     context.isXCom = false;
     context.notifyCustomFontLoaded(1);
     assert.equal(reads, 1);
+});
+
+test('X scales TMI text using the same targeting strategy as the font', () => {
+    const h = harness();
+    h.getThirdManInTextSelector = type => 'marked-' + type;
+    h.getAffoSelector = type => 'hybrid-' + type;
+    for (const inline of [false, true]) {
+        h.usesHybridInlineTmiSelectors = () => inline;
+        for (const type of ['sans', 'serif', 'mono']) {
+            assert.equal(h.getFontSizeScaleSelector(type), (inline ? 'hybrid-' : 'marked-') + type);
+        }
+    }
 });

@@ -117,7 +117,7 @@ Domains listed in `affoAggressiveDomains` get `!important` on all font declarati
 
 ## Inline-Apply Infrastructure
 
-Shared infrastructure for domains requiring inline style application (x.com, etc.). A single MutationObserver and a single polling interval serve all active font types.
+Shared infrastructure for domains configured for inline style application. A single MutationObserver and a single polling interval serve all active font types.
 
 ### Module-Level State
 

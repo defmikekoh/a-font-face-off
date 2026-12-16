@@ -212,7 +212,7 @@
   const DEFAULT_SANS = ['Apercu Pro'];
   const DEFAULT_PRESERVED = ['Font Awesome 5 Free', 'Font Awesome 5 Brands', 'Font Awesome 6 Free', 'Font Awesome 6 Brands', 'FontAwesome', 'Material Icons', 'Material Icons Outlined', 'Material Icons Round', 'Material Icons Sharp', 'Material Symbols Outlined', 'Material Symbols Rounded', 'Material Symbols Sharp', 'bootstrap-icons', 'remixicon', 'icomoon'];
   const DEFAULT_FFONLY = ['x.com'];
-  const DEFAULT_INLINE = ['x.com'];
+  const DEFAULT_INLINE = [];
   const DEFAULT_AGGRESSIVE = ['www.thedeepview.com'];
   const DEFAULT_WAITFORIT = [];
   const DEFAULT_APPLY_AFTER_PARSING = [];

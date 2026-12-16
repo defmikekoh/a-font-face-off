@@ -33,7 +33,7 @@
 
   // Helper functions for font loading
   var fontFaceOnlyDomains = ['x.com']; // Will be loaded from storage
-  var inlineApplyDomains = ['x.com']; // Will be loaded from storage
+  var inlineApplyDomains = []; // Will be loaded from storage
   var currentOrigin = location.hostname;
   var activePathScope = currentOrigin;
   var pathScopeGeneration = 0;
@@ -1413,7 +1413,7 @@
       return bodySelectors.filter(function (selector) { return !!selector; }).join(', ');
     }
     if (fontType === 'serif' || fontType === 'sans' || fontType === 'mono') {
-      return isXCom ? getAffoSelector(fontType) : getThirdManInTextSelector(fontType);
+      return usesHybridInlineTmiSelectors() ? getAffoSelector(fontType) : getThirdManInTextSelector(fontType);
     }
     return '';
   }

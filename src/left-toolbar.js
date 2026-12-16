@@ -1124,7 +1124,7 @@
 
             const domainLists = {
                 ffonly: data.affoFontFaceOnlyDomains || ['x.com'],
-                inline: data.affoInlineApplyDomains || ['x.com'],
+                inline: data.affoInlineApplyDomains || [],
                 aggressive: data.affoAggressiveDomains || ['www.thedeepview.com'],
                 applyafterparsing: data.affoApplyAfterParsingDomains || [],
                 ignorecomments: data.affoIgnoreCommentsDomains || [],

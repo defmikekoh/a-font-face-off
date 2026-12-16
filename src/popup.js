@@ -2453,7 +2453,7 @@ function generateFontControls(position, fontName, pageDefinition) {
 // getEffectiveItalic, buildCustomAxisSettings are now in config-utils.js
 
 // Domain detection for inline apply domains
-let inlineApplyDomains = ['x.com']; // Will be loaded from storage
+let inlineApplyDomains = []; // Will be loaded from storage
 
 // Load inline apply domains from storage
 try {
@@ -2664,7 +2664,7 @@ async function applyThirdManInFont(fontType, config) {
             appliedCssActive[fontType] = null;
         }
 
-        // For inline apply domains (x.com), content.js owns page styling and
+        // For inline apply domains, content.js owns page styling and
         // the document-start toolbar owns background cache warming.
 
         // Save payload to storage; content.js resolves font resources at runtime.
