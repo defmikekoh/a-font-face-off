@@ -32,7 +32,9 @@ describe('Apply After Parsing saved-font startup', { concurrency: false }, () =>
                 }, 10);
                 document.addEventListener('DOMContentLoaded', () => clearInterval(timer));
                 </script>
+                <p id="initially-empty"></p>
                 <script src="/slow.js"></script>
+                <script>document.getElementById('initially-empty').textContent = 'Late prose';</script>
                 <p id="late">This later article paragraph must also receive its configured reading font.</p>
                 </body></html>`);
         });
@@ -49,10 +51,11 @@ describe('Apply After Parsing saved-font startup', { concurrency: false }, () =>
         if (server) await new Promise(resolve => server.close(resolve));
     });
 
-    async function seed(type, afterParsing, wait = []) {
+    async function seed(type, afterParsing, wait = [], inline = []) {
         await openPopup(driver);
         await popupExec(driver, `return browser.storage.local.set(${JSON.stringify({
             affoApplyAfterParsingDomains: afterParsing,
+            affoInlineApplyDomains: inline,
             affoWaitForItDomains: wait,
             affoApplyMap: { [host]: { [type]: { fontName: 'Georgia', fontSource: 'local', variableAxes: {} } } }
         })}).then(() => true);`);
@@ -67,6 +70,17 @@ describe('Apply After Parsing saved-font startup', { concurrency: false }, () =>
             await driver.wait(async () => driver.executeScript(
                 "return getComputedStyle(document.getElementById('late')).fontFamily.includes('Georgia')"
             ), 5000);
+        });
+    }
+
+    for (const type of ['body', 'sans']) {
+        it(`inline ${type} covers prose populated after the early pass`, async () => {
+            await seed(type, [], [], [host]);
+            await driver.get(url);
+            await driver.wait(() => driver.executeScript(`
+                return ['early', 'initially-empty', 'late'].every(id =>
+                    document.getElementById(id).style.fontFamily.includes('Georgia'));
+            `), 5000);
         });
     }
 

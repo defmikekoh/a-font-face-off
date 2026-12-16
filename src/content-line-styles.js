@@ -9,7 +9,7 @@ globalThis.AFFOLineStyles = (() => {
         const props = runtime.buildInlineFontProperties(config);
         if (config.fontColor) props.color = config.fontColor;
         const box = {};
-        for (const key of ['font-family', 'line-height']) {
+        for (const key of ['font-family', 'font-size', 'line-height']) {
             if (props[key]) box[key] = props[key];
         }
         return { props, box };
@@ -35,14 +35,15 @@ globalThis.AFFOLineStyles = (() => {
         const declarationsByToken = new Map();
         let node;
         let sheet;
+        let layer;
         let inline = runtime.shouldUseInlineApply() || runtime.shouldUseAggressive();
         let hasExceptions = false;
 
         function addRule(token, props) {
             if (declarationsByToken.has(token)) return;
             const selector = `:is(:root,#affo-lc)[${active}] [${marker}~="${token}"]`;
-            const index = sheet.insertRule(selector + ' {}', sheet.cssRules.length);
-            const style = sheet.cssRules[index].style;
+            const index = layer.insertRule(selector + ' {}', layer.cssRules.length);
+            const style = layer.cssRules[index].style;
             setValues(style, props);
             declarationsByToken.set(token, style);
         }
@@ -73,12 +74,15 @@ globalThis.AFFOLineStyles = (() => {
             }
             if (!node) {
                 node = document.createElement('style');
-                (document.head || document.documentElement).appendChild(node);
+                // Important declarations in the first layer outrank later author layers.
+                (document.head || document.documentElement).prepend(node);
                 sheet = node.sheet;
                 if (!sheet) {
                     inline = true;
                     return null;
                 }
+                sheet.insertRule('@layer affo-text {}', 0);
+                layer = sheet.cssRules[0];
                 document.documentElement.setAttribute(active, '');
             }
             let token = '';

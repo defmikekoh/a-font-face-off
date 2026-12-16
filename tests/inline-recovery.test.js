@@ -379,7 +379,10 @@ test('resetting one batched type preserves other types and resets shared heading
     const h = queuedHarness();
     const serif = { comparison: {} };
     h.context.inlineConfigs.serif = serif;
-    const headings = [{ isConnected: true, closest: () => null }];
+    const headings = [
+        { isConnected: true, closest: () => null },
+        { isConnected: true, closest: selector => selector === '[data-affo-protected]', getAttribute: () => null, setAttribute() {} },
+    ];
     let queries = 0, headingWrites = 0;
     const root = { isConnected: true, contains: () => true, querySelectorAll() { queries++; return headings; } };
     h.context.setImportantStyleIfChanged = () => { headingWrites++; };
@@ -507,9 +510,9 @@ test('scale verification ignores non-targets and intentional inheritance, but ca
     el.computed = '16px';
     assert.equal(context.inlineFontSizeNeedsRepair(el, cfg), true);
     el.hasAttribute = () => true; el.getAttribute = () => '16';
-    assert.equal(context.inlineFontSizeNeedsRepair(el, cfg), false);
-    context.shouldUseAggressive = () => true;
     assert.equal(context.inlineFontSizeNeedsRepair(el, cfg), true, 'Important priority must be restored');
+    el.style.getPropertyPriority = () => 'important';
+    assert.equal(context.inlineFontSizeNeedsRepair(el, cfg), false);
 });
 
 test('scale recovery reuses checked targets while retaining unmarked descendants', async () => {

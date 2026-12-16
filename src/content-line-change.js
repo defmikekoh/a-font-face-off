@@ -840,17 +840,29 @@
                     }
                 }
             }
-            // A paragraph can contain only inline text owners. Its own font still
-            // contributes a line-box strut, so replace it when its original
-            // family has a rule, even though it owns no direct text node.
-            const paragraphs = new Set([...changes.keys()].map(el => el.closest('p')).filter(Boolean));
-            for (const paragraph of paragraphs) {
-                if (chunked) yield;
-                if (changes.has(paragraph) || isExcluded(paragraph, ancestorCache)) continue;
-                const target = matchFamily(getComputedStyle(paragraph).fontFamily)?.target;
-                if (target && Object.keys(target.box).length) {
-                    changes.set(paragraph, { props: target.box, target, box: true });
+            // A paragraph and intermediate inline wrappers contribute their own
+            // line boxes even when only a descendant owns text (p > a > u).
+            // Match each wrapper independently before building inheritance guards.
+            const boxes = new Set();
+            for (const el of changes.keys()) {
+                const block = el.closest('p,li');
+                if (!block || el === block) continue;
+                boxes.add(block);
+                for (let parent = el.parentElement; parent !== block && parent?.matches('a,span,u,em,i,b,strong'); parent = parent.parentElement) {
+                    if (boxes.has(parent)) break;
+                    boxes.add(parent);
                 }
+            }
+            for (const box of boxes) {
+                if (chunked) yield;
+                if (changes.has(box) || isExcluded(box, ancestorCache)) continue;
+                const css = getComputedStyle(box);
+                const target = matchFamily(css.fontFamily)?.target;
+                if (!target) continue;
+                const scale = target.config.fontSizeScale;
+                const props = scale == null ? target.box :
+                    { ...target.box, 'font-size': parseFloat(css.fontSize) * scale / 100 + 'px' };
+                if (Object.keys(props).length) changes.set(box, { props, target, box: true });
             }
             // Preserve inheritance across nested stacks. An unmatched child of a
             // changed text owner must retain its original size, color, and axes.

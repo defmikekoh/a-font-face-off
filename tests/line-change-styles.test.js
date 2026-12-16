@@ -7,7 +7,7 @@ const source = fs.readFileSync(require.resolve('../src/content-line-styles.js'),
 
 function fixture({ inline = false, aggressive = false, blocked = false } = {}) {
     const rules = [];
-    const sheet = {
+    const layer = {
         cssRules: rules,
         insertRule(selector, index) {
             const values = new Map();
@@ -24,6 +24,13 @@ function fixture({ inline = false, aggressive = false, blocked = false } = {}) {
             return index;
         }
     };
+    const sheet = {
+        cssRules: [],
+        insertRule(rule) {
+            assert.equal(rule, '@layer affo-text {}');
+            this.cssRules.push(layer);
+        }
+    };
     function element(important) {
         const attrs = new Map();
         if (important) attrs.set('style', 'page style');
@@ -38,7 +45,7 @@ function fixture({ inline = false, aggressive = false, blocked = false } = {}) {
     const root = element();
     const node = { sheet: blocked ? null : sheet, remove() { node.sheet = null; } };
     const context = vm.createContext({
-        document: { documentElement: root, head: { appendChild() {} }, createElement: () => node, querySelectorAll: () => [] }
+        document: { documentElement: root, head: { prepend() {} }, createElement: () => node, querySelectorAll: () => [] }
     });
     vm.runInContext(source, context);
     const runtime = {

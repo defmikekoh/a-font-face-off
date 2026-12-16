@@ -109,7 +109,11 @@ Both Body Contact and TMI walkers exclude elements that should not have their fo
 
 ## Aggressive Mode (`affoAggressiveDomains`)
 
-By default, CSS declarations are applied WITHOUT `!important` (relying on `cssOrigin: 'user'` for priority). Domains listed in `affoAggressiveDomains` get `!important` on all font declarations for sites with very strong style rules. Configurable via Options page textarea (one domain per line, defaults to `www.thedeepview.com`). On page reload, `affoAggressiveDomains` is loaded in the same `storage.local.get()` call as `affoApplyMap` to avoid a race condition where aggressive mode CSS would be generated without `!important`. Reapply starts font fetching immediately but delays the visible CSS change until the configured face is ready. Immediately before that change, the content script captures a readable viewport anchor and restores its offset after layout, avoiding a late fallback-to-webfont reflow that can displace or reset a scrolled article.
+Body Contact and TMI reserve the `affo-text` layer at the start of the document head. Important declarations in earlier layers outrank both later layers and unlayered important declarations. The order statement stays at the front while the actual panel sheets can move to the end for normal declarations. Compatible edits update the nested CSSOM style rules directly.
+
+Normal Body Contact and TMI give configured typography important priority on paragraphs, list items and blockquotes. Body uses its existing target and color exclusions. TMI requires a matching font-type marker. Other normal selectors retain ordinary priority. Both modes write percentage sizes as inline important pixel values and check the same priority during recovery. Unset line height stays under site control.
+
+Domains listed in `affoAggressiveDomains` get `!important` on all font declarations for sites with very strong style rules. Configurable via Options page textarea (one domain per line, defaults to `www.thedeepview.com`). On page reload, `affoAggressiveDomains` is loaded in the same `storage.local.get()` call as `affoApplyMap` to avoid a race condition where aggressive mode CSS would be generated without `!important`. Reapply starts font fetching immediately but delays the visible CSS change until the configured face is ready. Immediately before that change, the content script captures a readable viewport anchor and restores its offset after layout, avoiding a late fallback-to-webfont reflow that can displace or reset a scrolled article.
 
 ## Inline-Apply Infrastructure
 
@@ -149,7 +153,7 @@ var sharedInlineTimers = [];     // shared timer IDs (monitoring intervals, swit
 - **`queueInlineWork()`** — Runs Body Contact traversal, TMI filtering and boldness reads, protection writes, heading resets, and size-scaling read/write passes through one shared queue with an 8 ms budget. Continuations alternate a private `MessageChannel` task with an animation-frame callback on visible pages, avoiding nested timer delays while giving rendering regular opportunities. Hidden pages use message tasks; a visibility listener wakes a frame requested just before the page hid. Sequence IDs discard old messages when the popup bridge already consumed a continuation. The budget is checked between elements; native selector queries and individual DOM operations cannot be interrupted. All boldness reads for a target batch precede its writes. Config identity cancels obsolete work after replacement, removal, or reset; disconnected/guarded targets are skipped when resuming. Mutation dispatch awaits application before scaling and draining the next batch.
 - **Shared discovery and deduplication** — Ordinary pages query marked targets once per distinct root and partition them by font type. On x.com, panel-specific selectors reserve overlapping targets for Mono, then Serif, then Sans. Within a batch, groups sharing a config verify and write each eligible element once; an intact repair-only check never suppresses a full Apply request.
 - **Recovery scaling** — Size verification uses the actual scaling selector and recognizes descendants intentionally inheriting a scaled ancestor's size. This avoids polling repairs for marked non-targets and inherited sizes. Repair batches pass their size results to the scaling phase, skipping intact checked elements while retaining damaged targets and unmarked links/emphasis descendants. A concurrent full Apply disables this shortcut. Size-only repairs do not rewrite typography.
-- **Follow-up work** — Heading resets are part of the batch iterator, not separate jobs per type. Scaling still measures after typography/heading changes; empty scale and scale-cleanup target lists do not enqueue jobs.
+- **Follow-up work** — The batch resets only headings inside protected text. It marks those resets for restoration when the inline configuration is removed. Scaling still measures after typography/heading changes; empty scale and scale-cleanup target lists do not enqueue jobs.
 - **Apply completion** — `applyInlineStyles()` returns a promise recorded on the active config. Viewport-anchor restoration waits for it, and popup font-swap polling can advance one queued chunk through `affo-continue-inline` when source-tab work is suspended. Non-inline scaling retains its synchronous path.
 
 ## Bold Override Strategy
@@ -179,7 +183,10 @@ retain their cleanup paths.
 Both paths use the same initialization, saved-config restoration, font-readiness
 gate, and observers. Early TMI mutation batches use a bounded debounce while
 parsing, followed by a DOMContentLoaded safety scan for newly populated text.
-Existing original-font markers are retained. Late site CSS can still cause
+The walker retires completed scans after registering their promises, even when
+the initial scan finishes synchronously. The safety scan retains original-font
+markers. Inline Apply checks both Body Contact and TMI for text that appeared
+during parsing. Late site CSS can still cause
 temporary mismatches; early application adds work during page startup and can
 cause layout shifts. Settings changes take effect on the next navigation/reload.
 
@@ -218,8 +225,12 @@ Georgia does not make that text eligible for a Georgia rule.
 Each scan caches parsed family stacks and preserved-font checks by the full
 computed family string. `content-line-styles.js` builds a property set for each
 source and shares it until scaling or inherited overrides need a private copy.
-One document stylesheet holds replacement, paragraph line-box and protection
-rules. Only generated tokens enter selectors. CSSOM sets each value individually
+One stylesheet prepended to the head holds replacement, line-box and protection
+rules in the early `affo-text` layer. Paragraphs, list items and intermediate
+inline wrappers such as the link in `p > a > u` use their own original family
+to select line-box properties (family, size and line height). Percentage sizes
+use each wrapper's original computed size. These wrappers do not add source
+characters to the family list. Only generated tokens enter selectors. CSSOM sets each value individually
 with the existing Line Change important priority. Repeated child protections
 share declarations even when the child has a substitution of its own. The
 root attribute `data-affo-lc-active` enables the sheet. Full restoration removes

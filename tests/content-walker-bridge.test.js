@@ -61,6 +61,19 @@ function createWalker(roots = [[0, 1, 2]]) {
 }
 
 describe('popup TMI walker bridge', () => {
+    it('rescans text parsed after a synchronous startup walk', async () => {
+        const root = [];
+        const harness = createWalker([root]);
+        const c = harness.context;
+        await c.runElementWalkerAll(['sans']);
+        assert.equal(c.elementWalkerInFlight.sans, undefined);
+        root.push(1);
+        c.elementWalkerCompleted.sans = false;
+        const completion = c.runElementWalkerAll(['sans']);
+        harness.dispatch('affo-continue-walker', 'sans');
+        await completion;
+        assert.deepEqual(harness.marked, [1]);
+    });
     it('continues across multiple content roots in the same scan', async () => {
         const harness = createWalker([[0], [], [1, 2]]);
         const completion = harness.context.runElementWalkerAll(['sans']);
