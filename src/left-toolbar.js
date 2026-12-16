@@ -160,17 +160,14 @@
         return !!(fontConfig && fontConfig.fontName && localFonts.indexOf(fontConfig.fontName) !== -1);
     }
 
-    function warmStoredFontConfigs(entry, localFonts, fontTypes) {
+    function warmStoredFontConfigs(configs, localFonts) {
         const seen = new Set();
-        fontTypes.forEach(fontType => {
-            const fontConfig = entry[fontType];
-            if (!fontConfig || !fontConfig.fontName || isLocalFontConfig(fontConfig, localFonts)) return;
+        configs.forEach(fontConfig => {
+            if (isLocalFontConfig(fontConfig, localFonts)) return;
             const warmKey = JSON.stringify([
                 fontConfig.fontName,
-                fontConfig.fontWeight == null ? '' : fontConfig.fontWeight,
-                fontConfig.fontStyle || '',
-                fontConfig.variableAxes && fontConfig.variableAxes.wght,
-                fontConfig.variableAxes && fontConfig.variableAxes.ital
+                getRequestedCssWeight(fontConfig) ?? 400,
+                (getEffectiveItalic(fontConfig) ?? 0) >= 1
             ]);
             if (seen.has(warmKey)) return;
             seen.add(warmKey);
@@ -489,13 +486,13 @@
                 if (waitForItDomains.includes(origin)) return;
 
                 const localFonts = normalizeLocalFontsValue(data.affoLocalFonts || []);
-                const fontTypes = AFFOFontWarmUtils.getStoredFontTypesToWarm(
+                const configs = AFFOFontWarmUtils.getStoredFontConfigsToWarm(
                     entry,
                     data.affoCurrentView,
                     data.affoCurrentMode
                 );
 
-                warmStoredFontConfigs(entry, localFonts, fontTypes);
+                warmStoredFontConfigs(configs, localFonts);
             }).catch(e => {
                 affoDebugWarn('[AFFO Toolbar] Early font preload failed:', e);
             });

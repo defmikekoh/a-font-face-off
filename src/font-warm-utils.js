@@ -4,40 +4,28 @@
  * Loaded as a plain script in content pages and exported for Node tests.
  */
 
-function affoHasWarmableStoredConfig(entry, fontType) {
-    return !!(entry && entry[fontType] && entry[fontType].fontName);
-}
-
-function affoNormalizeAppliedMode(value) {
-    return value === 'body-contact' || value === 'third-man-in' ? value : '';
-}
-
-function affoGetStoredFontTypesToWarm(entry, currentView, currentMode) {
+function affoGetStoredFontConfigsToWarm(entry, currentView, currentMode) {
     if (!entry || typeof entry !== 'object') return [];
 
-    var bodyTypes = affoHasWarmableStoredConfig(entry, 'body') ? ['body'] : [];
-    var tmiTypes = ['serif', 'sans', 'mono'].filter(function (fontType) {
-        return affoHasWarmableStoredConfig(entry, fontType);
-    });
-
-    // Normal saved domain state belongs to one applied mode. Trust that shape
-    // even if an older global mode value is stale.
-    if (bodyTypes.length === 0) return tmiTypes;
-    if (tmiTypes.length === 0) return bodyTypes;
-
-    // Mixed entries can arrive through legacy or synced data. Prefer the
-    // currently visible applied mode, with the legacy mode as a fallback.
-    var appliedMode = affoNormalizeAppliedMode(currentView) ||
-        affoNormalizeAppliedMode(currentMode);
-    if (appliedMode === 'body-contact') return bodyTypes;
-    if (appliedMode === 'third-man-in') return tmiTypes;
-
-    // Preserve existing behavior when mixed data has no trustworthy mode.
-    return bodyTypes.concat(tmiTypes);
+    const line = Array.isArray(entry.lineChange) ? entry.lineChange.map(rule => rule?.target) : [];
+    const groups = {
+        'body-contact': [entry.body],
+        'third-man-in': [entry.serif, entry.sans, entry.mono],
+        'line-change': line
+    };
+    // The scope normally contains just one applied mode. Only use global
+    // state to disambiguate mixed legacy or synced entries.
+    for (const mode of Object.keys(groups)) {
+        groups[mode] = groups[mode].filter(config => config?.fontName && config.kind !== 'sroulette');
+    }
+    for (const mode of [currentView, currentMode]) {
+        if (Object.hasOwn(groups, mode) && groups[mode].length) return groups[mode];
+    }
+    return Object.values(groups).flat();
 }
 
 var AFFOFontWarmUtils = {
-    getStoredFontTypesToWarm: affoGetStoredFontTypesToWarm
+    getStoredFontConfigsToWarm: affoGetStoredFontConfigsToWarm
 };
 
 if (typeof globalThis !== 'undefined') {
