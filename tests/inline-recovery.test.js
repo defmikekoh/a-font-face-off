@@ -6,12 +6,13 @@ const acorn = require('acorn');
 
 const source = fs.readFileSync(require.resolve('../src/content.js'), 'utf8');
 const names = new Set([
+    'inlineBodySteps', 'applyInlineBody', 'bodyInlineRecords', 'applyAffoTextColor', 'canApplyAffoTextColor',
     'discoverInlineBatchSources', 'inlineTypographyNeedsRepair', 'inlineFontSizeNeedsRepair',
     'applyInlineFontSizeScale', 'reapplyAllInlineStylesNow',
     'prepareInlineProperty', 'prepareInlineComparisons', 'inlinePropertyNeedsRepair', 'applyPreparedInlineProperty', 'rememberOriginalInlineProperty',
     'applyTmiProtectionBatch', 'inlineGroupIsCurrent', 'inlineGroupElements', 'tmiProtectionBatchSteps', 'resetHeadingTypographySteps',
     'restorePreparedFontSwapAnchor', 'canonicalInlineValue', 'queueInlineWork', 'scheduleInlineWorkChunk', 'inlineElementNeedsRepair',
-    'prepareTmiProtection', 'applyTmiProtection', 'applyAffoProtection', 'setImportantStyleIfChanged',
+    'prepareInlineProtection', 'applyTmiProtection', 'applyAffoProtection', 'setImportantStyleIfChanged',
     'setAttributeIfChanged', 'isBoldFontWeightValue', 'buildBoldAxisSettings', 'extractVariationAxes',
     'ensureFontSizeScaleObserver', 'reapplyPageTypographyAfterNavigation',
     'reapplyFontSizeScalesAfterNavigation', 'reapplyFontSizeScalesOnFocus',
@@ -94,7 +95,7 @@ for (const settings of [undefined, '"wght" 400, "wdth" 90', '"wght" 400, "GRAD" 
         const props = { 'font-family': 'Test', 'font-weight': 400 };
         if (settings) props['font-variation-settings'] = settings;
         const original = { ...props };
-        const cfg = { cssPropsObject: props, inlineEffectiveWeight: 400, tmiProtection: context.prepareTmiProtection(props, 400) };
+        const cfg = { cssPropsObject: props, inlineEffectiveWeight: 400, protection: context.prepareInlineProtection(props, 400) };
         context.buildBoldAxisSettings = () => { throw new Error('Axes must be prepared before per-element application'); };
         context.applyTmiProtection(el, cfg);
         assert.deepEqual(writes.filter(([key]) => key === 'font-weight'), [['font-weight', '700']]);
@@ -109,7 +110,7 @@ for (const settings of [undefined, '"wght" 400, "wdth" 90', '"wght" 400, "GRAD" 
 test('prepared protection preserves normal properties and leaves unspecified weight alone', () => {
     const context = harness({});
     const props = { 'font-family': 'Test', 'font-variation-settings': '"GRAD" 50' };
-    const cfg = { cssPropsObject: props, inlineEffectiveWeight: null, tmiProtection: context.prepareTmiProtection(props, null) };
+    const cfg = { cssPropsObject: props, inlineEffectiveWeight: null, protection: context.prepareInlineProtection(props, null) };
     const calls = [];
     context.applyAffoProtection = (_el, finalProps, entries) => calls.push({ finalProps, entries });
     context.applyTmiProtection({}, cfg, true);
@@ -119,10 +120,10 @@ test('prepared protection preserves normal properties and leaves unspecified wei
         assert.deepEqual(Array.from(call.entries, entry => Array.from(entry)), Object.entries(props));
         assert.equal(call.finalProps['font-weight'], undefined);
     }
-    const weighted = context.prepareTmiProtection({ ...props, 'font-weight': 450 }, 450);
+    const weighted = context.prepareInlineProtection({ ...props, 'font-weight': 450 }, 450);
     assert.equal(weighted.boldProps['font-weight'], '700');
     assert.equal(weighted.boldProps['font-variation-settings'], '"GRAD" 50, "wght" 700');
-    assert.equal(context.prepareTmiProtection({ ...props, 'font-weight': 500 }, 500).normalEntries.find(([key]) => key === 'font-weight')[1], 500);
+    assert.equal(context.prepareInlineProtection({ ...props, 'font-weight': 500 }, 500).normalEntries.find(([key]) => key === 'font-weight')[1], 500);
 });
 
 function recoveryHarness() {
@@ -275,6 +276,7 @@ test('CSSOM-normalized comparison skips equivalent values but repairs changed va
         },
     };
     const cfg = { cssPropsObject: { 'font-family': '"Times New Roman", serif' }, fontConfig: { fontColor: '#ff0000' } };
+    cfg.protection = context.prepareInlineProtection(cfg.cssPropsObject, null);
     cfg.comparison = context.prepareInlineComparisons(cfg, 'sans');
     attributes.set('data-affo-protected', 'true');
     attributes.set('data-affo-font-name', cfg.cssPropsObject['font-family']);
@@ -395,7 +397,7 @@ test('resetting one batched type preserves other types and resets shared heading
 test('prepared comparison and write records avoid CSS normalization in the per-element path', () => {
     const context = harness({});
     const props = { 'font-family': 'Test', 'font-weight': 450, 'font-variation-settings': '"GRAD" 20' };
-    const cfg = { cssPropsObject: props, inlineEffectiveWeight: 450, tmiProtection: context.prepareTmiProtection(props, 450) };
+    const cfg = { cssPropsObject: props, inlineEffectiveWeight: 450, protection: context.prepareInlineProtection(props, 450) };
     cfg.comparison = context.prepareInlineComparisons(cfg, 'serif');
     const values = new Map(), priorities = new Map(), attrs = new Map();
     const el = {
@@ -560,4 +562,77 @@ test('X Body polling only expects size markers on actual scale targets', () => {
     assert.equal(context.inlineElementNeedsRepair({}, cfg, 'body'), false);
     context.isBodyFontSizeScaleTarget = () => true;
     assert.equal(context.inlineElementNeedsRepair({}, cfg, 'body'), true);
+});
+
+function bodyQueueHarness() {
+    const h = queuedHarness();
+    const { context, elements, cfg } = h;
+    let clock = 0;
+    const writes = [], scales = [], queries = [];
+    const root = { isConnected: true, contains: () => true, matches: () => false,
+        querySelectorAll(selector) { queries.push(selector); return elements; } };
+    context.document.body = root;
+    context.inlineConfigs = { body: cfg };
+    cfg.fontConfig = { fontColor: 'red', fontSizeScale: 110 };
+    cfg.comparison = { normal: ['normal'], bold: ['bold'], color: { value: 'red' }, scale: {} };
+    elements.forEach(el => {
+        el.parentElement = root;
+        el.tagName = el.id === 0 ? 'STRONG' : el.id === 1 ? 'B' : 'SPAN';
+        el.matches = selector => selector === 'heading' || selector === 'extra' ? el.heading : el.guarded;
+    });
+    Object.assign(context, {
+        isXCom: true, getAffoNow() { clock += 3; return clock; },
+        BODY_EXCLUDED_BRANCHES: ['nav'], ARTICLE_DECK_SELECTOR: 'deck', PROTECTED_DROP_CAP_SELECTOR: 'drop',
+        HEADING_SELECTOR: 'heading', shouldIgnoreComments: () => false,
+        getBodyFontSizeScaleExtraSelector: () => 'extra',
+        fontSizeScaleConfigs: {}, isBodyFontSizeScaleTarget: () => true, isInlineBodyTarget: () => true,
+        inlineTypographyNeedsRepair: el => el.damaged, inlineFontSizeNeedsRepair: el => el.sizeDamage,
+        applyAffoProtection(el, props, entries, records) { writes.push([el.id, records[0]]); },
+        applyAffoTextColor(el, value, record) { assert.equal(record, cfg.comparison.color); },
+        *fontSizeScaleSteps(config, type, targets) {
+            for (const el of targets) { scales.push(el.id); yield; }
+        },
+    });
+    return { ...h, writes, scales, queries };
+}
+
+test('Body uses the inline queue for typography and scaling and rechecks moved nodes after yielding', async () => {
+    const h = bodyQueueHarness();
+    const pending = h.context.applyInlineBody(h.cfg, null, false);
+    h.flush();
+    assert.deepEqual(h.writes, [[0, 'bold'], [1, 'bold']]);
+    assert.deepEqual(h.scales, []);
+    h.elements[3].guarded = true;
+    h.elements[4].isConnected = false;
+    h.elements[5].heading = true;
+    while (h.timers.size) h.flush();
+    await pending;
+    assert.deepEqual(h.queries, ['*']);
+    assert.deepEqual(h.writes.slice(2), [[2, 'normal'], [6, 'normal'], [7, 'normal'], [8, 'normal']]);
+    assert.deepEqual(h.scales, [0, 1, 2, 5, 6, 7, 8]);
+});
+
+test('Body recovery handles typography and scale damage independently', async () => {
+    const h = bodyQueueHarness();
+    h.elements[1].damaged = true;
+    h.elements[7].sizeDamage = true;
+    const pending = h.context.applyInlineBody(h.cfg, null, true);
+    while (h.timers.size) h.flush();
+    await pending;
+    assert.deepEqual(h.writes, [[1, 'bold']]);
+    assert.deepEqual(h.scales, [7]);
+});
+
+test('replacing a Body config cancels queued work during typography or scaling', async () => {
+    for (const stage of ['writes', 'scales']) {
+        const h = bodyQueueHarness();
+        const pending = h.context.applyInlineBody(h.cfg, null, false);
+        while (h.timers.size && !h[stage].length) h.flush();
+        const progress = h[stage].length;
+        assert.ok(progress > 0 && progress < h.elements.length);
+        h.context.inlineConfigs.body = {};
+        while (h.timers.size) h.flush();
+        await pending;
+        assert.equal(h[stage].length, progress);
+    }
 });

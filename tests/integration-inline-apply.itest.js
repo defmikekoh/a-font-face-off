@@ -100,3 +100,56 @@ test('three inline types batch initial and multi-root dynamic application with s
         await new Promise(resolve => server.close(resolve));
     }
 });
+
+test('inline Body Contact preserves bold axes, repairs damage and handles scaling alone', async () => {
+    const server = http.createServer((_req, res) => {
+        res.setHeader('Content-Type', 'text/html');
+        res.end(`<!doctype html><style>body{font:20px Arial}h2{font-size:30px}</style>
+            <main><h2>Heading</h2><p>Sample <strong>Initial bold text</strong></p>
+            <a href="#">Link</a><nav><b>Navigation</b></nav>
+            <div data-affo-guard><strong>Protected text</strong></div></main>`);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    let driver, profileDir;
+    try {
+        ({ driver, profileDir } = await setup());
+        const url = `http://127.0.0.1:${server.address().port}/`;
+        const page = script => driver.executeScript(script);
+        const apply = async body => {
+            await openPopup(driver);
+            await popupExec(driver, `return browser.storage.local.set(${JSON.stringify({
+                affoInlineApplyDomains: ['127.0.0.1'], affoApplyMap: { '127.0.0.1': { body } },
+            })}).then(() => true)`);
+            await closePopup(driver);
+        };
+        await driver.get(url);
+        await apply({ fontName: 'Georgia', fontSource: 'local', variableAxes: { wght: 450, wdth: 95 },
+            fontColor: '#aabbcc', fontSizeScale: 110 });
+        await driver.get(url);
+        await driver.wait(() => page("return document.querySelector('h2').style.fontSize === '33px'"), 10000);
+        assert.equal(await page("return document.querySelector('p').style.fontSize"), '22px');
+        assert.equal(await page("return document.querySelector('strong').style.fontWeight"), '700');
+        assert.equal(await page("return document.querySelector('a').style.color"), '');
+        assert.equal(await page("return document.querySelector('nav b').style.fontWeight"), '');
+        assert.equal(await page("return document.querySelector('[data-affo-guard] strong').style.fontWeight"), '');
+        await page("document.querySelector('main').insertAdjacentHTML('beforeend','<b id=added>New bold text in the feed</b>')");
+        await driver.wait(() => page("return document.querySelector('#added').style.fontSize === '22px'"), 10000);
+        assert.equal(await page("return document.querySelector('#added').style.fontWeight"), '700');
+        await page(`
+            document.querySelector('#added').style.removeProperty('color');
+            document.querySelector('strong').style.setProperty('font-variation-settings', '"wght" 100', 'important');
+            document.querySelector('h2').style.fontSize = '5px';
+            window.dispatchEvent(new Event('focus'));`);
+        await driver.wait(() => page(`return document.querySelector('h2').style.fontSize === '33px' &&
+            document.querySelector('strong').style.fontVariationSettings.includes('700') &&
+            document.querySelector('#added').style.color === 'rgb(170, 187, 204)'`), 10000);
+        assert.match(await page("return document.querySelector('strong').style.fontVariationSettings"), /wdth.*95/);
+        assert.equal(await page("return document.querySelector('#added').style.fontWeight"), '700');
+        await apply({ fontSizeScale: 125 });
+        await driver.wait(() => page(`return document.querySelector('p').style.fontSize === '25px' &&
+            !document.querySelector('strong').style.fontWeight && !document.querySelector('#added').style.color`), 10000);
+    } finally {
+        await teardown(driver, profileDir);
+        await new Promise(resolve => server.close(resolve));
+    }
+});

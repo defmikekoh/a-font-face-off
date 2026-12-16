@@ -1257,13 +1257,20 @@
   var CHATGPT_CONTENT_ROOT_SELECTOR = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
   var CHATGPT_UI_SELECTOR = 'header, [role="toolbar"], [role="button"], [contenteditable]:not([contenteditable="false"]), [role="textbox"], input, select, textarea, label, [role="dialog"], [aria-modal="true"]';
   var CHATGPT_UI_EXCLUDE = ':not(:is(' + CHATGPT_UI_SELECTOR + ')):not(:is(' + CHATGPT_UI_SELECTOR + ') *)';
-  var BODY_UI_SUBTREE_EXCLUDE = ':not(nav):not(nav *):not(footer):not(footer *):not(aside):not(aside *):not(form):not(form *):not([role="navigation"]):not([role="navigation"] *):not([role="banner"]):not([role="banner"] *):not([role="contentinfo"]):not([role="contentinfo"] *):not([role="complementary"]):not([role="complementary"] *):not(:is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ')):not(:is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ') *)';
-  var BODY_CODE_EXCLUDE = ':not(pre):not(pre *):not(code):not(code *):not(kbd):not(kbd *):not(samp):not(samp *):not(tt):not(tt *)';
+  var BODY_EXCLUDED_BRANCHES = [
+    'button', '[role="dialog"]', '[data-affo-guard]', 'pre', 'code', 'kbd', 'samp', 'tt',
+    'nav', 'footer', 'aside', 'form', '[role="navigation"]', '[role="banner"]',
+    '[role="contentinfo"]', '[role="complementary"]', ':is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ')'
+  ];
+  var BODY_BRANCH_EXCLUDE = BODY_EXCLUDED_BRANCHES.map(function (selector) {
+    return ':not(' + selector + '):not(' + selector + ' *)';
+  }).join('');
   function usesHybridInlineTmiSelectors() {
     return isXCom && shouldUseInlineApply();
   }
   function getBodyExcludeSelector() {
-    return ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(button):not(button *):not([role="dialog"]):not([role="dialog"] *):not(.no-affo):not([data-affo-guard]):not([data-affo-guard] *)' + BODY_CODE_EXCLUDE + BODY_UI_SUBTREE_EXCLUDE + getPostHeaderExcludeSelector() + getCommentExcludeSelector() + getArticleDeckExcludeSelector() + DROP_CAP_EXCLUDE;
+    return ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.no-affo)' + BODY_BRANCH_EXCLUDE +
+      getPostHeaderExcludeSelector() + getCommentExcludeSelector() + getArticleDeckExcludeSelector() + DROP_CAP_EXCLUDE;
   }
 
   function getBodyTargetSelector(extraExclude) {
@@ -1582,11 +1589,6 @@
   async function applyInlineFontSizeScale(cfg, fontType, roots, verification) {
     if (inlineConfigs[fontType] !== cfg) return;
     var config = cfg.fontConfig || {};
-    if (fontType === 'body') {
-      if (roots) applyFontSizeScaleInRoots(config, fontType, roots);
-      else applyFontSizeScale(config, fontType);
-      return;
-    }
     if (hasFontSizeScale(config)) {
       fontSizeScaleConfigs[fontType] = config;
       var targets = roots ? getFontSizeScaleTargetsInRoots(fontType, roots) : getFontSizeScaleTargets(fontType);
@@ -1808,8 +1810,68 @@
     }
   }
 
-  // Apply inline styles only within the given added subtree roots (instead of
-  // re-querying and re-writing every marked element in the document).
+  // X has deep wrapper trees. Reuse the parent's exclusion result during
+  // each work chunk. Nodes may move between chunks, so start fresh on resume.
+  function* inlineBodySteps(cfg, roots, repairOnly) {
+    const group = { cfg, fontType: 'body', roots: roots || [document.body] };
+    const scale = cfg.comparison.scale;
+    const targets = [];
+    const hasTypography = cfg.comparison.normal.length > 0 || !!cfg.comparison.color;
+    const selector = isXCom ? '*' : getBodyGeneralSelector();
+    const excluded = isXCom ? BODY_EXCLUDED_BRANCHES.concat('.post-header', '.no-affo',
+      ARTICLE_DECK_SELECTOR, PROTECTED_DROP_CAP_SELECTOR, shouldIgnoreComments() ? ['.comments-page'] : []).join(', ') : '';
+    // The parent already passed the branch checks. Only the child itself
+    // can introduce an exclusion during the wrapper eligibility test.
+    const childSelector = isXCom ? ':not(' + excluded + ', ' + HEADING_SELECTOR + ')' : selector;
+    const extras = scale && isXCom ? getBodyFontSizeScaleExtraSelector() : '';
+    function collectScaleTarget(el) {
+      if (!isBodyFontSizeScaleTarget(el)) return;
+      if (!repairOnly || inlineFontSizeNeedsRepair(el, cfg, true)) targets.push(el);
+    }
+
+    let ancestry = new WeakMap();
+    let sequence = inlineWorkChunkSequence;
+    for (const el of inlineGroupElements(group, selector)) {
+      yield;
+      if (!el.isConnected || !document.body?.contains(el)) continue;
+      if (!hasTypography && el.__affoOriginalInline) restoreProtectedInlineElement(el);
+      let eligible = true;
+      if (isXCom) {
+        if (sequence !== inlineWorkChunkSequence) {
+          sequence = inlineWorkChunkSequence;
+          ancestry = new WeakMap();
+        }
+        const parent = el.parentElement;
+        const blocked = ancestry.has(parent) ? ancestry.get(parent) || el.matches(excluded) : !!el.closest(excluded);
+        ancestry.set(el, blocked);
+        eligible = !blocked && !el.matches(HEADING_SELECTOR);
+        if (scale && el !== document.body && (eligible || el.matches(extras))) collectScaleTarget(el);
+      } else if (!el.matches(selector) || el.closest('.no-affo')) continue;
+
+      if (!hasTypography || !eligible || !isInlineBodyTarget(el, childSelector)) continue;
+      if (repairOnly && !inlineTypographyNeedsRepair(el, cfg, 'body')) continue;
+      const records = bodyInlineRecords(el, cfg);
+      applyAffoProtection(el, cfg.cssPropsObject, null, records);
+      applyAffoTextColor(el, cfg.fontConfig.fontColor, cfg.comparison.color);
+    }
+    if (!scale) return;
+    // Other sites retain their scoped selector, including ChatGPT message
+    // roots, article headings and decks that are outside normal typography.
+    if (!isXCom) {
+      for (const el of inlineGroupElements(group, scale.selector)) {
+        yield;
+        if (el.isConnected && el.matches(scale.selector)) collectScaleTarget(el);
+      }
+    }
+    // Measure only after typography writes, then scale from original sizes.
+    if (targets.length) yield* fontSizeScaleSteps(cfg.fontConfig, 'body', targets);
+  }
+
+  function applyInlineBody(cfg, roots, repairOnly) {
+    if (cfg.comparison.scale && !roots) fontSizeScaleConfigs.body = cfg.fontConfig;
+    return queueInlineWork(inlineBodySteps(cfg, roots, repairOnly), cfg, 'body');
+  }
+
   async function applyInlineStylesInRoots(roots) {
     var groups = [];
     for (var ft of Object.keys(inlineConfigs)) {
@@ -1818,13 +1880,7 @@
         groups.push({ roots: roots, cfg: cfg, fontType: ft });
         continue;
       }
-      // Body keeps its existing synchronous behavior.
-      var selector = getAffoSelector(ft);
-      for (var el of inlineGroupElements({ roots: roots, cfg: cfg, fontType: ft }, selector)) {
-        if (!isInlineBodyTarget(el, selector)) continue;
-        applyAffoProtection(el, cfg.cssPropsObject, null, cfg.comparison.normal);
-        applyAffoTextColor(el, cfg.fontConfig && cfg.fontConfig.fontColor);
-      }
+      await applyInlineBody(cfg, roots, false);
     }
     await applyTmiProtectionBatch(groups, roots);
   }
@@ -1873,6 +1929,8 @@
       if (inlineObserverWanted) await applyInlineStylesInRoots(topRoots);
       if (dynamicMutationJob !== job) return;
       for (var fontType of getActiveFontSizeScaleTypes()) {
+        // Body collects and scales its targets during the same queued traversal.
+        if (fontType === 'body' && inlineObserverWanted && inlineConfigs.body) continue;
         if (inlineConfigs[fontType]) await applyInlineFontSizeScale(inlineConfigs[fontType], fontType, topRoots);
         else applyFontSizeScaleInRoots(fontSizeScaleConfigs[fontType], fontType, topRoots);
         if (dynamicMutationJob !== job) return;
@@ -1906,7 +1964,7 @@
     return canonical;
   }
 
-  // One queue gives all TMI consumers a shared main-thread budget. Iterators
+  // One queue gives all inline consumers a shared main-thread budget. Iterators
   // yield per element, keeping read snapshots ahead of their style writes.
   function queueInlineWork(iterator, cfg, fontType, batch) {
     return new Promise(function (resolve, reject) {
@@ -1966,13 +2024,16 @@
     };
   }
 
+  function bodyInlineRecords(el, cfg) {
+    return cfg.comparison.bold && (el.tagName === 'STRONG' || el.tagName === 'B')
+      ? cfg.comparison.bold : cfg.comparison.normal;
+  }
+
   function prepareInlineComparisons(cfg, fontType) {
     var config = cfg.fontConfig || {};
     return {
-      normal: cfg.tmiProtection ? cfg.tmiProtection.normalRecords : Object.entries(cfg.cssPropsObject).map(function (entry) {
-        return prepareInlineProperty(entry[0], entry[1]);
-      }),
-      bold: cfg.tmiProtection ? cfg.tmiProtection.boldRecords : null,
+      normal: cfg.protection.normalRecords,
+      bold: cfg.protection.boldRecords,
       fontName: cfg.cssPropsObject['font-family'] == null ? null : String(cfg.cssPropsObject['font-family']),
       color: config.fontColor ? prepareInlineProperty('color', config.fontColor) : null,
       scale: hasFontSizeScale(config) ? {
@@ -2239,7 +2300,7 @@
     });
   }
 
-  function prepareTmiProtection(propsObj, effectiveWeight) {
+  function prepareInlineProtection(propsObj, effectiveWeight) {
     var boldProps = propsObj;
     if (effectiveWeight !== null) {
       boldProps = Object.assign({}, propsObj, { 'font-weight': '700' });
@@ -2261,7 +2322,7 @@
 
     // Resolve bold overrides before writing so recovery never temporarily
     // replaces an already-correct bold weight or variation setting.
-    var prepared = cfg.tmiProtection;
+    var prepared = cfg.protection;
     var finalProps = cfg.cssPropsObject;
     var entries = prepared.normalEntries;
     var records = prepared.normalRecords;
@@ -2481,17 +2542,13 @@
 
     var cssPropsObject = buildInlineFontProperties(fontConfig, fallbackChain);
     var inlineEffectiveWeight = getRequestedCssWeight(fontConfig);
-    var inlineBoldAxes = buildBoldAxisSettings(fontConfig, 700);
-
     var inlineConfig = {
       cssPropsObject: cssPropsObject,
       inlineEffectiveWeight: inlineEffectiveWeight,
       fontConfig: fontConfig,
       expiresAt: Date.now() + 180000 // 3 minutes
     };
-    if (fontType !== 'body') {
-      inlineConfig.tmiProtection = prepareTmiProtection(cssPropsObject, inlineEffectiveWeight);
-    }
+    inlineConfig.protection = prepareInlineProtection(cssPropsObject, inlineEffectiveWeight);
 
     inlineConfig.comparison = prepareInlineComparisons(inlineConfig, fontType);
     inlineConfigs[fontType] = inlineConfig;
@@ -2499,30 +2556,10 @@
     // Apply styles to elements based on font type
     try {
       if (fontType === 'body') {
-        // Apply to the body scope and eligible descendants. ChatGPT uses its
-        // stable message roots so application chrome and the composer stay out.
-        var bodySelector = getBodyGeneralSelector();
-        var bodyElements = document.querySelectorAll(bodySelector);
-        bodyElements.forEach(function (el) {
-          if (!isInlineBodyTarget(el, bodySelector)) return;
-          applyAffoProtection(el, cssPropsObject, null, inlineConfig.comparison.normal);
-          applyAffoTextColor(el, fontConfig.fontColor);
-        });
-        // Override bold elements to preserve visual boldness in the custom font
-        if (inlineEffectiveWeight !== null) {
-          var boldElements = document.querySelectorAll(
-            getBodySemanticSelector('strong') + ', ' + getBodySemanticSelector('b')
-          );
-          boldElements.forEach(function (el) {
-            setImportantStyleIfChanged(el, 'font-weight', '700');
-            if (inlineBoldAxes.length > 0) {
-              setImportantStyleIfChanged(el, 'font-variation-settings', inlineBoldAxes.join(', '));
-            } else {
-              el.style.removeProperty('font-variation-settings');
-            }
-          });
-        }
-        elementLog(`Applied inline styles to ${bodyElements.length} body elements`);
+        // Observe before yielding so streamed text arriving during the first
+        // pass is queued behind it instead of falling between snapshots.
+        ensureSharedInlineObserver();
+        await applyInlineBody(inlineConfig, null, false);
       } else if (fontType === 'serif' || fontType === 'sans' || fontType === 'mono') {
         var applied = await applyTmiProtectionToElements(null, inlineConfig, fontType, false, [document.body], [document.body]);
         if (inlineConfigs[fontType] !== inlineConfig) return false;
@@ -2533,7 +2570,8 @@
       return false;
     }
     if (inlineConfigs[fontType] !== inlineConfig) return false;
-    await applyInlineFontSizeScale(inlineConfig, fontType);
+    if (fontType === 'body') refreshFontSizeScaleObserver();
+    else await applyInlineFontSizeScale(inlineConfig, fontType);
     if (inlineConfigs[fontType] !== inlineConfig) return false;
     inlineTimer.mark('style-set', Object.keys(cssPropsObject).length + ' props');
 
@@ -2595,9 +2633,11 @@
 
   function inlineTypographyNeedsRepair(el, cfg, fontType) {
     var comparison = cfg.comparison;
+    if (fontType === 'body' && !comparison.normal.length && !comparison.color) return false;
     var wasBold = fontType !== 'body' && cfg.inlineEffectiveWeight !== null &&
       el.getAttribute('data-affo-was-bold') === 'true';
-    var records = wasBold ? comparison.bold : comparison.normal;
+    var records = fontType === 'body' ? bodyInlineRecords(el, cfg) :
+      (wasBold ? comparison.bold : comparison.normal);
     for (var i = 0; i < records.length; i++) {
       if (inlinePropertyNeedsRepair(el, records[i])) return true;
     }
@@ -2607,9 +2647,9 @@
     return false;
   }
 
-  function inlineFontSizeNeedsRepair(el, cfg) {
+  function inlineFontSizeNeedsRepair(el, cfg, knownTarget) {
     var scale = cfg.comparison.scale;
-    if (!scale || !el.matches(scale.selector)) return false;
+    if (!scale || (!knownTarget && !el.matches(scale.selector))) return false;
     var originalSize = Number(el.getAttribute(scale.originalAttr));
     if (!el.hasAttribute(scale.scaledAttr) || !isFinite(originalSize) || originalSize <= 0) {
       // A descendant intentionally inheriting its ancestor's scaled size has
@@ -2631,7 +2671,7 @@
     if (inlineTypographyNeedsRepair(el, cfg, fontType)) return true;
     // Structural Body targets can supply inherited typography without an
     // independent scale marker. Use the same eligibility as the size writer.
-    if (isXCom && fontType === 'body' && cfg.comparison.scale && !isBodyFontSizeScaleTarget(el)) return false;
+    if (fontType === 'body' && cfg.comparison.scale && !isBodyFontSizeScaleTarget(el)) return false;
     return inlineFontSizeNeedsRepair(el, cfg);
   }
 
@@ -2674,14 +2714,7 @@
       }
       if (verifyFirst && !inlineTypeNeedsRepair(ft, cfg)) continue;
       if (ft === 'body') {
-        var bodySelector = isXCom ? getBodyGeneralSelector() : getAffoSelector(ft);
-        var elements = document.querySelectorAll(bodySelector);
-        elements.forEach(function (el) {
-          if (!isInlineBodyTarget(el, bodySelector)) return;
-          applyAffoProtection(el, cfg.cssPropsObject, null, cfg.comparison.normal);
-          applyAffoTextColor(el, cfg.fontConfig && cfg.fontConfig.fontColor);
-        });
-        await applyInlineFontSizeScale(cfg, ft);
+        await applyInlineBody(cfg, null, true);
       } else {
         groups.push({ roots: [document.body], cfg: cfg, fontType: ft, repairOnly: true });
       }
@@ -5216,8 +5249,9 @@
       var viewportAnchor = getPreparedFontSwapAnchor(fontType) ||
         AFFOFontSwapUtils.captureViewportAnchor(document, window);
 
-      if (rules.length || fontConfig.fontFaceRule) {
-        if (shouldUseInlineApply()) {
+      const inline = shouldUseInlineApply();
+      if (rules.length || fontConfig.fontFaceRule || (inline && fontType === 'body' && hasFontSizeScale(fontConfig))) {
+        if (inline) {
           if (walkerPromise) await walkerPromise;
           if (!await applyInlineStyles(fontConfig, fontType)) return false;
         } else {
@@ -5504,16 +5538,18 @@
 
   // History APIs run in the page realm on some browsers, so the background also
   // signals URL changes. Compare resolved keys to avoid touching same-scope navigation.
-  function restoreProtectedInlineStyles() {
-    document.querySelectorAll('[data-affo-protected], [data-affo-color]').forEach(function (el) {
-      var originals = el.__affoOriginalInline;
-      clearAffoProtection(el, true);
-      if (originals) originals.forEach(function (value, prop) {
-        if (value[0]) el.style.setProperty(prop, value[0], value[1]);
-        else el.style.removeProperty(prop);
-      });
-      delete el.__affoOriginalInline;
+  function restoreProtectedInlineElement(el) {
+    var originals = el.__affoOriginalInline;
+    clearAffoProtection(el, true);
+    if (originals) originals.forEach(function (value, prop) {
+      if (value[0]) el.style.setProperty(prop, value[0], value[1]);
+      else el.style.removeProperty(prop);
     });
+    delete el.__affoOriginalInline;
+  }
+
+  function restoreProtectedInlineStyles() {
+    document.querySelectorAll('[data-affo-protected], [data-affo-color]').forEach(restoreProtectedInlineElement);
   }
 
   async function refreshPathScope() {

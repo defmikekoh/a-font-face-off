@@ -30,6 +30,8 @@ Hybrid selectors find candidates; inline application and percentage scaling then
 
 Body Contact uses the same wrapper test for divs and spans while preserving the body, paragraph line boxes, semantic elements and SVG text. Icon paths and empty SVG containers skip protection. Added or edited text can make an empty wrapper eligible. Polling checks only eligible samples and expects percentage markers only on size targets.
 
+Body Contact enumerates each affected subtree once and checks exclusions as it goes. While a chunk runs, a child can reuse its parent's branch exclusion result. After yielding, the next chunk checks ancestry again in case X moved a node. The traversal collects separate size targets before skipping wrappers and headings for typography. This avoids a second full selector query. Focus and navigation recovery verify each eligible element, repairing only damaged properties or sizes. Semantic bold elements use the same prepared 700 weight and variation settings during initial application, streaming and repair.
+
 Body Contact percent font-size scaling also explicitly includes tweet author clusters (`article [data-testid="User-Name"]`) and their text-bearing descendants so display names, handles, and timestamps scale with tweet body text.
 
 ## SPA Resilience
