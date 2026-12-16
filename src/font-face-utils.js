@@ -268,13 +268,74 @@ function styleMatchesConfigured(entryStyle, configuredStyle) {
     return configuredStyle === 'italic' && style.indexOf('oblique') === 0;
 }
 
-function rangesOverlapTargets(ranges, targets) {
-    if (!ranges || ranges.length === 0) return true;
-    return ranges.some(function(range) {
-        return targets.some(function(target) {
-            return range[0] <= target[1] && range[1] >= target[0];
-        });
+// Shared punctuation, currency and shaping controls occur in many script subsets.
+// Only ASCII letters identify a primary Latin face.
+function coversBasicLatin(ranges) {
+    return ranges.some(function([start, end]) {
+        return (start <= 0x5A && end >= 0x41) || (start <= 0x7A && end >= 0x61);
     });
+}
+
+function indexFontFaceRanges(entries) {
+    const byUrl = new Map();
+    for (const entry of entries) {
+        if (!byUrl.has(entry.url)) byUrl.set(entry.url, []);
+        for (const range of entry.ranges) byUrl.get(entry.url).push(range);
+    }
+    return byUrl;
+}
+
+function classifyFontFaceUrlsByUnicodeRange(urls, entries) {
+    const byUrl = indexFontFaceRanges(entries);
+    const extended = [[0x0100, 0x024F], [0x1E00, 0x1EFF], [0x2100, 0x214F],
+        [0x2150, 0x218F], [0xFB00, 0xFB06]];
+    const latinUrls = [], latinExtUrls = [], otherUrls = [];
+    for (const url of urls) {
+        const ranges = byUrl.get(url) || [];
+        if (coversBasicLatin(ranges)) {
+            latinUrls.push(url);
+        } else if (ranges.some(([start, end]) => extended.some(([lo, hi]) => start <= hi && end >= lo))) {
+            latinExtUrls.push(url);
+        } else {
+            otherUrls.push(url);
+        }
+    }
+    return { latinUrls, latinExtUrls, otherUrls };
+}
+
+function selectUrlsByUnicodeRange(urls, entries, neededCodePoints, options = {}) {
+    const unique = [...new Set(urls)];
+    const byUrl = indexFontFaceRanges(entries);
+    // ZWJ and ZWNJ alone do not identify a script. Keep them in the original
+    // text for shaping, and let the surrounding letters select the font.
+    const points = Array.from(neededCodePoints).filter(cp => cp !== 0x200C && cp !== 0x200D);
+    const scored = [];
+    for (const url of unique) {
+        const ranges = byUrl.get(url);
+        if (!ranges?.length) continue;
+        let score = 0;
+        for (const cp of points) {
+            for (const range of ranges) {
+                if (cp >= range[0] && cp <= range[1]) {
+                    score++;
+                    break;
+                }
+            }
+        }
+        if (score) scored.push({ url, score });
+    }
+    const limit = options.maxUrls || unique.length;
+    if (scored.length) {
+        return scored.sort((a, b) => b.score - a.score).slice(0, limit).map(item => item.url);
+    }
+    if (options.fallbackWhenNoMatch === false) return [];
+
+    // With no range information we cannot distinguish subsets from separate weights.
+    const unrestricted = unique.filter(url => !byUrl.get(url)?.length);
+    if (unrestricted.length) return unrestricted.slice(0, limit);
+    const latin = unique.filter(url => coversBasicLatin(byUrl.get(url)));
+    const candidates = latin.length ? latin : unique;
+    return sortFontFaceUrlsForConfig(candidates, entries, options.fontConfig).slice(0, 1);
 }
 
 function getFontFaceEntryPriority(entry, fontConfig) {
@@ -321,9 +382,8 @@ function selectFontFaceWarmUrl(cssText, fontConfig) {
     }
     if (matching.length === 0) matching = entries.slice();
 
-    var latinCoreRanges = [[0x0000, 0x00FF], [0x2000, 0x206F], [0x20A0, 0x20CF]];
     var latin = matching.filter(function(entry) {
-        return rangesOverlapTargets(entry.ranges, latinCoreRanges);
+        return coversBasicLatin(entry.ranges);
     });
     var candidates = latin.length ? latin : matching;
     var orderedUrls = sortFontFaceUrlsForConfig(candidates.map(function(entry) {
@@ -351,6 +411,8 @@ var AFFOFontFaceUtils = {
     getConfiguredFontFaceWeight: getConfiguredFontFaceWeight,
     parseFontFaceWeightDescriptor: parseFontFaceWeightDescriptor,
     parseUnicodeRanges: parseUnicodeRanges,
+    classifyFontFaceUrlsByUnicodeRange,
+    selectUrlsByUnicodeRange,
     selectFontFaceWarmUrl: selectFontFaceWarmUrl,
     sortFontFaceUrlsForConfig: sortFontFaceUrlsForConfig,
 };

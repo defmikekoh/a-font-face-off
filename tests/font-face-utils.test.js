@@ -8,6 +8,8 @@ const {
     getFontFormat,
     getFontMimeType,
     getDescriptorValue,
+    classifyFontFaceUrlsByUnicodeRange,
+    selectUrlsByUnicodeRange,
     selectFontFaceWarmUrl,
     sortFontFaceUrlsForConfig,
 } = require('../src/font-face-utils.js');
@@ -154,5 +156,73 @@ describe('font-face-utils Google FontFace selection', () => {
             'https://fonts.gstatic.com/test-900-cyrillic.woff2',
             'https://fonts.gstatic.com/test-700-latin.woff2',
         ]);
+    });
+});
+
+describe('Google font Unicode subsets', () => {
+    // Opaque filenames and shared code points mirror Noto Sans CSS order.
+    const css = [
+        'U+0460-052F, U+20B4',
+        'U+0400-045F',
+        'U+0900-097F, U+200C-200D, U+20A8, U+20B9',
+        'U+0370-03FF',
+        'U+1EA0-1EF9, U+20AB',
+        'U+0100-02BA, U+2020, U+20A0-20AB, U+20AD-20C4',
+        'U+0000-00FF, U+2000-206F, U+20AC',
+    ].map((range, i) => `@font-face { font-weight: 100 900; src: url(${i}.woff2); unicode-range: ${range}; }`).join('\n');
+    const entries = extractFontFaceEntries(css);
+    const urls = entries.map(entry => entry.url);
+    const [cyrExt, cyr, devanagari, greek, vietnamese, latinExt, latin] = urls;
+    const points = text => new Set(Array.from(text, char => char.codePointAt(0)));
+    const select = (text, options) => selectUrlsByUnicodeRange(urls, entries, points(text), options);
+
+    it('warms and prioritizes only Basic Latin despite shared symbols', () => {
+        assert.equal(selectFontFaceWarmUrl(css, {}).url, latin);
+        assert.deepEqual(classifyFontFaceUrlsByUnicodeRange(urls, entries), {
+            latinUrls: [latin], latinExtUrls: [vietnamese, latinExt], otherUrls: [cyrExt, cyr, devanagari, greek],
+        });
+    });
+
+    it('ignores joiners as script evidence on both initial and lazy scans', () => {
+        assert.deepEqual(select('Hello 👩‍💻'), [latin]);
+        assert.deepEqual(select('👩‍💻'), [latin]);
+        assert.deepEqual(select('👩‍💻\u200C', { fallbackWhenNoMatch: false }), []);
+    });
+
+    it('preserves genuine script matches, including joined and non-joined Indic text', () => {
+        assert.deepEqual(select('क्\u200Dष'), [devanagari]);
+        assert.deepEqual(select('क्\u200Cष'), [devanagari]);
+        assert.deepEqual(select('Привет'), [cyr]);
+        assert.deepEqual(select('Αθήνα'), [greek]);
+        assert.deepEqual(new Set(select('Hello Łódź Việt Αθήνα Привет नमस्ते 👩‍💻')),
+            new Set([latin, latinExt, vietnamese, greek, cyr, devanagari]));
+        assert.ok(select('₹').includes(devanagari));
+    });
+
+    it('uses one initial Latin face on a miss and permits later script matches', () => {
+        for (const sample of ['🔥', '日本語', '']) {
+            assert.deepEqual(select(sample), [latin]);
+            assert.deepEqual(select(sample, { fallbackWhenNoMatch: false }), []);
+        }
+        const remaining = urls.filter(url => url !== latin);
+        assert.deepEqual(selectUrlsByUnicodeRange(remaining, entries, points('हिन्दी'), {
+            fallbackWhenNoMatch: false,
+        }), [devanagari]);
+    });
+
+    it('selects the configured weight on a miss and preserves unrestricted faces', () => {
+        const faces = extractFontFaceEntries([700, 400].map(weight =>
+            `@font-face { font-weight: ${weight}; src: url(${weight}.woff2); unicode-range: U+0000-00FF; }`).join('\n'));
+        const files = faces.map(face => face.url);
+        assert.deepEqual(selectUrlsByUnicodeRange(files, faces, points('🔥')), ['400.woff2']);
+        assert.deepEqual(selectUrlsByUnicodeRange(files, faces, points('🔥'), {
+            fontConfig: { fontWeight: 700 },
+        }), ['700.woff2']);
+        assert.deepEqual(selectUrlsByUnicodeRange(files, faces.map(face => ({ ...face, ranges: [] })), points('A')), files);
+    });
+
+    it('keeps matching non-Latin subsets without a Latin face and respects the cap', () => {
+        assert.deepEqual(selectUrlsByUnicodeRange([cyr, greek], entries, points('🔥')), [cyr]);
+        assert.deepEqual(select('Ж Αθήνα', { maxUrls: 1 }), [greek]);
     });
 });

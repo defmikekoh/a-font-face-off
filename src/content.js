@@ -3962,78 +3962,6 @@
     return unique;
   }
 
-  function buildUrlToRanges(entries) {
-    return entries.reduce(function (map, entry) {
-      if (!entry || !entry.url) return map;
-      if (!map[entry.url]) map[entry.url] = [];
-      if (entry.ranges && entry.ranges.length) {
-        map[entry.url] = map[entry.url].concat(entry.ranges);
-      }
-      return map;
-    }, {});
-  }
-
-  function buildEntriesByUrl(entries) {
-    return (entries || []).reduce(function (map, entry) {
-      if (!entry || !entry.url) return map;
-      if (!map[entry.url]) map[entry.url] = [];
-      map[entry.url].push(entry);
-      return map;
-    }, {});
-  }
-
-  function rangesOverlap(ranges, start, end) {
-    if (!ranges || ranges.length === 0) return false;
-    return ranges.some(function (range) {
-      return range && range.length >= 2 && range[0] <= end && range[1] >= start;
-    });
-  }
-
-  function entryOverlapsAnyRange(entries, targetRanges) {
-    return (entries || []).some(function (entry) {
-      return targetRanges.some(function (target) {
-        return rangesOverlap(entry.ranges, target[0], target[1]);
-      });
-    });
-  }
-
-  function classifyFontFaceUrlsByUnicodeRange(urls, entries) {
-    var entriesByUrl = buildEntriesByUrl(entries);
-    var latinCoreRanges = [
-      [0x0000, 0x00FF], // Basic Latin + Latin-1 Supplement
-      [0x2000, 0x206F], // General punctuation
-      [0x20A0, 0x20CF]  // Currency symbols
-    ];
-    var latinExtRanges = [
-      [0x0100, 0x024F], // Latin Extended-A/B
-      [0x1E00, 0x1EFF], // Latin Extended Additional
-      [0x2100, 0x214F], // Letterlike symbols
-      [0x2150, 0x218F], // Number forms
-      [0xFB00, 0xFB06]  // Latin ligatures
-    ];
-
-    var latinUrls = [];
-    var latinExtUrls = [];
-    var otherUrls = [];
-
-    (urls || []).forEach(function (url) {
-      var urlEntries = entriesByUrl[url] || [];
-      if (entryOverlapsAnyRange(urlEntries, latinCoreRanges) || (url.indexOf('latin') !== -1 && url.indexOf('latin-ext') === -1)) {
-        latinUrls.push(url);
-      } else if (entryOverlapsAnyRange(urlEntries, latinExtRanges) || url.indexOf('latin-ext') !== -1) {
-        latinExtUrls.push(url);
-      } else {
-        otherUrls.push(url);
-      }
-    });
-
-    return {
-      latinUrls: latinUrls,
-      latinExtUrls: latinExtUrls,
-      otherUrls: otherUrls
-    };
-  }
-
   function getArrayBufferFromBinaryResponseData(data) {
     return AFFOMessaging.decodeBinaryResponseData(data);
   }
@@ -4178,66 +4106,6 @@
     return neededCodePointSnapshot;
   }
 
-  // Select only the font files whose unicode-range overlaps the page content
-  function selectUrlsByUnicodeRange(urls, entries, neededCodePoints, options) {
-    var opts = options || {};
-    var maxUrls = opts.maxUrls;
-    var fallbackWhenNoMatch = opts.fallbackWhenNoMatch !== false;
-
-    var uniqueUrls = dedupeUrls(urls);
-    if (uniqueUrls.length === 0) return [];
-    if (!entries || entries.length === 0 || !neededCodePoints || neededCodePoints.size === 0) {
-      if (!fallbackWhenNoMatch) return [];
-      if (maxUrls && uniqueUrls.length > maxUrls) return uniqueUrls.slice(0, maxUrls);
-      return uniqueUrls;
-    }
-
-    var urlToRanges = buildUrlToRanges(entries);
-    var neededList = Array.from(neededCodePoints);
-
-    var scored = [];
-
-    uniqueUrls.forEach(function (url, index) {
-      var ranges = urlToRanges[url];
-      if (!ranges || ranges.length === 0) return;
-
-      var score = 0;
-      for (var i = 0; i < neededList.length; i++) {
-        var cp = neededList[i];
-        for (var j = 0; j < ranges.length; j++) {
-          var r = ranges[j];
-          if (cp >= r[0] && cp <= r[1]) {
-            score++;
-            break;
-          }
-        }
-      }
-
-      if (score > 0) {
-        scored.push({ url: url, score: score, index: index });
-      }
-    });
-
-    if (scored.length === 0) {
-      if (!fallbackWhenNoMatch) return [];
-      var latinFallback = uniqueUrls.filter(function (url) { return url.includes('latin'); });
-      var fallbackUrls = latinFallback.length > 0 ? latinFallback : uniqueUrls;
-      if (maxUrls && fallbackUrls.length > maxUrls) return fallbackUrls.slice(0, maxUrls);
-      return fallbackUrls;
-    }
-
-    scored.sort(function (a, b) {
-      if (b.score !== a.score) return b.score - a.score;
-      return a.index - b.index;
-    });
-
-    var selectedUrls = scored.map(function (entry) { return entry.url; });
-    if (maxUrls && selectedUrls.length > maxUrls) {
-      selectedUrls = selectedUrls.slice(0, maxUrls);
-    }
-    return selectedUrls;
-  }
-
   function isFontLoadSuccess(result) {
     return result === true || !!(result && result.ok === true);
   }
@@ -4355,7 +4223,8 @@
             } else {
               // Build unicode-range map per URL so we can mimic browser subset selection
               var neededCodePoints = collectNeededCodePoints();
-              filteredUrls = selectUrlsByUnicodeRange(uniqueWoff2Urls, fontFaceEntriesForSelection, neededCodePoints, {
+              filteredUrls = AFFOFontFaceUtils.selectUrlsByUnicodeRange(uniqueWoff2Urls, fontFaceEntriesForSelection, neededCodePoints, {
+                fontConfig: fontConfig,
                 maxUrls: FONTFACE_MAX_SUBSET_DOWNLOADS
               });
               var filteredUrlSet = new Set(filteredUrls);
@@ -4372,7 +4241,7 @@
 
             // Prioritize Latin subsets for faster initial render. Google Fonts
             // WOFF2 URLs are opaque, so classify by parsed unicode-range.
-            var urlGroups = classifyFontFaceUrlsByUnicodeRange(filteredUrls, fontFaceEntriesForSelection);
+            var urlGroups = AFFOFontFaceUtils.classifyFontFaceUrlsByUnicodeRange(filteredUrls, fontFaceEntriesForSelection);
             var latinUrls = AFFOFontFaceUtils.sortFontFaceUrlsForConfig(
               urlGroups.latinUrls,
               fontFaceEntriesForSelection,
@@ -4572,7 +4441,7 @@
                   return;
                 }
 
-                var matchedUrls = selectUrlsByUnicodeRange(remainingLazyUrls, fontFaceEntriesForSelection, neededCodePoints, {
+                var matchedUrls = AFFOFontFaceUtils.selectUrlsByUnicodeRange(remainingLazyUrls, fontFaceEntriesForSelection, neededCodePoints, {
                   maxUrls: FONTFACE_MAX_SUBSET_DOWNLOADS,
                   fallbackWhenNoMatch: false
                 });
@@ -5841,7 +5710,7 @@
           var entries = extractFontFaceEntries(cssText);
           var neededCodePoints = collectNeededCodePoints({ fresh: true });
           var maxUrls = (typeof message.maxUrls === 'number') ? message.maxUrls : undefined;
-          var filteredUrls = selectUrlsByUnicodeRange(urls, entries, neededCodePoints, { maxUrls: maxUrls });
+          var filteredUrls = AFFOFontFaceUtils.selectUrlsByUnicodeRange(urls, entries, neededCodePoints, { maxUrls: maxUrls });
           sendResponse({ ok: true, urls: filteredUrls, total: urls.length });
         } catch (error) {
           console.error('[AFFO Content] Error filtering font subsets:', error);
