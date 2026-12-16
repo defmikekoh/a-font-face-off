@@ -3151,17 +3151,41 @@
   }
 
 
-  function loadFont(fontConfig, fontType) {
+  // Family is already the pageFonts key. Only these settings affect which
+  // files the loader selects. Presentation changes still update LC styles.
+  function lineFaceKey(config) {
+    return [
+      getRequestedCssWeight(config) ?? 400,
+      getWantedGoogleFontStyle(config),
+      shouldTreatFontConfigAsLocal(config),
+      shouldUseFontFaceOnly()
+    ].join('|');
+  }
+
+  function invalidateLineFace(fontName) {
+    const resource = pageFonts.get(fontName);
+    if (resource) resource.lineKey = null;
+  }
+
+  function loadFont(fontConfig, fontType, refresh = false) {
     var fontName = fontConfig.fontName;
     if (!fontName) return Promise.resolve();
 
     if (!pageFonts.has(fontName)) pageFonts.set(fontName, { faces: [], readyKeys: new Set() });
 
-    // Prevent concurrent loads of the same font
-    if (fontsCurrentlyLoading[fontName]) {
-      debugLog(`[AFFO Content] Font ${fontName} is already loading, returning existing promise`);
-      return fontsCurrentlyLoading[fontName];
+    const resource = pageFonts.get(fontName);
+    const key = fontType === 'line-change' ? lineFaceKey(fontConfig) : null;
+    const pending = fontsCurrentlyLoading[fontName];
+    if (pending) {
+      if (!key || resource.lineKey === key) return pending;
+      // A different weight/style may have been selected during the fetch.
+      // Only replay targets still present after rapid slider changes.
+      return pending.then(() => {
+        if (globalThis.AFFOLineChange.hasTarget(fontConfig)) return loadFont(fontConfig, fontType);
+      });
     }
+    if (key && !refresh && resource.lineKey === key) return Promise.resolve();
+    resource.lineKey = key;
 
     // Create the loading promise and track it
     var loadingPromise = browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName }).then(function (entry) {
@@ -3194,14 +3218,14 @@
             document.head.appendChild(fontFaceStyle);
             pageFonts.get(fontName).style = fontFaceStyle;
           }
-          return Promise.resolve();
+          return true;
         }
       }
       // User-managed local desktop fonts are already available to the browser.
       // Do not resolve/fetch Google CSS for these names.
       else if (shouldTreatFontConfigAsLocal(fontConfig)) {
         debugLog(`[AFFO Content] Using local desktop font ${fontName}`);
-        return Promise.resolve();
+        return true;
       }
       // Load Google fonts through background-fetched binary FontFace objects on
       // every domain. Page-level CSS links can hold Firefox's load lifecycle
@@ -3214,21 +3238,14 @@
       return Promise.resolve();
     });
 
-    // Fallback for immediate path (shouldn't happen but defensive)
-    if (!loadingPromise) {
-      loadingPromise = Promise.resolve();
-    }
-
-    // Store the promise and clean up when done
     fontsCurrentlyLoading[fontName] = loadingPromise;
-    loadingPromise.then(function () {
+    loadingPromise.then(function (result) {
+      // Failed or partial loads must be retried on the next edit.
+      if (result !== true && !(Array.isArray(result) && result.length && result.every(isFontLoadSuccess))) {
+        resource.lineKey = null;
+      }
       delete fontsCurrentlyLoading[fontName];
       scheduleFontCleanup();
-      debugLog(`[AFFO Content] Font ${fontName} loading completed, removed from tracking`);
-    }).catch(function (e) {
-      delete fontsCurrentlyLoading[fontName];
-      scheduleFontCleanup();
-      debugLog(`[AFFO Content] Font ${fontName} loading failed, removed from tracking:`, e);
     });
 
     return loadingPromise;
@@ -3860,9 +3877,11 @@
         scheduleFontFaceDeferredWork(function () {
           runWithConcurrency(queuedDeferredJobs, 1, loadCustomFontFaceJob).then(function (results) {
             var successCount = countFontLoadSuccesses(results);
+            if (successCount !== results.length) invalidateLineFace(fontName);
             debugLog(`[AFFO Content] Deferred custom font load completed ${successCount}/${results.length} variants for ${fontName}`);
             notifyCustomFontLoaded(successCount);
           }).catch(function (e) {
+            invalidateLineFace(fontName);
             debugLog(`[AFFO Content] Deferred custom font load failed for ${fontName}:`, e);
           });
         });
@@ -4406,8 +4425,10 @@
               scheduleFontFaceDeferredWork(function () {
                 runWithConcurrency(queuedDeferredUrls, 1, loadGoogleWoff2Url).then(function (results) {
                   var successCount = countFontLoadSuccesses(results);
+                  if (successCount !== results.length) invalidateLineFace(fontName);
                   debugLog(`[AFFO Content] Deferred WOFF2 load completed ${successCount}/${results.length} subsets for ${fontName}`);
                 }).catch(function (e) {
+                  invalidateLineFace(fontName);
                   debugLog(`[AFFO Content] Deferred WOFF2 load failed for ${fontName}:`, e);
                 });
               });
@@ -4454,9 +4475,11 @@
                   var lazyTimer = createAffoTimer('Lazy Google WOFF2 ' + fontName);
                   runWithConcurrency(queuedLazyUrls, 1, loadGoogleWoff2Url).then(function (results) {
                     var successCount = countFontLoadSuccesses(results);
+                    if (successCount !== results.length) invalidateLineFace(fontName);
                     lazyTimer.end('(' + successCount + '/' + results.length + ' subsets loaded)');
                   }).catch(function (e) {
                     lazyTimer.end('(failed)');
+                    invalidateLineFace(fontName);
                     debugLog(`[AFFO Content] Lazy WOFF2 load failed for ${fontName}:`, e);
                   });
                 });
@@ -4468,6 +4491,8 @@
 
               ensureLazyGoogleSubsetObserver();
               record.timeoutId = setTimeout(function () {
+                // The next LC edit must sample text added after observation ends.
+                invalidateLineFace(fontName);
                 disconnect('timeout');
               }, FONTFACE_LAZY_SUBSET_OBSERVER_MS);
               debugLog(`[AFFO Content] Watching for newly needed Google font subsets for ${fontName}: ${lazyUrls.length} lazy subsets for ${FONTFACE_LAZY_SUBSET_OBSERVER_MS}ms`);

@@ -69,6 +69,13 @@ Variable-axis metadata is read from WOFF2, WOFF, TTF, and OTF binaries when an `
 
 ## Page font lifetime
 
+Line Change reuses the last matching load per family when editing size, color,
+spacing or line height. These edits still update page styles. A changed face
+requested during a load runs afterward if the rule is still active. Scope
+changes and forced refreshes bypass completed loads. Failed loads and lazy
+subset observer timeouts clear the reuse key so the next edit can retry or
+sample newly added scripts.
+
 The content script tracks its own stylesheet nodes and loaded FontFace
 objects by family. A cleanup pass one second after changes preserves active
 panels, pending swaps and resolved Line Change targets, including Sroulette

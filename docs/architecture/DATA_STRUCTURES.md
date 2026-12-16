@@ -532,6 +532,11 @@ Line Change uses the same hostname and longest-directory resolution as Body
 Contact and TMI. Removing the last substitution preserves an empty directory
 scope. Body Contact, TMI, and their Sroulette settings are exclusive with Line
 Change. Highlight state belongs to the live document and is never stored.
+
+Each document-local `pageFonts` family resource can hold a `lineKey` for its
+latest pending or successful LC load. The key combines requested weight,
+normal or italic style, local source status and FontFace-only mode.
+
 The live source index maps text-owning elements to `{ name, key, characters }`
 for the original family, case-insensitive lookup and visible text coverage.
 The document-local `closedSections` map holds arrays of original

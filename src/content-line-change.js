@@ -945,6 +945,7 @@
             script.onload = script.onerror = () => script.remove();
             document.documentElement.appendChild(script);
         }
+        const refreshFonts = forceRefresh || scope !== key;
         scope = key;
         rules = next;
         runtime?.scheduleFontCleanup();
@@ -963,7 +964,7 @@
             }).catch(() => {});
         }
         if (runtime) {
-            for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change');
+            for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change', refreshFonts);
         }
         if (canUpdate && !poolRules.length && styles?.update(resolvedRules)) return;
         applyConfiguredRules();
@@ -984,6 +985,7 @@
             for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change');
             if (rules.length) applyConfiguredRules();
         },
+        hasTarget(config) { return resolvedRules.some(rule => rule.target === config); },
         get activeFamilies() { return resolvedRules.map(rule => rule.target.fontName); },
         get highlighting() { return !!highlightFamily; }
     };
