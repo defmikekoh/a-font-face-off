@@ -2,7 +2,7 @@
 
 ## Async Architecture
 
-Async operations are Promise-based. The popup's content-script bridges use `executeScript` polling for font preparation, viewport restoration, and element-walker completion.
+Async operations are Promise-based. The popup's content-script bridges use `executeScript` polling for font preparation, viewport restoration, and element-walker completion. Preparation and restoration check immediately, then wait 16, 32, 64 and at most 100 ms between subsequent checks. Each check can advance queued inline work on a hidden tab.
 
 ## Apply Button Latency
 
@@ -68,6 +68,19 @@ Custom font `@font-face` blocks support WOFF2, WOFF, TrueType (TTF), and OpenTyp
 Variable-axis metadata is read from WOFF2, WOFF, TTF, and OTF binaries when an `fvar` table is present.
 
 ## Page font lifetime
+
+Body Contact and TMI share a readiness promise for the same family, loading
+mode, style and weight descriptors. Each panel keeps its own viewport anchor.
+If another face of that family is loading, the requesting panel rechecks the
+available weights when the load finishes. A failed readiness promise is evicted.
+
+For Google Fonts, a registered variable face can satisfy another weight when
+all subsets of the requested style have the same range, the range covers the
+requested weight and 700, and the initial files registered successfully. The
+lookup reuses the original readiness promise. CSS still applies the requested
+weight. Mixed ranges, separate static cuts and out-of-range weights use the
+ordinary selection path. A subset failure or observation timeout clears range
+reuse so a new weight can trigger a fresh check.
 
 Line Change reuses the last matching load per family when editing size, color,
 spacing or line height. These edits still update page styles. A changed face

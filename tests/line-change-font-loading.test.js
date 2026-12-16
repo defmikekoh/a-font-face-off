@@ -74,7 +74,7 @@ test('LC retries incomplete loads and rechecks coverage after invalidation or re
     await edit();
     await edit();
     assert.equal(requests.length, 3);
-    context.invalidateLineFace('Noto Sans');
+    context.invalidateFontReuse('Noto Sans');
     await edit();
     context.pageFonts.clear();
     await edit();

@@ -610,6 +610,10 @@ function runElementWalkerInTargetTab(fontType) {
 
 function pollFontSwapBridgeResult(resultKey, timeoutMs) {
     const startedAt = Date.now();
+    // Cached preparations and hidden-tab restores often finish before the
+    // first round trip. Back off for network loads, but keep driving inline
+    // chunks when the source tab cannot run its own animation frames.
+    let delay = 16;
     return new Promise((resolve) => {
         function poll() {
             executeScriptInTargetTab({
@@ -625,13 +629,14 @@ function pollFontSwapBridgeResult(resultKey, timeoutMs) {
                 } else if (Date.now() - startedAt >= timeoutMs) {
                     resolve({ done: true, success: false, error: 'Timed out waiting for stable font swap' });
                 } else {
-                    setTimeout(poll, 100);
+                    setTimeout(poll, delay);
+                    delay = Math.min(100, delay * 2);
                 }
             }).catch(error => {
                 resolve({ done: true, success: false, error: error.message });
             });
         }
-        setTimeout(poll, 50);
+        poll();
     });
 }
 

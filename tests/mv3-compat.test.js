@@ -366,3 +366,18 @@ test('binary decoding uses the direct byte API when available and supports older
     }
     assert.equal(calls, 1);
 });
+
+test('swap bridge checks immediately and backs off only while pending', async () => {
+    const delays = [];
+    let remaining = 0;
+    const context = vm.createContext({
+        executeScriptInTargetTab: async () => [remaining-- > 0 ? false : { done: true, success: true }],
+        setTimeout(callback, delay) { delays.push(delay); callback(); }
+    });
+    loadFunctions('popup.js', ['pollFontSwapBridgeResult'], context);
+    assert.ok((await context.pollFontSwapBridgeResult('sans', 45000)).success);
+    assert.deepEqual(delays, []);
+    remaining = 5;
+    assert.ok((await context.pollFontSwapBridgeResult('restore-sans', 5000)).success);
+    assert.deepEqual(delays, [16, 32, 64, 100, 100]);
+});

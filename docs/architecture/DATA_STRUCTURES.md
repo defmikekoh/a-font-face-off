@@ -536,6 +536,9 @@ Change. Highlight state belongs to the live document and is never stored.
 Each document-local `pageFonts` family resource can hold a `lineKey` for its
 latest pending or successful LC load. The key combines requested weight,
 normal or italic style, local source status and FontFace-only mode.
+For Body Contact and TMI readiness, the same resource can hold a transient
+`variableFace` with `style`, original `weight` and shared `min` and `max`
+weights. Its `readyKeys` set tracks readiness promises across panels for cleanup.
 
 The live source index maps text-owning elements to `{ name, key, characters }`
 for the original family, case-insensitive lookup and visible text coverage.

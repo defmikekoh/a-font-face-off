@@ -3062,7 +3062,7 @@
   }
 
   function addHybridGuard(sel) {
-    return sel.split(',').map(function (s) { return s.trim() + HYBRID_GUARD; }).join(', ');
+    return ':is(' + sel + ')' + HYBRID_GUARD;
   }
 
   var hybridSelectors = isXCom ? {
@@ -3162,9 +3162,12 @@
     ].join('|');
   }
 
-  function invalidateLineFace(fontName) {
+  function invalidateFontReuse(fontName) {
     const resource = pageFonts.get(fontName);
-    if (resource) resource.lineKey = null;
+    if (resource) {
+      resource.lineKey = null;
+      resource.variableFace = null;
+    }
   }
 
   function loadFont(fontConfig, fontType, refresh = false) {
@@ -3186,6 +3189,7 @@
     }
     if (key && !refresh && resource.lineKey === key) return Promise.resolve();
     resource.lineKey = key;
+    resource.variableFace = null;
 
     // Create the loading promise and track it
     var loadingPromise = browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName }).then(function (entry) {
@@ -3307,11 +3311,24 @@
     });
   }
 
-  function getConfiguredFontReadyKey(fontConfig, fontType) {
-    var descriptors = AFFOFontSwapUtils.buildFontLoadDescriptors(fontConfig);
+  // Only alias weights when every subset for this style uses the same
+  // variable range, including the supplemental bold face.
+  function sharedGoogleWeightRange(entries, config) {
+    const style = getWantedGoogleFontStyle(config);
+    const matching = entries.filter(entry => entry.style === style);
+    const range = matching[0]?.weightInfo;
+    const weight = getRequestedCssWeight(config) ?? 400;
+    if (!range || range.min >= range.max || range.min > Math.min(weight, 700) ||
+        range.max < Math.max(weight, 700) || !matching.every(entry =>
+          entry.weightInfo?.min === range.min && entry.weightInfo.max === range.max)) return null;
+    return { style, weight, min: range.min, max: range.max };
+  }
+
+  function getConfiguredFontReadyKey(fontConfig) {
+    const descriptors = AFFOFontSwapUtils.buildFontLoadDescriptors(fontConfig);
     return [
-      fontType,
-      fontConfig && fontConfig.fontName,
+      fontConfig.fontName,
+      getWantedGoogleFontStyle(fontConfig),
       descriptors.join('|'),
       shouldUseFontFaceOnly() ? 'fontface' : 'stylesheet',
       shouldTreatFontConfigAsLocal(fontConfig) ? 'local' : 'remote'
@@ -3324,8 +3341,24 @@
     }
     if (shouldTreatFontConfigAsLocal(fontConfig)) return Promise.resolve();
 
-    var key = getConfiguredFontReadyKey(fontConfig, fontType);
+    // Only readiness is shared. Swap anchors and applied panel state remain
+    // independent even when Serif and Sans request the same face.
+    var key = getConfiguredFontReadyKey(fontConfig);
     if (configuredFontReadyPromises[key]) return configuredFontReadyPromises[key];
+    const variable = pageFonts.get(fontConfig.fontName)?.variableFace;
+    const weight = getRequestedCssWeight(fontConfig) ?? 400;
+    if (variable && variable.style === getWantedGoogleFontStyle(fontConfig) &&
+        weight >= variable.min && weight <= variable.max) {
+      const sharedKey = getConfiguredFontReadyKey({ ...fontConfig, fontWeight: variable.weight });
+      if (configuredFontReadyPromises[sharedKey]) return configuredFontReadyPromises[sharedKey];
+    }
+
+    const pending = fontsCurrentlyLoading[fontConfig.fontName];
+    if (pending) {
+      // Recheck coverage after the first load. A different static weight or
+      // italic face must not inherit the first request's completion.
+      return pending.then(() => waitForConfiguredFontReady(fontConfig, fontType));
+    }
 
     var readyPromise = loadFont(fontConfig, fontType).then(function () {
       return waitForDocumentFontFaces(fontConfig);
@@ -3877,11 +3910,11 @@
         scheduleFontFaceDeferredWork(function () {
           runWithConcurrency(queuedDeferredJobs, 1, loadCustomFontFaceJob).then(function (results) {
             var successCount = countFontLoadSuccesses(results);
-            if (successCount !== results.length) invalidateLineFace(fontName);
+            if (successCount !== results.length) invalidateFontReuse(fontName);
             debugLog(`[AFFO Content] Deferred custom font load completed ${successCount}/${results.length} variants for ${fontName}`);
             notifyCustomFontLoaded(successCount);
           }).catch(function (e) {
-            invalidateLineFace(fontName);
+            invalidateFontReuse(fontName);
             debugLog(`[AFFO Content] Deferred custom font load failed for ${fontName}:`, e);
           });
         });
@@ -4425,10 +4458,10 @@
               scheduleFontFaceDeferredWork(function () {
                 runWithConcurrency(queuedDeferredUrls, 1, loadGoogleWoff2Url).then(function (results) {
                   var successCount = countFontLoadSuccesses(results);
-                  if (successCount !== results.length) invalidateLineFace(fontName);
+                  if (successCount !== results.length) invalidateFontReuse(fontName);
                   debugLog(`[AFFO Content] Deferred WOFF2 load completed ${successCount}/${results.length} subsets for ${fontName}`);
                 }).catch(function (e) {
-                  invalidateLineFace(fontName);
+                  invalidateFontReuse(fontName);
                   debugLog(`[AFFO Content] Deferred WOFF2 load failed for ${fontName}:`, e);
                 });
               });
@@ -4475,11 +4508,11 @@
                   var lazyTimer = createAffoTimer('Lazy Google WOFF2 ' + fontName);
                   runWithConcurrency(queuedLazyUrls, 1, loadGoogleWoff2Url).then(function (results) {
                     var successCount = countFontLoadSuccesses(results);
-                    if (successCount !== results.length) invalidateLineFace(fontName);
+                    if (successCount !== results.length) invalidateFontReuse(fontName);
                     lazyTimer.end('(' + successCount + '/' + results.length + ' subsets loaded)');
                   }).catch(function (e) {
                     lazyTimer.end('(failed)');
-                    invalidateLineFace(fontName);
+                    invalidateFontReuse(fontName);
                     debugLog(`[AFFO Content] Lazy WOFF2 load failed for ${fontName}:`, e);
                   });
                 });
@@ -4491,8 +4524,8 @@
 
               ensureLazyGoogleSubsetObserver();
               record.timeoutId = setTimeout(function () {
-                // The next LC edit must sample text added after observation ends.
-                invalidateLineFace(fontName);
+                // Recheck coverage on a new weight or LC edit after observation ends.
+                invalidateFontReuse(fontName);
                 disconnect('timeout');
               }, FONTFACE_LAZY_SUBSET_OBSERVER_MS);
               debugLog(`[AFFO Content] Watching for newly needed Google font subsets for ${fontName}: ${lazyUrls.length} lazy subsets for ${FONTFACE_LAZY_SUBSET_OBSERVER_MS}ms`);
@@ -4506,6 +4539,10 @@
               var successCount = countFontLoadSuccesses(results);
               debugLog(`[AFFO Content] Loaded initial WOFF2 subsets ${successCount}/${results.length} for ${fontName} (${(initialResult.loadedBytes / (1024 * 1024)).toFixed(2)}MB)`);
               googleTimer.mark('initial-load', successCount + '/' + results.length + ' subsets');
+              if (results.length && successCount === results.length &&
+                  initialUrls.every(url => loadedGoogleFontFaceKeys[getGoogleFontFaceLoadKey(fontName, descriptorMap[url])])) {
+                pageFonts.get(fontName).variableFace = sharedGoogleWeightRange(fontFaceEntries, fontConfig);
+              }
               scheduleDeferredGoogleWoff2Loads();
               scheduleLazyGoogleWoff2Loads();
               googleTimer.end('(initial pipeline complete)');

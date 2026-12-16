@@ -20,6 +20,8 @@ The normal application waits for font readiness. On X, custom face completion sk
 
 `getHybridSelector(fontType)` returns broad, x.com-specific CSS selectors (targeting `data-testid`, `div[role]`, tweet patterns, etc.) instead of `[data-affo-font-type]` attribute selectors. This is necessary because x.com's aggressive SPA constantly recreates DOM nodes, causing walker-placed `data-affo-font-type` marks to disappear. The hybrid selectors match elements by semantic structure so inline-apply, MutationObserver, and polling can re-find and restyle elements without relying on marks persisting.
 
+Each panel groups its selector alternatives in `:is(...)` and applies the guard exclusion once to the whole group. Guarded elements and their descendants remain excluded during initial application and mutation recovery.
+
 Routed via `getAffoSelector()` which checks the `isXCom` flag. When x.com is also configured for inline apply, the hybrid selectors fully own TMI targeting: initial apply, mutation handling, SPA navigation and font-size scaling all skip the element walker.
 
 The resolved configuration determines ownership before the fonts finish loading. Mono reserves code, preformatted text and explicit monospace matches. Serif reserves its remaining matches (including article spans and paragraphs) ahead of Sans. With a single panel the original selector is unchanged. Adding or removing a TMI panel restores prior inline values and sizes before reassigning targets. Editing a font within a panel keeps the other panels in place.
