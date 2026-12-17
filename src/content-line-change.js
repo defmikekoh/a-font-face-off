@@ -39,8 +39,6 @@
     const isSubstack = AFFOSiteDetection.isSubstackDocument(document, location, window);
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
     let chatGptScanRoots = [];
-    const deckHints = ['summary', 'subtitle', 'dek', 'deck', 'standfirst', 'subheadline', 'excerpt'];
-    const deckAttrs = ['id', 'class', 'data-testid', 'itemprop', 'name'];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
     const staticUI = 'nav,button,select,textarea';
     const excludedUI = 'h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
@@ -308,22 +306,12 @@
         return !el.matches(':is([data-drop-cap], [data-dropcap]):has(> :is(p, li, blockquote) ~ :is(p, li, blockquote))');
     }
 
-    function isArticleDeck(el) {
-        if (!el || !/^(P|DIV)$/.test(el.tagName)) return false;
-        const header = el.closest('article header');
-        if (!header) return false;
-        const hints = deckAttrs.map(attr => el.getAttribute(attr) || '').join(' ').toLowerCase();
-        if (!deckHints.some(hint => hints.includes(hint))) return el.matches('#fullBleedHeaderContent header p');
-        return el.tagName !== 'DIV' || el.querySelectorAll('p, li, blockquote, ul, ol').length <= 1;
-    }
+    const codeBranches = '[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]';
+    const excludedBranch = excludedOwners + ',' + codeBranches;
 
-    function isExcluded(el, ancestorCache) {
+    function isExcluded(el, ancestorCache, css) {
         const wrapper = el.closest('p.button-wrapper');
         if (wrapper && (isSubstackShareOrGiftButton(wrapper) || (isSubstack && isSubstackPrimaryButtonText(el, wrapper)))) return true;
-        if (el.closest(excludedOwners)) return true;
-        if (ignoreCommentsDomains.includes(location.hostname) && el.closest('.comments-page')) return true;
-        const codeContainer = el.closest('[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]');
-        if (codeContainer && codeContainer !== document.documentElement && codeContainer !== document.body) return true;
         const classText = typeof el.className === 'string' ? el.className.toLowerCase() : '';
         if (/\b(nav|menu|header|footer|sidebar|toolbar|breadcrumb|caption|small-caps|smallcaps|smcp|widget|dropdown|modal|tooltip|advertisement|whatfont)\b/.test(classText)) return true;
         if (/(?:^|[-_])(byline|author|date|meta)(?:[-_]|$)/.test(classText)) return true;
@@ -332,15 +320,20 @@
             let node = el;
             while (node && node !== document.body) { if (isProtectedDropCap(node)) return true; node = node.parentElement; }
         }
+        // Only branch-wide tests are inherited. Class/id heuristics above
+        // describe the owner itself. Headers already cover article decks.
         const unchecked = [];
         let excluded = false;
-        for (let node = el; node && node !== document.body; node = node.parentElement) {
+        for (let node = el; node; node = node.parentElement) {
             if (ancestorCache.has(node)) {
                 excluded = ancestorCache.get(node);
                 break;
             }
             unchecked.push(node);
-            if (isArticleDeck(node) || getComputedStyle(node).position === 'fixed') {
+            const root = node === document.body || node === document.documentElement;
+            if (node.matches(root ? excludedOwners : excludedBranch) ||
+                (ignoreCommentsDomains.length && ignoreCommentsDomains.includes(location.hostname) && node.classList.contains('comments-page')) ||
+                (!root && (node === el && css ? css : getComputedStyle(node)).position === 'fixed')) {
                 excluded = true;
                 break;
             }
@@ -454,14 +447,22 @@
             step = pendingScan.next();
             if (step.value === 'frame') break;
             // A timed yield leaves mutation observation active between polls.
-            if (!step.done && step.value) {
+            if (!step.done && typeof step.value === 'number') {
                 observePage();
                 return resumeAfter(step.value);
             }
         } while (!step.done && performance.now() < deadline);
         if (step.done) pendingScan = null;
         else observePage();
-        if (pendingScan || pendingRoots === null || pendingRoots.size) queueFrame();
+        // Reading the rest of a long article needs no intermediate paint.
+        // Yield to the event loop without waiting a full refresh interval.
+        if (pendingScan && step.value === 'read') {
+            resumeTimer = setTimeout(() => {
+                resumeTimer = 0;
+                if (pendingScan) runFrame();
+                else queueFrame();
+            }, 0);
+        } else if (pendingScan || pendingRoots === null || pendingRoots.size) queueFrame();
     }
 
     if (android) {
@@ -592,9 +593,9 @@
             : document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     }
 
-    function visibleTextOwner(el, css) {
+    function visibleTextOwner(el, css, reveal = false) {
         if (css.visibility !== 'visible') return false;
-        if (el.getClientRects().length) return true;
+        if (reveal ? el.checkVisibility() : el.getClientRects().length) return true;
         if (css.display !== 'contents') return false;
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -758,6 +759,14 @@
         }
     }
 
+    function planChange(target, css, box) {
+        const props = box ? target.box : target.props;
+        const scale = target.config.fontSizeScale;
+        if (scale == null) return { target, props, box };
+        const baseSize = parseFloat(css.fontSize);
+        return { target, box, baseSize, props: { ...props, 'font-size': baseSize * scale / 100 + 'px' } };
+    }
+
     function* scanSteps({ list = false, roots = null, chunked = false,
         alreadyScanned = null, firstBatch = false, restartable = false, reveal = false }) {
         sourcesReady = false;
@@ -781,7 +790,12 @@
                 return match;
             }
             const highlightKey = normalize(highlightFamily);
-            const groups = new Map();
+            // Only the main read pass can resume between paints. Keep
+            // viewport work, reveals and scoped insertions frame-aligned.
+            const readPhase = alreadyScanned && !roots ? 'read' : undefined;
+            const owners = new WeakMap();
+            const ranges = [];
+            const changes = new Map();
             const ancestorCache = new WeakMap();
             if (isChatGpt) chatGptScanRoots = AFFOSiteDetection.getVisibleChatGptContentRoots(document);
             for (const root of roots || (isChatGpt ? chatGptScanRoots : [document.body])) {
@@ -789,57 +803,41 @@
                 const walker = textWalker(root);
                 let node;
                 while ((node = walker.nextNode())) {
-                    if (chunked) yield;
+                    if (chunked) yield readPhase;
                     // Coalesce a burst of page setup before spending the one
                     // retry. A long, obsolete traversal need not run to the end.
                     if (restartable && pendingRoots === null &&
                         performance.now() - lastGlobalChange >= startupQuietMs) return true;
                     const el = node.parentElement;
-                    if (alreadyScanned?.size && alreadyScanned.has(el?.closest('p'))) continue;
-                    if (!node.data.trim() || !el?.style) continue;
-                    if (!groups.has(el)) {
-                        if (isExcluded(el, ancestorCache)) continue;
-                        groups.set(el, []);
+                    const text = node.data;
+                    if (!text.trim() || !el?.style) continue;
+                    // Read each owner once. Accumulate its disjoint text runs
+                    // directly, without retaining arrays of Text nodes. All
+                    // writes still wait until after the inheritance checks.
+                    if (!owners.has(el)) {
+                        owners.set(el, null);
+                        if (alreadyScanned?.size && alreadyScanned.has(el.closest('p'))) continue;
+                        const css = getComputedStyle(el);
+                        if (isExcluded(el, ancestorCache, css) || !visibleTextOwner(el, css, reveal)) continue;
+                        const match = matchFamily(css.fontFamily);
+                        if (!match) continue;
+                        const source = { name: match.name, key: match.key, characters: 0 };
+                        sources.set(el, source);
+                        if (match.preserved) source.preserved = true;
+                        owners.set(el, source);
+                        if (match.target) changes.set(el, planChange(match.target, css, false));
                     }
-                    groups.get(el).push(node);
-                }
-            }
-            if (restartable && pendingRoots === null) return true;
-            const ranges = [];
-            const changes = new Map();
-            // Finish all computed-style reads before changing an inherited family.
-            for (const [el, nodes] of groups) {
-                if (chunked) yield;
-                const css = getComputedStyle(el);
-                if (css.visibility !== 'visible') continue;
-                // On reveal, test for a box without forcing layout of the entire section.
-                if (reveal ? !el.checkVisibility() : !el.getClientRects().length) {
-                    if (css.display !== 'contents') continue;
-                    const range = document.createRange();
-                    range.selectNodeContents(el);
-                    if (!range.getClientRects().length) continue;
-                }
-                const match = matchFamily(css.fontFamily);
-                if (!match) continue;
-                const { name, key, target } = match;
-                const characters = nodes.reduce((total, text) => total + text.data.replace(/\s/g, '').length, 0);
-                sources.set(el, { name, key, characters });
-                if (match.preserved) continue;
-                if (target) {
-                    const { config, props } = target;
-                    // Share the plan until an element needs its own values.
-                    const own = config.fontSizeScale == null ? props :
-                        { ...props, 'font-size': parseFloat(css.fontSize) * config.fontSizeScale / 100 + 'px' };
-                    changes.set(el, { props: own, target });
-                }
-                if (highlightKey && key === highlightKey) {
-                    for (const text of nodes) {
+                    const source = owners.get(el);
+                    if (!source) continue;
+                    source.characters += text.replace(/\s/g, '').length;
+                    if (highlightKey && source.key === highlightKey && !source.preserved) {
                         const range = document.createRange();
-                        range.selectNodeContents(text);
+                        range.selectNodeContents(node);
                         ranges.push(range);
                     }
                 }
             }
+            if (restartable && pendingRoots === null) return true;
             // A paragraph and intermediate inline wrappers contribute their own
             // line boxes even when only a descendant owns text (p > a > u).
             // Match each wrapper independently before building inheritance guards.
@@ -854,21 +852,20 @@
                 }
             }
             for (const box of boxes) {
-                if (chunked) yield;
-                if (changes.has(box) || isExcluded(box, ancestorCache)) continue;
+                if (chunked) yield readPhase;
+                if (changes.has(box)) continue;
                 const css = getComputedStyle(box);
+                if (isExcluded(box, ancestorCache, css)) continue;
                 const target = matchFamily(css.fontFamily)?.target;
                 if (!target) continue;
-                const scale = target.config.fontSizeScale;
-                const props = scale == null ? target.box :
-                    { ...target.box, 'font-size': parseFloat(css.fontSize) * scale / 100 + 'px' };
-                if (Object.keys(props).length) changes.set(box, { props, target, box: true });
+                const change = planChange(target, css, true);
+                if (Object.keys(change.props).length) changes.set(box, change);
             }
             // Preserve inheritance across nested stacks. An unmatched child of a
             // changed text owner must retain its original size, color, and axes.
             for (const [el, { props }] of [...changes]) {
                 for (const child of el.children) {
-                    if (chunked) yield;
+                    if (chunked) yield readPhase;
                     if (!child.style || isCollapsed(child) || hiddenByDetails(child)) continue;
                     const change = changes.get(child) || { props: {} };
                     let css;
@@ -901,6 +898,10 @@
                     const original = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
                     el.style.setProperty(prop, value, 'important');
                     original.applied = el.style.getPropertyValue(prop);
+                    if (prop === 'font-size' && change.baseSize != null) {
+                        original.baseSize = change.baseSize;
+                        original.target = change.target;
+                    }
                     originals.set(prop, original);
                 }
                 painted.set(el, originals);
@@ -936,6 +937,54 @@
             subtree: true, childList: true, characterData: true, attributes: true, attributeFilter,
             attributeOldValue: isX
         });
+    }
+
+    // A percentage-only edit does not change the set of owners or the
+    // inheritance guards. Retain the exact unscaled pixels, including for
+    // inline wrappers which have no text and therefore no source entry.
+    function updateScales(next) {
+        if (!styles || next.length !== styles.targets.size) return false;
+        const edits = new Map();
+        const seen = new Set();
+        for (const { source, target } of next) {
+            const entry = styles.targets.get(source.toLowerCase());
+            if (!entry || seen.has(entry)) return false;
+            seen.add(entry);
+            const { fontSizeScale: before, ...oldProps } = entry.config;
+            const { fontSizeScale: after, ...newProps } = target;
+            if (JSON.stringify(oldProps) !== JSON.stringify(newProps)) return false;
+            if (before === after) continue;
+            if (before == null || after == null) return false;
+            edits.set(entry, target);
+        }
+        // Any undelivered mutations require the full scan the caller
+        // schedules on rejection. Do not discard them on a successful edit.
+        if (!edits.size || observer.takeRecords().length) return false;
+
+        // Validate before writing. A page edit must take the normal restore
+        // and measure path, never become an AFFO-owned original value.
+        const writes = [];
+        for (const [el, originals] of painted) {
+            if (typeof originals === 'string') continue;
+            const size = originals.get('font-size');
+            const target = edits.get(size?.target);
+            if (!target) continue;
+            if (!el.isConnected || el.style.getPropertyValue('font-size') !== size.applied ||
+                el.style.getPropertyPriority('font-size') !== 'important') return false;
+            const value = size.baseSize * target.fontSizeScale / 100 + 'px';
+            if (size.applied !== value) writes.push({ el, size, value });
+        }
+        observer.disconnect();
+        try {
+            for (const { el, size, value } of writes) {
+                el.style.setProperty('font-size', value, 'important');
+                size.applied = el.style.getPropertyValue('font-size');
+            }
+            for (const [entry, target] of edits) entry.config = target;
+        } finally {
+            observePage();
+        }
+        return true;
     }
 
     function configure(map, forceRefresh = false) {
@@ -978,7 +1027,8 @@
         if (runtime) {
             for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change', refreshFonts);
         }
-        if (canUpdate && !poolRules.length && styles?.update(resolvedRules)) return;
+        if (canUpdate && !poolRules.length &&
+            (styles?.update(resolvedRules) || updateScales(resolvedRules))) return;
         applyConfiguredRules();
     }
 

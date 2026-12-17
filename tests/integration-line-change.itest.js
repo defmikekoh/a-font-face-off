@@ -500,3 +500,53 @@ test('Line Change refreshes an idle source list after text and visibility change
         await teardown(driver, profileDir);
     }
 });
+
+test('LC scale edits use each original size and preserve independent rules, guards and page edits', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    const apply = rules => popupExec(driver, `return getActiveOrigin().then(scope =>
+        browser.storage.local.set({affoApplyMap: { [scope]: {lineChange: ${JSON.stringify(rules)}} }})).then(() => true)`);
+    const rule = (source, scale) => ({ source, target: { fontSizeScale: scale, letterSpacing: 0 } });
+    const sizes = () => page(`return Array.from(document.querySelectorAll('article [id]'),
+        el => parseFloat(getComputedStyle(el).fontSize))`);
+    try {
+        await page(`document.body.innerHTML = '<nav style="font-size:13.125px">Reference</nav><article style="font:16px Arial">' +
+            '<p id="lead">Lead <a id="link" style="font-size:75%"><u id="word">nested</u></a> tail ' +
+            '<span id="other" style="font-family:Georgia">Independent</span>' +
+            '<span id="guard" style="font-family:Verdana">Protected</span></p>' +
+            '<p id="small" style="font-size:10.5px!important">Small</p>' +
+            '<p id="zero" style="font-size:0">Zero</p></article>'`);
+        await openPopup(driver);
+        const other = rule('Georgia', 150);
+        await apply([rule('Arial', 125), other]);
+        await driver.wait(async () => (await sizes())[0] === 20, 10000);
+        // Gecko rounds computed pixels to layout units. Check the exact
+        // declaration as well as the rendering of an equal native size.
+        assert.equal(await page("return document.querySelector('#small').style.fontSize"), '13.125px');
+        const fractional = await page("return parseFloat(getComputedStyle(document.querySelector('nav')).fontSize)");
+        assert.deepEqual(await sizes(), [20, 15, 15, 24, 16, fractional, 0]);
+        await page(`window.edited = [];
+            new MutationObserver(records => window.edited.push(...records.map(r => r.target.id)))
+                .observe(document.querySelector('article'), {subtree:true, attributes:true, attributeFilter:['style']})`);
+        await apply([other, rule('Arial', 150)]);
+        await driver.wait(async () => (await sizes())[0] === 24, 10000);
+        assert.deepEqual(await sizes(), [24, 18, 18, 24, 16, 15.75, 0]);
+        assert.deepEqual(await page('return window.edited.sort()'), ['lead', 'link', 'small', 'word']);
+        await apply([other, rule('Arial', 100)]);
+        await driver.wait(async () => (await sizes())[0] === 16, 10000);
+        assert.deepEqual(await sizes(), [16, 12, 12, 24, 16, 10.5, 0]);
+        await page(`document.querySelector('#small').style.setProperty('font-size', '14px', 'important');
+            document.querySelector('article').insertAdjacentHTML('beforeend', '<p id="more" style="font-size:18px">Added</p>')`);
+        await driver.wait(() => page("return document.querySelector('#more').style.getPropertyPriority('font-size') === 'important'"), 10000);
+        await apply([other, rule('Arial', 125)]);
+        await driver.wait(async () => (await sizes())[0] === 20, 10000);
+        assert.deepEqual(await sizes(), [20, 15, 15, 24, 16, 17.5, 0, 22.5]);
+        await apply([]);
+        await driver.wait(() => page("return !document.querySelector('#lead').style.fontSize"), 10000);
+        assert.deepEqual(await sizes(), [16, 12, 12, 16, 16, 14, 0, 18]);
+        assert.equal(await page("return document.querySelector('#small').style.getPropertyPriority('font-size')"), 'important');
+        assert.equal(await page("return document.querySelector('#link').style.fontSize"), '75%');
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});

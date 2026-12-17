@@ -542,11 +542,15 @@ weights. Its `readyKeys` set tracks readiness promises across panels for cleanup
 
 The live source index maps text-owning elements to `{ name, key, characters }`
 for the original family, case-insensitive lookup and visible text coverage.
+Preserved stacks include `preserved: true` to suppress highlighting even
+when the same owner has several text nodes.
 The document-local `closedSections` map holds arrays of original
 `[owner, source]` pairs for reusable closed sections. These entries are
 excluded from visible coverage until the section reopens. The `painted` map
 stores either a `data-affo-lc` token string or a map of inline restoration
-records per element. The document stylesheet maps normalized sources to
+records per element. Scaled `font-size` records retain the unscaled computed
+pixel value (`baseSize`) and the matching rule entry (`target`) for edits.
+The document stylesheet maps normalized sources to
 replacement tokens (`rN`) and paragraph line-box tokens (`bN`). Identical
 inheritance protections share a guard token (`gN`) that can accompany a
 replacement token. IDs are local to the sheet and survive value-only edits.

@@ -198,3 +198,71 @@ test('X isolates feed animations and detached articles without masking typograph
     replace();
     assert.deepEqual(calls, ['global', 'global', 'global']);
 });
+
+test('Android LC resumes main reads between frames, pauses on scroll and schedules writes on frames', () => {
+    const timers = [];
+    const frames = [];
+    const steps = [];
+    let now = 500;
+    const context = vm.createContext({
+        pendingFrame: 1, resumeTimer: 0, pendingRoots: new Set(),
+        lastScroll: 0, scrollQuietMs: 150, scanBudgetMs: 8,
+        performance: { now: () => now },
+        observer: { disconnect() {} }, observePage() {},
+        requestAnimationFrame(fn) { return frames.push(fn); },
+        setTimeout(fn, ms) { return timers.push({ fn, ms }); },
+        pendingScan: (function* () {
+            steps.push('read');
+            now += 9;
+            yield 'read';
+            steps.push('write');
+            now += 9;
+            yield;
+            steps.push('done');
+        })(),
+    });
+    vm.runInContext(source.slice(source.indexOf('    function resumeAfter('),
+        source.indexOf('    if (android) {', source.indexOf('    function runFrame('))), context);
+    context.runFrame();
+    assert.equal(timers[0].ms, 0);
+    assert.equal(frames.length, 0);
+    context.lastScroll = now;
+    timers.shift().fn();
+    assert.deepEqual(steps, ['read']);
+    assert.equal(timers[0].ms, 150);
+    now += 150;
+    timers.shift().fn();
+    frames.shift()();
+    assert.deepEqual(steps, ['read', 'write']);
+    assert.equal(timers.length, 0);
+    frames.shift()();
+    assert.deepEqual(steps, ['read', 'write', 'done']);
+    assert.equal(frames.length, 0);
+});
+
+test('LC rejects stale percentage snapshots before writing any owner', () => {
+    const entry = { config: { fontSizeScale: 125 } };
+    const size = { target: entry, baseSize: 16, applied: '20px' };
+    const owner = priority => ({
+        isConnected: true,
+        style: {
+            getPropertyValue: () => '20px',
+            getPropertyPriority: () => priority,
+            setProperty() { assert.fail('partial write'); }
+        }
+    });
+    const context = vm.createContext({
+        styles: { targets: new Map([['arial', entry]]) },
+        observer: { takeRecords: () => [], disconnect() { assert.fail('premature write phase'); } },
+        painted: new Map([owner('important'), owner('')].map(el => [el, new Map([['font-size', size]])])),
+    });
+    vm.runInContext(source.slice(source.indexOf('    function updateScales('), source.indexOf('    function configure(')), context);
+    const edit = target => context.updateScales([{ source: 'Arial', target }]);
+    assert.equal(edit({ fontSizeScale: 150 }), false);
+    context.painted.clear();
+    assert.equal(edit({ fontSizeScale: 150, letterSpacing: 0 }), false);
+    assert.equal(edit({ fontSize: 24 }), false);
+    context.observer.takeRecords = () => [{}];
+    assert.equal(edit({ fontSizeScale: 150 }), false);
+    assert.equal(entry.config.fontSizeScale, 125);
+});

@@ -222,6 +222,10 @@ Arial matches `Arial, sans-serif` and skips `Georgia, Arial, serif`. Each scan
 restores previous Line Change styles before measuring, so replacing Arial with
 Georgia does not make that text eligible for a Georgia rule.
 
+The scan visits each visible text owner once and counts additional text runs
+as it encounters them. It caches subtree exclusions separately from owner-only
+checks. Descendants of a fixed overlay stay excluded, while an owner-only
+class on a parent does not hide otherwise eligible children.
 Each scan caches parsed family stacks and preserved-font checks by the full
 computed family string. `content-line-styles.js` builds a property set for each
 source and shares it until scaling or inherited overrides need a private copy.
@@ -242,7 +246,16 @@ sets can update CSS declarations in place. Source names identify rules even
 when the popup reorders them. No owner rescan or marker rewrite is needed.
 Changes in property coverage can invalidate child protection, so they require
 a new measurement. Pool sampling, highlighting, pending work, forced refreshes
-and inline exceptions also retain the full path.
+and changes to inline exceptions also retain the full path.
+
+For percentage-only edits of existing scaled rules, LC validates the current
+inline sizes and priorities before changing anything. Each affected owner or
+line box uses its original measured pixels times the new scale. Unchanged
+sources and inheritance guards keep their declarations. Pending mutations,
+detached owners, lost priority and changes to other properties require a rescan.
+The original measurement follows the same invalidation rules as the source
+index. CSSOM edits that do not produce an observed mutation or resize can go
+undetected until a refresh.
 
 Inline and aggressive domains, unavailable stylesheets, percentage-scaled
 targets and elements with conflicting inline important declarations keep
@@ -293,8 +306,10 @@ batch, so sibling insertions do not require pairwise containment tests.
 On Android, the initial apply samples viewport points for visible paragraphs and
 processes those paragraphs first. Paragraphs with a text-owning ancestor stay in
 the main pass so inherited styles are measured together. The main pass skips the
-paragraphs already processed. Both phases share the 8 ms per-frame budget and
-pause during scrolling. Fresh insertions and newly revealed hidden sections
+paragraphs already processed. Both phases use 8 ms slices and pause during
+scrolling. The main read pass yields to the event loop between slices without
+waiting for another animation frame. The viewport pass and subsequent write
+batches continue on animation frames. Fresh insertions and newly revealed hidden sections
 use the same budget when they can be styled independently. A single newly
 revealed branch with paragraphs also prioritizes visible paragraphs inside it.
 
