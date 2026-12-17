@@ -307,7 +307,7 @@
     }
 
     const codeBranches = '[class~="hljs"],[class~="token"],[class~="prettyprint"],[class~="prettyprinted"],[class~="sourceCode"],[class~="wp-block-code"],[class~="wp-block-preformatted"],[class~="terminal"],[class*="language-"]';
-    const excludedBranch = excludedOwners + ',' + codeBranches;
+    const excludedBranch = excludedOwners + ',' + codeBranches + ',' + AFFO_SPECIAL_TEXT;
 
     function isExcluded(el, ancestorCache, css) {
         const wrapper = el.closest('p.button-wrapper');
@@ -1009,6 +1009,7 @@
         const refreshFonts = forceRefresh || scope !== key;
         scope = key;
         rules = next;
+        globalThis.AFFOTextProtection.setActive('line', rules.length > 0);
         runtime?.scheduleFontCleanup();
         resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette');
         const poolRules = next.filter(rule => rule.target && rule.target.kind === 'sroulette');

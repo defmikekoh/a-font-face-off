@@ -954,21 +954,6 @@
         `;
         body.appendChild(message);
 
-        // Aggressive Override checkbox (above favorites for visibility)
-        const aggressiveLbl = document.createElement('label');
-        aggressiveLbl.style.cssText = 'display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 6px !important; cursor: pointer !important; font-size: 12px !important; font-family: inherit !important; color: #495057 !important; margin: 0 !important; line-height: 1.4 !important; letter-spacing: normal !important; text-transform: none !important; width: 100% !important; box-sizing: border-box !important; text-align: left !important; direction: ltr !important;';
-        const aggressiveCb = document.createElement('input');
-        aggressiveCb.type = 'checkbox';
-        aggressiveCb.id = 'affo-quick-pick-aggressive';
-        aggressiveCb.style.cssText = 'cursor: pointer; margin: 0 !important; appearance: checkbox !important; -webkit-appearance: checkbox !important; display: inline-block !important; width: 13px !important; height: 13px !important; opacity: 1 !important; position: static !important; pointer-events: auto !important;';
-        aggressiveLbl.appendChild(aggressiveCb);
-        aggressiveLbl.appendChild(document.createTextNode('Aggressive Override Domain'));
-        body.appendChild(aggressiveLbl);
-
-        const aggressiveHr = document.createElement('hr');
-        aggressiveHr.style.cssText = 'border: none !important; border-top: 1px solid #dee2e6 !important; margin: 2px 0 !important;';
-        body.appendChild(aggressiveHr);
-
         // Create Sroulette and favorite buttons (matching Load Favorites modal button styling)
         const buttonStyleFn = function(btn) {
             btn.style.cssText = `
@@ -1113,7 +1098,7 @@
             const origin = location.hostname;
             const data = await browserAPI.storage.local.get([
                 'affoFavorites', 'affoFavoritesOrder', 'affoApplyMap',
-                'affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoAggressiveDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
+                'affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
                 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans',
                 'affoSyncBackend'
             ]);
@@ -1125,7 +1110,6 @@
             const domainLists = {
                 ffonly: data.affoFontFaceOnlyDomains || ['x.com'],
                 inline: data.affoInlineApplyDomains || [],
-                aggressive: data.affoAggressiveDomains || ['www.thedeepview.com'],
                 applyafterparsing: data.affoApplyAfterParsingDomains || [],
                 ignorecomments: data.affoIgnoreCommentsDomains || [],
                 substackbeigedisabled: data.affoSubstackRouletteBeigeDisabledDomains || [],
@@ -1247,7 +1231,6 @@
         const checkboxConfig = [
             { id: 'affo-quick-pick-ffonly', key: 'affoFontFaceOnlyDomains', listKey: 'ffonly' },
             { id: 'affo-quick-pick-inline', key: 'affoInlineApplyDomains', listKey: 'inline' },
-            { id: 'affo-quick-pick-aggressive', key: 'affoAggressiveDomains', listKey: 'aggressive' },
             { id: 'affo-quick-pick-apply-after-parsing', key: 'affoApplyAfterParsingDomains', listKey: 'applyafterparsing' },
             { id: 'affo-quick-pick-ignore-comments', key: 'affoIgnoreCommentsDomains', listKey: 'ignorecomments' },
             { id: 'affo-quick-pick-substack-beige-disabled', key: 'affoSubstackRouletteBeigeDisabledDomains', listKey: 'substackbeigedisabled', substackOnly: true },

@@ -31,8 +31,6 @@ const SYNC_FFONLY_DOMAINS_NAME = 'fontface-only-domains.json';
 const SYNC_FFONLY_DOMAINS_META_NAME = 'fontface-only-domains-meta.json';
 const SYNC_INLINE_DOMAINS_NAME = 'inline-apply-domains.json';
 const SYNC_INLINE_DOMAINS_META_NAME = 'inline-apply-domains-meta.json';
-const SYNC_AGGRESSIVE_DOMAINS_NAME = 'aggressive-domains.json';
-const SYNC_AGGRESSIVE_DOMAINS_META_NAME = 'aggressive-domains-meta.json';
 const SYNC_APPLY_AFTER_PARSING_DOMAINS_NAME = 'apply-after-parsing-domains.json';
 const SYNC_APPLY_AFTER_PARSING_DOMAINS_META_NAME = 'apply-after-parsing-domains-meta.json';
 const APPLY_AFTER_PARSING_DOMAINS_KEY = 'affoApplyAfterParsingDomains';
@@ -58,8 +56,6 @@ const FFONLY_DOMAINS_KEY = 'affoFontFaceOnlyDomains';
 const FFONLY_DOMAINS_META_KEY = 'affoFontFaceOnlyDomainsMeta';
 const INLINE_DOMAINS_KEY = 'affoInlineApplyDomains';
 const INLINE_DOMAINS_META_KEY = 'affoInlineApplyDomainsMeta';
-const AGGRESSIVE_DOMAINS_KEY = 'affoAggressiveDomains';
-const AGGRESSIVE_DOMAINS_META_KEY = 'affoAggressiveDomainsMeta';
 const WAITFORIT_DOMAINS_KEY = 'affoWaitForItDomains';
 const WAITFORIT_DOMAINS_META_KEY = 'affoWaitForItDomainsMeta';
 const IGNORE_COMMENTS_DOMAINS_KEY = 'affoIgnoreCommentsDomains';
@@ -2503,14 +2499,6 @@ async function runSyncAttempt(options = {}) {
       defaultOrigins: []
     },
     {
-      key: AGGRESSIVE_DOMAINS_KEY,
-      localMetaStorageKey: AGGRESSIVE_DOMAINS_META_KEY,
-      filename: SYNC_AGGRESSIVE_DOMAINS_NAME,
-      metaFilename: SYNC_AGGRESSIVE_DOMAINS_META_NAME,
-      label: 'Aggressive domains',
-      defaultOrigins: ['www.thedeepview.com']
-    },
-    {
       key: APPLY_AFTER_PARSING_DOMAINS_KEY,
       localMetaStorageKey: APPLY_AFTER_PARSING_DOMAINS_META_KEY,
       filename: SYNC_APPLY_AFTER_PARSING_DOMAINS_NAME,
@@ -3700,7 +3688,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
         if (fontConfig.fontSource === 'local') payload.fontSource = 'local';
 
         // Save to storage
-        const result = await browser.storage.local.get([APPLY_MAP_KEY, AGGRESSIVE_DOMAINS_KEY]);
+        const result = await browser.storage.local.get([APPLY_MAP_KEY]);
         const applyMap = result[APPLY_MAP_KEY] || {};
         if (sender.tab && sender.tab.url) origin = globalThis.AFFOScopeUtils.resolveKey(applyMap, sender.tab.url);
         if (applyMap[origin]?.lineChange?.length) {
@@ -3713,14 +3701,11 @@ async function handleAffoRuntimeMessage(msg, sender) {
         await browser.storage.local.set({ [APPLY_MAP_KEY]: applyMap });
         await removeTrackedSrouletteCss(tabId, [position]);
 
-        const aggressiveDomains = result[AGGRESSIVE_DOMAINS_KEY] || ['www.thedeepview.com'];
-        const aggressive = aggressiveDomains.includes(origin.split('/')[0]);
-
         // Run DOM walker via content script message
         await browser.tabs.sendMessage(tabId, { type: 'runElementWalker', fontType: position });
 
         // Generate and inject CSS
-        const css = generateThirdManInCSS(position, payload, aggressive);
+        const css = generateThirdManInCSS(position, payload);
         await insertTrackedPageCss(tabId, css);
 
         affoDebugLog('[AFFO Background] Quick-apply font applied to', position, 'on', origin);
@@ -3949,18 +3934,6 @@ browser.storage.onChanged.addListener(async (changes, area) => {
   }
   if (changes[CUSTOM_FONTS_CSS_KEY] && isUserChange(CUSTOM_FONTS_CSS_KEY) && storageValueChanged(changes[CUSTOM_FONTS_CSS_KEY])) {
     markLocalItemModified(SYNC_CUSTOM_FONTS_NAME).then(() => scheduleAutoSync());
-  }
-  if (changes[AGGRESSIVE_DOMAINS_KEY] && isUserChange(AGGRESSIVE_DOMAINS_KEY) && storageValueChanged(changes[AGGRESSIVE_DOMAINS_KEY])) {
-    markDomainOriginArrayModified(changes[AGGRESSIVE_DOMAINS_KEY], {
-      localMetaStorageKey: AGGRESSIVE_DOMAINS_META_KEY,
-      syncArrayFilename: SYNC_AGGRESSIVE_DOMAINS_NAME,
-      syncMetaFilename: SYNC_AGGRESSIVE_DOMAINS_META_NAME
-    }).then((changed) => {
-      if (changed) scheduleAutoSync();
-    }).catch((e) => {
-      affoDebugWarn('[AFFO Background] Failed to update aggressive domains metadata:', e);
-      markLocalItemModified(SYNC_AGGRESSIVE_DOMAINS_NAME).then(() => scheduleAutoSync());
-    });
   }
   if (changes[WAITFORIT_DOMAINS_KEY] && isUserChange(WAITFORIT_DOMAINS_KEY) && storageValueChanged(changes[WAITFORIT_DOMAINS_KEY])) {
     markDomainOriginArrayModified(changes[WAITFORIT_DOMAINS_KEY], {

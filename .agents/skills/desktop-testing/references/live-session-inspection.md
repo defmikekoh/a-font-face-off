@@ -10,6 +10,23 @@ Use this workflow for an intermittent failure in an existing Nightly session, an
 - On this Note10, the user has observed broken internet after extended sleep, recovered by toggling Wi-Fi. Treat that as a device-specific possibility, not a diagnosis for every slow Apply. Check the actual font request/status on the phone. A successful Mac `curl` does not prove phone connectivity, and an error face alone does not prove CSP blocking. Preserve failing state before any network reset.
 - `listAddons` can distinguish `temporarilyInstalled` and the installed source URL. Both `web-ext` and `driver.installAddon(xpi, true)` can install temporary copies; do not infer who installed one without evidence. Build output timestamps do not identify the active extension.
 
+### Check for a stale manifest after a fresh Android install
+
+On Note10 Nightly 164, a fresh `web-ext run` with `--adb-remove-old-artifacts` served the updated XPI but omitted `content-text-protection.js` from the active script list. Line Change showed the saved AP → Andika rule yet marked no text. The flag cleans uploaded artifacts and leaves Nightly's profile cache intact.
+
+In a real extension view, compare the ordered script lists before reloading. Firefox may expand relative paths in the runtime manifest.
+
+```js
+const root = browser.runtime.getURL('');
+const scripts = manifest => manifest.content_scripts.map(group =>
+  (group.js || []).map(path => new URL(path, root).href));
+const active = scripts(browser.runtime.getManifest());
+const packaged = scripts(await (await fetch(browser.runtime.getURL('manifest.json'))).json());
+JSON.stringify({ active, packaged, match: JSON.stringify(active) === JSON.stringify(packaged) });
+```
+
+If they differ, save the evidence, then press **R** in the running Android `web-ext` terminal and wait for the reload to finish (or reload the temporary AFFO descriptor via RDP). Reopen the extension view, compare again, and refresh the source tab to verify injection and computed styles. Preserve the profile.
+
 ## Identify the popup and source page
 
 Android has both a native full-viewport browser-action surface (`popup.html`) and the toolbar-created popup tab (`popup.html?domain=…&sourceTabId=…`). A visible native popup can be absent from RDP `listTabs`, while `browser.extension.getViews()` reveals it from another real AFFO context. A native surface and a popup tab can coexist. Reproduce the user's entry path; label a different surface as a comparison.

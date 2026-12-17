@@ -77,6 +77,8 @@ export default [
                 // From gdrive-config.js (loaded before background.js)
                 GDRIVE_CLIENT_ID: "readonly",
                 GDRIVE_CLIENT_SECRET: "readonly",
+                AFFO_SPECIAL_TEXT: "readonly",
+                AFFO_SPECIAL_EXCLUDE: "readonly",
                 // From config-utils.js (loaded before popup.js)
                 REGISTERED_AXES: "readonly",
                 normalizeConfig: "readonly",
@@ -180,6 +182,7 @@ export default [
                 console: "readonly",
                 isFinite: "readonly",
                 module: "readonly",
+                AFFO_SPECIAL_EXCLUDE: "readonly",
                 // From config-utils.js
                 getRequestedCssWeight: "readonly",
                 getEffectiveWidth: "readonly",

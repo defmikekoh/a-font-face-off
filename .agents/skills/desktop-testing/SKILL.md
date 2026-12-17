@@ -9,6 +9,12 @@ Automated and semi-automated testing of the extension on desktop Firefox Develop
 
 This repo skill is canonical for AFFO-specific commands, selectors, storage seeds, popup/toolbar IDs, generated Edge MV3 artifacts, and known site examples. Use the global `firefox-extension-debug` skill for reusable Android Firefox safety boundaries, ADB patterns, CDP reconnaissance guidance, and GUI/DevTools route selection.
 
+## Maintain challenging test pages
+
+Use [android-firefox-bookmarks.json](references/android-firefox-bookmarks.json) as the shared AFFO regression list across desktop and Android browsers. Consult it when choosing pages for a change. When testing or investigating history reveals a reproducible site quirk, add the exact public page or update its existing entry during the same task. Keep useful cases after a fix and describe what to verify on a retest.
+
+Each entry has a short `title`, a public HTTP(S) `url` and a one- or two-sentence `note` naming the symptom and any useful mode, platform, selector or font. Prefer a representative deep link over a homepage. Keep meaningful parameters, strip tracking and private data, and skip account-specific pages, local fixtures and routine successes. Every entry is opened and bookmarked after a standard Android Firefox reset. Run `node --test tests/android-firefox-bookmarks.test.js` after editing the list.
+
 ## Choose a test surface
 
 | What to verify | Runner or route | Evidence |
@@ -407,7 +413,7 @@ Check `normalProfileSeed.success`, `profile`, `confirmedValues`, and `afterResta
 
 Before starting geckodriver, the script verifies the ADB transport and package, wakes the device, attempts a non-bypassing keyguard dismissal, records device/Firefox versions, and reports existing forwards and debugger sockets. It installs `web-ext-artifacts/latest.xpi` temporarily by default, opens the target URL, and writes JSON with AFFO markers plus computed CSS for selected selectors. Because Android geckodriver clears package data when the session starts, use `--skip-addon` only for no-addon/baseline page inspection or deliberately unusual sessions where add-on installation is handled another way.
 
-After the reset and WebDriver inspection, the harness automatically restores the bookmarks maintained in [references/android-firefox-bookmarks.json](references/android-firefox-bookmarks.json). Restoration runs after `driver.quit()`, when Nightly has returned from geckodriver's temporary GeckoView surface to its normal fresh profile. Fenix does not support the WebExtensions bookmarks API and keeps its bookmark store outside Gecko's Places database, so the harness launches with `automationtest=true`, dismisses any observed VPN/CFR prompt, opens each listed URL, and uses resource/description-based ADB UI nodes to select **More options → Bookmark page**. It requires a visible `Saved in “Bookmarks”` confirmation, records the result in the JSON report, and force-stops Nightly afterward. This is a short, deterministic page-menu flow; do not replace it with fixed tap coordinates. Use `--skip-bookmarks` when a clean bookmark state is part of the test, or `--bookmarks <path>` for a deliberate alternate JSON list. Update the maintained list when the user asks to preserve another recurring Android Nightly test page.
+After the reset and WebDriver inspection, the harness automatically restores the bookmarks maintained in [references/android-firefox-bookmarks.json](references/android-firefox-bookmarks.json). Restoration runs after `driver.quit()`, when Nightly has returned from geckodriver's temporary GeckoView surface to its normal fresh profile. Fenix does not support the WebExtensions bookmarks API and keeps its bookmark store outside Gecko's Places database, so the harness launches with `automationtest=true`, dismisses any observed VPN/CFR prompt, opens each listed URL, and uses resource/description-based ADB UI nodes to select **More options → Bookmark page**. It requires a visible `Saved in “Bookmarks”` confirmation, records the result in the JSON report, and force-stops Nightly afterward. This is a short, deterministic page-menu flow; do not replace it with fixed tap coordinates. Use `--skip-bookmarks` when a clean bookmark state is part of the test, or `--bookmarks <path>` for a deliberate alternate JSON list.
 
 Run the same checks without clearing Firefox data:
 

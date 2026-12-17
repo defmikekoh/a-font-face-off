@@ -150,8 +150,6 @@ and are excluded from local-storage exports and cloud sync.
 | `affoLocalFontMetadata` | Device-only map of selected local families to parsed metadata | `{ "Example": { axes, defaults, ranges, instances? } }` |
 | `affoLocalFonts` | User-managed local desktop font family names | `["Iowan Old Style", "Aptos"]` |
 | `affoCustomFontsCss` | Custom font @font-face CSS override | `"@font-face { ... }"` |
-| `affoAggressiveDomains` | Domains where CSS uses `!important`; absent-setting default shown | `["www.thedeepview.com"]` |
-| `affoAggressiveDomainsMeta` | Per-origin sync metadata for aggressive domains | `{ version: 1, byOrigin: { "example.com": { modified: 1700000000000 } } }` |
 | `affoApplyAfterParsingDomains` | Exact hostnames that delay content initialization until HTML parsing finishes. Unset/empty: early startup everywhere. Wait For It wins on overlap. Reload required. | `[]` |
 | `affoApplyAfterParsingDomainsMeta` | Per-origin sync metadata for Apply After Parsing domains | `{ version: 1, byOrigin: { "www.tomsguide.com": { modified: 1700000000000 } } }` |
 | `affoWaitForItDomains` | Domains that use "Wait For It" delayed apply mode | `["example.com"]` |
@@ -243,8 +241,6 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 | `fontface-only-domains-meta.json` | `affoFontFaceOnlyDomainsMeta` | Per-origin merge metadata for FontFace-only domain list |
 | `inline-apply-domains.json` | `affoInlineApplyDomains` | Inline apply domain list |
 | `inline-apply-domains-meta.json` | `affoInlineApplyDomainsMeta` | Per-origin merge metadata for inline apply domain list |
-| `aggressive-domains.json` | `affoAggressiveDomains` | Aggressive `!important` domain list |
-| `aggressive-domains-meta.json` | `affoAggressiveDomainsMeta` | Per-origin merge metadata for aggressive domain list |
 | `apply-after-parsing-domains.json` | `affoApplyAfterParsingDomains` | Apply After Parsing domain list |
 | `apply-after-parsing-domains-meta.json` | `affoApplyAfterParsingDomainsMeta` | Per-origin merge metadata for Apply After Parsing domain list |
 | `waitforit-domains.json` | `affoWaitForItDomains` | Wait For It domain list |
@@ -558,3 +554,7 @@ A `disclosureParents`
 WeakSet identifies ancestors of observed reveals without retaining detached
 nodes. Source and replacement maps are cleared when rules and highlights
 are inactive. None of these indexes enters storage.
+
+## Retired domain preferences
+
+The extension ignores `affoAggressiveDomains` and `affoAggressiveDomainsMeta`. Existing local values and the remote files `aggressive-domains.json` and `aggressive-domains-meta.json` are left in place for older versions. Inline Apply remains a separate opt-in.

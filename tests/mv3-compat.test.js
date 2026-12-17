@@ -236,7 +236,6 @@ test('Body and TMI Apply save configurations only after successful preparation a
         saveBatchApplyStateForOrigin: async (origin, value) => { saved.push({ origin, value }); },
         appliedCssActive: {},
         shouldUseInlineApply: () => false,
-        shouldUseAggressive: () => false,
         shouldIgnoreComments: () => false,
         setTimeout: callback => setTimeout(callback, 0),
         affoDebugLog() {}, affoDebugWarn() {}, saveExtensionState() {},
@@ -265,15 +264,11 @@ test('Body and TMI Apply save configurations only after successful preparation a
         assert.match(insert.css, /font-family: "Georgia";/);
         assert.doesNotMatch(insert.css, /font-family: "Georgia" !important/);
     }
-    context.shouldUseAggressive = () => true;
-    assert.equal(await context.applyFontToPage('body', config), true);
-    assert.match(calls.filter(call => call.insert).at(-1).insert.css, /font-family: "Georgia" !important;/);
-
     delete page.window.__affoFontSwapDone;
     await context.handleApply('serif');
     context.currentViewMode = 'body';
     await context.handleApply('body');
-    assert.equal(saved.length, 3, 'A missing content bridge must not save a failed Apply');
+    assert.equal(saved.length, 2, 'A missing content bridge must not save a failed Apply');
     assert.equal(alerts.length, 2, 'Both modes must visibly report failure');
     assert.match(alerts[0], /could not be prepared/);
     assert.match(alerts[1], /could not be applied/);

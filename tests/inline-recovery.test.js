@@ -10,7 +10,7 @@ const names = new Set([
     'discoverInlineBatchSources', 'inlineTypographyNeedsRepair', 'inlineFontSizeNeedsRepair',
     'applyInlineFontSizeScale', 'reapplyAllInlineStylesNow',
     'prepareInlineProperty', 'prepareInlineComparisons', 'inlinePropertyNeedsRepair', 'applyPreparedInlineProperty', 'rememberOriginalInlineProperty',
-    'applyTmiProtectionBatch', 'inlineGroupIsCurrent', 'inlineGroupElements', 'tmiProtectionBatchSteps', 'resetHeadingTypographySteps',
+    'applyTmiProtectionBatch', 'inlineGroupIsCurrent', 'inlineGroupElements', 'tmiProtectionBatchSteps',
     'restorePreparedFontSwapAnchor', 'canonicalInlineValue', 'queueInlineWork', 'scheduleInlineWorkChunk', 'inlineElementNeedsRepair',
     'prepareInlineProtection', 'applyTmiProtection', 'applyAffoProtection', 'setImportantStyleIfChanged',
     'setAttributeIfChanged', 'isBoldFontWeightValue', 'buildBoldAxisSettings', 'extractVariationAxes',
@@ -45,7 +45,7 @@ function harness(overrides) {
         getAffoNow: () => performance.now(), setTimeout, clearTimeout,
         requestAnimationFrame: fn => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout,
         usesHybridInlineTmiSelectors: () => false, isXCom: false,
-        getArticleDeckExcludeSelector: () => '', shouldUseAggressive: () => false,
+        getArticleDeckExcludeSelector: () => '',
         getAffoSelector: () => '[data-affo-font-type]',
         hasFontSizeScale: () => false,
         document: { addEventListener() {}, createElement: () => ({ style: {
@@ -375,25 +375,16 @@ test('ready calls coalesce before reading; a later call starts another batch', a
     assert.deepEqual(h.events.slice(6, 12), h.elements.slice(0, 6).map(el => 'write:' + el.id));
 });
 
-test('resetting one batched type preserves other types and resets shared headings once', async () => {
+test('resetting one batched type preserves other types', async () => {
     const h = queuedHarness();
     const serif = { comparison: {} };
     h.context.inlineConfigs.serif = serif;
-    const headings = [
-        { isConnected: true, closest: () => null },
-        { isConnected: true, closest: selector => selector === '[data-affo-protected]', getAttribute: () => null, setAttribute() {} },
-    ];
-    let queries = 0, headingWrites = 0;
-    const root = { isConnected: true, contains: () => true, querySelectorAll() { queries++; return headings; } };
-    h.context.setImportantStyleIfChanged = () => { headingWrites++; };
-    const one = h.context.applyTmiProtectionToElements(h.elements.slice(0, 3), h.cfg, 'sans', false, [root]);
-    const two = h.context.applyTmiProtectionToElements(h.elements.slice(3, 6), serif, 'serif', false, [root]);
+    const one = h.context.applyTmiProtectionToElements(h.elements.slice(0, 3), h.cfg, 'sans');
+    const two = h.context.applyTmiProtectionToElements(h.elements.slice(3, 6), serif, 'serif');
     h.flush(); h.flush();
     delete h.context.inlineConfigs.sans;
     while (h.timers.size) h.flush();
     assert.deepEqual(await Promise.all([one, two]), [0, 3]);
-    assert.equal(queries, 1);
-    assert.equal(headingWrites, 5);
     assert.deepEqual(h.events.filter(event => event.startsWith('write:')), ['write:3', 'write:4', 'write:5']);
 });
 

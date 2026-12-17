@@ -66,6 +66,7 @@ on results, cleanup, or subsequent runs.
 | `src/popup.html` / `src/popup.css` | Extension popup markup and styles. Shell is a 3-rectangle flex column (tabs / `#preview-region` / `#panel-grips`); see `docs/architecture/POPUP.md` → Shell Layout |
 | `src/popup-context.js` | Loaded first in `popup.html` `<head>` (external because the extension CSP blocks inline scripts); tags `<html>` with `affo-mobile` on Android so popup.css sizes the desktop panel vs the full-viewport Android popup/tab |
 | `src/content.js` | Injected into pages; font application, element walker, SPA resilience |
+| `src/content-text-protection.js` | Preserves inherited typography on captions, math and related-story headings across page modes |
 | `src/content-sroulette-runtime.js` | Content-script Sroulette materialization and tracked CSS messaging helpers |
 | `src/css-generators.js` | Shared CSS generation functions (body, body-contact, TMI) |
 | `src/background.js` | Non-persistent background script; cloud sync, runtime message routing, Quick Pick handlers |
@@ -88,7 +89,7 @@ on results, cleanup, or subsequent runs.
 
 ## Storage Keys (browser.storage.local)
 
-Core keys: `affoApplyMap` (domain font configs), `affoUIState` (current UI state per mode), `affoCurrentMode`, `affoFavorites`, `affoFavoritesOrder`, `affoFontCacheLastMaintenance` (IndexedDB cache-maintenance timestamp), `affoAggressiveDomains` (domains using `!important`), `affoPreservedFonts` (icon font families never replaced). WOFF2 binaries live in IndexedDB, not `storage.local`. See `docs/architecture/DATA_STRUCTURES.md` for full details.
+Core keys: `affoApplyMap` (domain font configs), `affoUIState` (current UI state per mode), `affoCurrentMode`, `affoFavorites`, `affoFavoritesOrder`, `affoFontCacheLastMaintenance` (IndexedDB cache-maintenance timestamp), `affoInlineApplyDomains` (domains using inline styles), `affoPreservedFonts` (icon font families never replaced). WOFF2 binaries live in IndexedDB, not `storage.local`. See `docs/architecture/DATA_STRUCTURES.md` for full details.
 
 ## Font Config "No Key" Architecture
 
@@ -119,7 +120,7 @@ Logging rules:
 
 ## Shared MV3 Builds
 
-`src/manifest.json` is the Firefox MV3 baseline. `npm run build:latest` packages Firefox; `npm run build:chromium` generates the Chrome/Vivaldi/Edge directory at `ztemp/chromium-mv3-src/`. The older `build:chromium-mv3` command remains an alias for existing CRX workflows. Shared scripts use `browser.scripting` and `browser.action`; `browser-api.js` supplies Chromium Promise/messaging adaptation and leaves native Firefox APIs untouched. Preserve the per-domain aggressive setting and AUTHOR/USER CSS origins. See `docs/architecture/MV3.md`.
+`src/manifest.json` is the Firefox MV3 baseline. `npm run build:latest` packages Firefox; `npm run build:chromium` generates the Chrome/Vivaldi/Edge directory at `ztemp/chromium-mv3-src/`. The older `build:chromium-mv3` command remains an alias for existing CRX workflows. Shared scripts use `browser.scripting` and `browser.action`; `browser-api.js` supplies Chromium Promise/messaging adaptation and leaves native Firefox APIs untouched. Preserve automatic typography priority and AUTHOR/USER CSS origins. See `docs/architecture/MV3.md`.
 
 ## Architecture Deep Dives
 
@@ -130,7 +131,7 @@ For detailed documentation on specific subsystems, see `docs/architecture/`:
 | `DATA_STRUCTURES.md` | Storage schemas, config shapes, UI state format |
 | `POPUP.md` | MODE_CONFIG, PANEL_ROUTE, key functions, slider factories, panel toggle |
 | `CSS_GENERATORS.md` | Shared CSS helpers, registered vs custom axes, italic/bold-italic override strategy |
-| `CONTENT_SCRIPT.md` | Element walker, SPA hooks, inline-apply infrastructure, exclusions/guards, aggressive mode |
+| `CONTENT_SCRIPT.md` | Element walker, SPA hooks, inline-apply infrastructure, exclusions/guards, automatic typography priority |
 | `SYNC.md` | Google Drive + WebDAV sync (OAuth, bidirectional merge, auto-sync, file list) |
 | `FONT_LOADING.md` | Async architecture, 4-stage preload pipeline, css2Url caching |
 | `VARIABLE_AXES.md` | Registered vs custom axes, dual CSS strategy, WhatFont detection |

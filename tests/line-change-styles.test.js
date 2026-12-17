@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(require.resolve('../src/content-line-styles.js'), 'utf8');
 
-function fixture({ inline = false, aggressive = false, blocked = false } = {}) {
+function fixture({ inline = false, blocked = false } = {}) {
     const rules = [];
     const layer = {
         cssRules: rules,
@@ -50,7 +50,6 @@ function fixture({ inline = false, aggressive = false, blocked = false } = {}) {
     vm.runInContext(source, context);
     const runtime = {
         shouldUseInlineApply: () => inline,
-        shouldUseAggressive: () => aggressive,
         buildInlineFontProperties: config => ({ 'font-family': config.fontName, 'letter-spacing': config.spacing ?? '0em' })
     };
     const entries = ['Arial', 'Georgia'].map(source => ({ source, target: { fontName: 'Charis' } }));
@@ -94,7 +93,7 @@ test('LC validates all edits before writing and rejects changed property sets, s
 });
 
 test('LC keeps inline ownership for domain policy, blocked sheets, important properties and scaling', () => {
-    for (const options of [{ inline: true }, { aggressive: true }, { blocked: true }, { important: 'font-family' }, { scaled: true }]) {
+    for (const options of [{ inline: true }, { blocked: true }, { important: 'font-family' }, { scaled: true }]) {
         const { styles, entries, target, rules, element } = fixture(options);
         if (options.scaled) target.config.fontSizeScale = 125;
         assert.equal(styles.paint(element(options.important), { target, props: target.props }), null);

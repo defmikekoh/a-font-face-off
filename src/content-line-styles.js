@@ -36,7 +36,7 @@ globalThis.AFFOLineStyles = (() => {
         let node;
         let sheet;
         let layer;
-        let inline = runtime.shouldUseInlineApply() || runtime.shouldUseAggressive();
+        let inline = runtime.shouldUseInlineApply();
         let hasExceptions = false;
 
         function addRule(token, props) {
@@ -102,7 +102,7 @@ globalThis.AFFOLineStyles = (() => {
         // guards valid. Source order can change when the popup edits a rule.
         function update(next) {
             if (!sheet || node.sheet !== sheet || hasExceptions || next.length !== targets.size ||
-                runtime.shouldUseInlineApply() || runtime.shouldUseAggressive()) return false;
+                runtime.shouldUseInlineApply()) return false;
             const edits = new Map();
             for (const { source, target } of next) {
                 const previous = targets.get(source.toLowerCase());

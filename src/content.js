@@ -128,7 +128,7 @@
   var dynamicMutationJob = null; // serializes yielded subtree scans and queued mutation batches
   var textLayerOrder;
   var panelStyles = new WeakMap(); // owned style node → live sheet, applied config and current rules
-  var styleOrderChaserObserver = null; // keeps AFFO styles last in non-aggressive mode
+  var styleOrderChaserObserver = null; // keeps AFFO styles last for normal declarations
   var styleOrderChaserMoving = false;
   var lastReappliedEntry = null; // resolved configs from the most recent page apply
   // Native Substack Roulette intentionally applies only its reading-text pair.
@@ -372,9 +372,8 @@
     preservedFonts = new Set(startupSettings.affoPreservedFonts.map(function (s) { return String(s || '').toLowerCase().trim(); }));
   }
 
-  // Load FontFace-only domains, inline apply domains, aggressive domains, wait-for-it
+  // Load FontFace-only domains, inline apply domains, wait-for-it
   // domains, and ignore-comments domains from storage.
-  var aggressiveDomains = ['www.thedeepview.com'];
   var waitForItDomains = [];
   var ignoreCommentsDomains = [];
   var substackRouletteBeigeDisabledDomains = [];
@@ -395,9 +394,6 @@
   if (Array.isArray(startupSettings.affoInlineApplyDomains)) {
     inlineApplyDomains = startupSettings.affoInlineApplyDomains;
   }
-  if (Array.isArray(startupSettings.affoAggressiveDomains)) {
-    aggressiveDomains = startupSettings.affoAggressiveDomains;
-  }
   if (Array.isArray(startupSettings.affoWaitForItDomains)) {
     waitForItDomains = startupSettings.affoWaitForItDomains;
   }
@@ -415,10 +411,6 @@
 
   function shouldUseInlineApply() {
     return inlineApplyDomains.includes(currentOrigin);
-  }
-
-  function shouldUseAggressive() {
-    return aggressiveDomains.includes(currentOrigin);
   }
 
   function shouldIgnoreComments() {
@@ -480,7 +472,7 @@
   var HEADING_TREE_EXCLUDE = ':not(' + HEADING_SELECTOR + '):not(' + HEADING_SELECTOR + ' *)';
 
   function appendDropCapExclude(selector) {
-    return selector + DROP_CAP_EXCLUDE;
+    return selector + DROP_CAP_EXCLUDE + AFFO_SPECIAL_EXCLUDE + HEADING_TREE_EXCLUDE;
   }
 
   function joinDropCapExcludedSelectors(selectors) {
@@ -488,7 +480,7 @@
   }
 
   function appendTmiTextExclude(selector) {
-    return selector + HEADING_TREE_EXCLUDE + getArticleDeckExcludeSelector() + DROP_CAP_EXCLUDE;
+    return selector + HEADING_TREE_EXCLUDE + AFFO_SPECIAL_EXCLUDE + getArticleDeckExcludeSelector() + DROP_CAP_EXCLUDE;
   }
 
   function joinTmiTextExcludedSelectors(selectors) {
@@ -669,7 +661,7 @@
       var existing = document.getElementById(SUBSTACK_ROULETTE_BEIGE_STYLE_ID);
       if (existing) existing.remove();
     } catch (_) { }
-    maybeStopNonAggressiveStyleOrderChaser();
+    maybeStopStyleOrderChaser();
   }
 
   function applySubstackRouletteBeige() {
@@ -685,7 +677,7 @@
       styleEl.id = SUBSTACK_ROULETTE_BEIGE_STYLE_ID;
       styleEl.textContent = getSubstackRouletteBeigeCss();
       document.head.appendChild(styleEl);
-      ensureNonAggressiveStyleOrderChaser();
+      ensureStyleOrderChaser();
     } catch (_) { }
   }
 
@@ -784,7 +776,7 @@
   // Continue pruning page-level footers, while letting the walker descend
   // through an article footer to classify its eligible prose descendants.
   var SUBSTACK_BUTTON_EXCLUDE_SELECTOR = 'p.button-wrapper[data-attrs*="Share"], p.button-wrapper[data-attrs*="action=share"], p.button-wrapper[data-attrs*="Give a gift subscription"], p.button-wrapper[data-attrs*="gift=true"]';
-  var TMI_PRUNED_SUBTREE_SELECTOR = 'nav, footer:not(article footer), aside, form, button, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], .no-affo, [data-affo-guard], .post-header, .main-menu, [class*="topBar"], ' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR;
+  var TMI_PRUNED_SUBTREE_SELECTOR = 'nav, footer:not(article footer), aside, form, button, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], .no-affo, [data-affo-guard], .post-header, .main-menu, [class*="topBar"], ' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ', ' + AFFO_SPECIAL_TEXT;
   var TMI_CHATGPT_PRUNED_SUBTREE_SELECTOR = TMI_PRUNED_SUBTREE_SELECTOR.replace('footer:not(article footer)', 'footer');
 
   function getTmiPrunedSubtreeSelector() {
@@ -1157,7 +1149,7 @@
     styleEl.id = SUBSTACK_ROULETTE_DIMMING_STYLE_ID;
     styleEl.textContent = getSubstackRouletteDimmingCss();
     document.head.appendChild(styleEl);
-    ensureNonAggressiveStyleOrderChaser();
+    ensureStyleOrderChaser();
   }
 
   function scheduleSubstackRouletteDimming() {
@@ -1259,7 +1251,7 @@
   var CHATGPT_UI_SELECTOR = 'header, [role="toolbar"], [role="button"], [contenteditable]:not([contenteditable="false"]), [role="textbox"], input, select, textarea, label, [role="dialog"], [aria-modal="true"]';
   var CHATGPT_UI_EXCLUDE = ':not(:is(' + CHATGPT_UI_SELECTOR + ')):not(:is(' + CHATGPT_UI_SELECTOR + ') *)';
   var BODY_EXCLUDED_BRANCHES = [
-    'button', '[role="dialog"]', '[data-affo-guard]', 'pre', 'code', 'kbd', 'samp', 'tt',
+    HEADING_SELECTOR, AFFO_SPECIAL_TEXT, 'button', '[role="dialog"]', '[data-affo-guard]', 'pre', 'code', 'kbd', 'samp', 'tt',
     'nav', 'footer', 'aside', 'form', '[role="navigation"]', '[role="banner"]',
     '[role="contentinfo"]', '[role="complementary"]', ':is(' + SUBSTACK_BUTTON_EXCLUDE_SELECTOR + ')'
   ];
@@ -1270,7 +1262,7 @@
     return isXCom && shouldUseInlineApply();
   }
   function getBodyExcludeSelector() {
-    return ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.no-affo)' + BODY_BRANCH_EXCLUDE +
+    return ':not(.no-affo)' + BODY_BRANCH_EXCLUDE +
       getPostHeaderExcludeSelector() + getCommentExcludeSelector() + getArticleDeckExcludeSelector() + DROP_CAP_EXCLUDE;
   }
 
@@ -1335,7 +1327,7 @@
   }
 
   function getBodyFontSizeScaleExtraSelector() {
-    var guard = ':not(.no-affo):not([data-affo-guard]):not([data-affo-guard] *)' + getCommentExcludeSelector() + DROP_CAP_EXCLUDE;
+    var guard = ':not(.no-affo):not([data-affo-guard]):not([data-affo-guard] *)' + getCommentExcludeSelector() + DROP_CAP_EXCLUDE + AFFO_SPECIAL_EXCLUDE;
     if (isChatGpt) {
       return 'body ' + CHATGPT_CONTENT_ROOT_SELECTOR + ' :is(h1, h2, h3, h4, h5, h6)' + guard + CHATGPT_UI_EXCLUDE;
     }
@@ -1512,6 +1504,7 @@
     var priorityAttr = getFontSizeScaleAttr(fontType, 'original-inline-priority');
     // A normal inline size still loses to a layered important declaration.
     var priority = 'important';
+    var pendingSizes = new WeakSet();
     var count = 0;
 
     try {
@@ -1529,7 +1522,9 @@
           // size of a text-owning ancestor. In that case no direct write is
           // needed; scaling it again would compound the percentage.
           var scaledAncestor = el.parentElement && el.parentElement.closest('[' + scaledAttr + ']');
-          if (scaledAncestor) {
+          // A marker added in this read pass still has its original size.
+          // Equal publisher sizes on a parent and child need separate writes.
+          if (scaledAncestor && !pendingSizes.has(scaledAncestor)) {
             var ancestorSize = parseFloat(window.getComputedStyle(scaledAncestor).getPropertyValue('font-size'));
             if (isFinite(ancestorSize) && Math.abs(ancestorSize - originalSize) < 0.05) continue;
           }
@@ -1539,6 +1534,7 @@
           el.setAttribute(computedAttr, String(originalSize));
           el.setAttribute(inlineAttr, originalInline || '__AFFO_EMPTY__');
           el.setAttribute(priorityAttr, originalPriority || '');
+          pendingSizes.add(el);
           el.setAttribute(scaledAttr, 'true');
         }
       }
@@ -1884,7 +1880,7 @@
       }
       await applyInlineBody(cfg, roots, false);
     }
-    await applyTmiProtectionBatch(groups, roots);
+    await applyTmiProtectionBatch(groups);
   }
 
   function getMutationTmiTypes() {
@@ -2171,9 +2167,9 @@
     return false;
   }
 
-  function applyTmiProtectionToElements(elements, cfg, fontType, repairOnly, headingRoots, roots) {
+  function applyTmiProtectionToElements(elements, cfg, fontType, repairOnly, roots) {
     var group = { elements: elements, roots: roots, cfg: cfg, fontType: fontType, repairOnly: repairOnly };
-    return applyTmiProtectionBatch([group], headingRoots).then(function () { return group.applied || 0; });
+    return applyTmiProtectionBatch([group]).then(function () { return group.applied || 0; });
   }
 
   function inlineGroupIsCurrent(group) {
@@ -2182,16 +2178,15 @@
 
   // Ready callers share the next queued batch. Once reading starts, new work
   // gets its own batch; no application waits for a different font to load.
-  function applyTmiProtectionBatch(groups, headingRoots) {
+  function applyTmiProtectionBatch(groups) {
     if (!groups.length) return Promise.resolve();
     var batch = pendingTmiProtectionBatch;
     if (!batch) {
-      batch = { groups: [], headingRoots: new Set(), promise: null };
+      batch = { groups: [], promise: null };
       pendingTmiProtectionBatch = batch;
       batch.promise = queueInlineWork(tmiProtectionBatchSteps(batch), null, null, true);
     }
     groups.forEach(function (group) { batch.groups.push(group); });
-    (headingRoots || []).forEach(function (root) { batch.headingRoots.add(root); });
     return batch.promise;
   }
 
@@ -2296,10 +2291,6 @@
         yield;
       }
     }
-    // One heading pass per batch, after all typography writes and before scaling.
-    yield* resetHeadingTypographySteps(batch.headingRoots, function () {
-      return batch.groups.some(inlineGroupIsCurrent);
-    });
   }
 
   function prepareInlineProtection(propsObj, effectiveWeight) {
@@ -2342,32 +2333,6 @@
     applyAffoProtection(el, finalProps, entries, records);
   }
 
-  function* resetHeadingTypographySteps(roots, isCurrent) {
-    var seen = new Set();
-    for (var root of roots) {
-      if (!isCurrent()) return;
-      if (!root || !root.querySelectorAll || !root.isConnected) continue;
-      var headings = root.querySelectorAll('h1, h2, h3, h4, h5, h6, h1 *, h2 *, h3 *, h4 *, h5 *, h6 *');
-      for (var heading of headings) {
-        if (!isCurrent()) return;
-        if (seen.has(heading)) continue;
-        seen.add(heading);
-        // Only headings inside a replaced text owner can inherit AFFO's
-        // typography. Reverting unrelated headings erases their site font.
-        if (heading.isConnected && root.contains(heading) && heading.closest('[data-affo-protected]') &&
-            !heading.closest('[data-affo-guard], .no-affo')) {
-          setAttributeIfChanged(heading, 'data-affo-heading-reset', 'true');
-          setImportantStyleIfChanged(heading, 'font-family', 'revert');
-          setImportantStyleIfChanged(heading, 'font-weight', 'revert');
-          setImportantStyleIfChanged(heading, 'font-stretch', 'revert');
-          setImportantStyleIfChanged(heading, 'font-style', 'revert');
-          setImportantStyleIfChanged(heading, 'font-variation-settings', 'normal');
-        }
-        yield;
-      }
-    }
-  }
-
   function hasAffoStyleNodes() {
     try {
       return !!(document.head && (
@@ -2383,17 +2348,17 @@
     }
   }
 
-  function maybeStopNonAggressiveStyleOrderChaser() {
+  function maybeStopStyleOrderChaser() {
     if (!styleOrderChaserObserver) return;
     if (hasAffoStyleNodes()) return;
     try { styleOrderChaserObserver.disconnect(); } catch (_) { }
     styleOrderChaserObserver = null;
     styleOrderChaserMoving = false;
-    debugLog('[AFFO Content] Stopped non-aggressive style-order chaser');
+    debugLog('[AFFO Content] Stopped style-order chaser');
   }
 
   function moveAffoStylesToEnd() {
-    if (shouldUseAggressive() || shouldUseInlineApply()) return;
+    if (shouldUseInlineApply()) return;
     if (styleOrderChaserMoving) return;
     var head = document.head;
     if (!head) return;
@@ -2411,7 +2376,7 @@
     } catch (_) { }
 
     if (nodes.length === 0) {
-      maybeStopNonAggressiveStyleOrderChaser();
+      maybeStopStyleOrderChaser();
       return;
     }
 
@@ -2438,8 +2403,8 @@
     }
   }
 
-  function ensureNonAggressiveStyleOrderChaser() {
-    if (shouldUseAggressive() || shouldUseInlineApply()) return;
+  function ensureStyleOrderChaser() {
+    if (shouldUseInlineApply()) return;
     if (!document.head) return;
     if (styleOrderChaserObserver) {
       moveAffoStylesToEnd();
@@ -2448,7 +2413,7 @@
 
     styleOrderChaserObserver = new MutationObserver(function (muts) {
       if (styleOrderChaserMoving) return;
-      if (shouldUseAggressive() || shouldUseInlineApply()) return;
+      if (shouldUseInlineApply()) return;
 
       var sawStyleOrLink = muts.some(function (m) {
         return Array.prototype.some.call(m.addedNodes || [], function (n) {
@@ -2464,7 +2429,7 @@
     registerSpaHandler(moveAffoStylesToEnd);
     registerFocusHandler(moveAffoStylesToEnd);
 
-    debugLog('[AFFO Content] Started non-aggressive style-order chaser');
+    debugLog('[AFFO Content] Started style-order chaser');
     moveAffoStylesToEnd();
   }
 
@@ -2567,7 +2532,7 @@
         ensureSharedInlineObserver();
         await applyInlineBody(inlineConfig, null, false);
       } else if (fontType === 'serif' || fontType === 'sans' || fontType === 'mono') {
-        var applied = await applyTmiProtectionToElements(null, inlineConfig, fontType, false, [document.body], [document.body]);
+        var applied = await applyTmiProtectionToElements(null, inlineConfig, fontType, false, [document.body]);
         if (inlineConfigs[fontType] !== inlineConfig) return false;
         elementLog('Applied inline styles to ' + applied + ' ' + fontType + ' elements');
       }
@@ -2725,7 +2690,7 @@
         groups.push({ roots: [document.body], cfg: cfg, fontType: ft, repairOnly: true });
       }
     }
-    await applyTmiProtectionBatch(groups, [document.body]);
+    await applyTmiProtectionBatch(groups);
     for (var group of groups) {
       if (!inlineGroupIsCurrent(group)) continue;
       if (!group.candidates && !usesHybridInlineTmiSelectors()) tmiTypesToRewalk.push({ cfg: group.cfg, fontType: group.fontType });
@@ -2742,7 +2707,7 @@
       groups = tmiTypesToRewalk.filter(inlineGroupIsCurrent).map(function (owner) {
         return { roots: [document.body], cfg: owner.cfg, fontType: owner.fontType, repairOnly: true };
       });
-      await applyTmiProtectionBatch(groups, [document.body]);
+      await applyTmiProtectionBatch(groups);
       for (group of groups) await applyInlineFontSizeScale(group.cfg, group.fontType, null, group.scaleVerification);
     }
     if (applications.length) {
@@ -2963,15 +2928,17 @@
   // insertions still need the complete CSS string for exact removal.
   function buildPanelRules(fontConfig, fontType) {
     var rules = [];
-    var imp = shouldUseAggressive() ? ' !important' : '';
-    var proseSelector = ':where(p,li,blockquote)';
+    // Preserve independently styled runs. Percentage sizing adds inline font-size,
+    // so checking for a style attribute alone would disable priority after scaling.
+    var inheritedFamily = ':not([style*="font-family" i],[style*="font:" i])';
+    var proseSelector = fontType === 'body'
+      ? ':where(p,li,blockquote,:is(p,li,blockquote) :is(span,a,u)' + inheritedFamily + ')'
+      : ':where(p,li,blockquote,' + inheritedFamily + ')';
     function add(selector, declarations) {
-      rules.push({ selector, declarations, layered: !!imp });
+      rules.push({ selector, declarations, layered: false });
     }
-    // Only direct prose targets need early-layer priority in normal mode.
-    // Aggressive rules already cover them with important declarations.
     function addProse(selector, props) {
-      if (imp || !props.length) return;
+      if (!props.length) return;
       rules.push({ selector, declarations: props.join(' !important; ') + ' !important', layered: true });
     }
 
@@ -2990,18 +2957,18 @@
 
       var cssProps = [];
       if (fontConfig.fontName && fontConfig.fontName !== 'undefined') {
-        cssProps.push('font-family: "' + fontConfig.fontName + '", serif' + imp);
+        cssProps.push('font-family: "' + fontConfig.fontName + '", serif');
       }
-      if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) cssProps.push('font-size: ' + fontConfig.fontSize + 'px' + imp);
-      if (fontConfig.lineHeight) cssProps.push('line-height: ' + fontConfig.lineHeight + imp);
-      if (fontConfig.fontOpticalSizing) cssProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing + imp);
-      if (fontConfig.letterSpacing != null) cssProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em' + imp);
+      if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) cssProps.push('font-size: ' + fontConfig.fontSize + 'px');
+      if (fontConfig.lineHeight) cssProps.push('line-height: ' + fontConfig.lineHeight);
+      if (fontConfig.fontOpticalSizing) cssProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing);
+      if (fontConfig.letterSpacing != null) cssProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em');
       // Registered axes → high-level CSS properties
-      if (effectiveWdth !== null) cssProps.push('font-stretch: ' + effectiveWdth + '%' + imp);
-      if (requestedStyle !== null) cssProps.push('font-style: ' + requestedStyle + imp);
+      if (effectiveWdth !== null) cssProps.push('font-stretch: ' + effectiveWdth + '%');
+      if (requestedStyle !== null) cssProps.push('font-style: ' + requestedStyle);
       // All axes in font-variation-settings (bypasses @font-face descriptor clamping)
       if (customAxes.length > 0) {
-        cssProps.push('font-variation-settings: ' + customAxes.join(', ') + imp);
+        cssProps.push('font-variation-settings: ' + customAxes.join(', '));
       }
       if (cssProps.length > 0) {
         addProse(bodySelector + proseSelector, cssProps);
@@ -3009,20 +2976,20 @@
       }
       if (fontConfig.fontColor) {
         addProse(colorSelector + proseSelector, ['color: ' + fontConfig.fontColor]);
-        add(colorSelector, 'color: ' + fontConfig.fontColor + imp);
+        add(colorSelector, 'color: ' + fontConfig.fontColor);
       }
 
       if (effectiveWeight) {
         addProse(weightTarget + proseSelector, ['font-weight: ' + effectiveWeight]);
-        var weightRule = 'font-weight: ' + effectiveWeight + imp;
+        var weightRule = 'font-weight: ' + effectiveWeight;
         if (customAxes.length > 0) {
-          weightRule += '; font-variation-settings: ' + customAxes.join(', ') + imp;
+          weightRule += '; font-variation-settings: ' + customAxes.join(', ');
         }
         add(weightSelector, weightRule);
         // Bold override — font-weight only; stretch/style inherit from parent
-        var boldRule = 'font-weight: 700' + imp;
+        var boldRule = 'font-weight: 700';
         if (boldAxes.length > 0) {
-          boldRule += '; font-variation-settings: ' + boldAxes.join(', ') + imp;
+          boldRule += '; font-variation-settings: ' + boldAxes.join(', ');
         }
         add(joinDropCapExcludedSelectors([
           getBodySemanticSelector('strong'),
@@ -3037,17 +3004,17 @@
       // Comprehensive rule for non-bold marked elements
       var nonBoldProps = [];
       if (fontConfig.fontName && fontConfig.fontName !== 'undefined') {
-        nonBoldProps.push('font-family: "' + fontConfig.fontName + '", ' + generic + imp);
+        nonBoldProps.push('font-family: "' + fontConfig.fontName + '", ' + generic);
       }
       if (effectiveWeight) {
-        nonBoldProps.push('font-weight: ' + effectiveWeight + imp);
+        nonBoldProps.push('font-weight: ' + effectiveWeight);
       }
       // Registered axes → high-level CSS properties
-      if (effectiveWdth !== null) nonBoldProps.push('font-stretch: ' + effectiveWdth + '%' + imp);
-      if (requestedStyle !== null) nonBoldProps.push('font-style: ' + requestedStyle + imp);
+      if (effectiveWdth !== null) nonBoldProps.push('font-stretch: ' + effectiveWdth + '%');
+      if (requestedStyle !== null) nonBoldProps.push('font-style: ' + requestedStyle);
       // All axes in font-variation-settings (bypasses @font-face descriptor clamping)
       if (customAxes.length > 0) {
-        nonBoldProps.push('font-variation-settings: ' + customAxes.join(', ') + imp);
+        nonBoldProps.push('font-variation-settings: ' + customAxes.join(', '));
       }
       if (nonBoldProps.length > 0) {
         addProse(prose + ':not([data-affo-was-bold="true"])', nonBoldProps);
@@ -3058,11 +3025,11 @@
       if ((fontConfig.fontName && fontConfig.fontName !== 'undefined') || effectiveWeight) {
         var boldProps = [];
         if (fontConfig.fontName && fontConfig.fontName !== 'undefined') {
-          boldProps.push('font-family: "' + fontConfig.fontName + '", ' + generic + imp);
+          boldProps.push('font-family: "' + fontConfig.fontName + '", ' + generic);
         }
-        boldProps.push('font-weight: 700' + imp);
+        boldProps.push('font-weight: 700');
         if (boldAxes.length > 0) {
-          boldProps.push('font-variation-settings: ' + boldAxes.join(', ') + imp);
+          boldProps.push('font-variation-settings: ' + boldAxes.join(', '));
         }
         var tmiBoldSelector = joinTmiTextExcludedSelectors([
           '[data-affo-font-type="' + fontType + '"][data-affo-was-bold="true"]'
@@ -3071,21 +3038,20 @@
         add(tmiBoldSelector, boldProps.join('; '));
       }
 
-      add(HEADING_SELECTOR + '[data-affo-font-type="' + fontType + '"], ' + HEADING_SELECTOR + ' [data-affo-font-type="' + fontType + '"], [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ', [data-affo-font-type="' + fontType + '"] ' + HEADING_SELECTOR + ' *', 'font-family: revert' + imp + '; font-weight: revert' + imp + '; font-stretch: revert' + imp + '; font-style: revert' + imp + '; font-variation-settings: normal' + imp);
-
       // Other properties apply to body text elements
       var otherProps = [];
-      if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) otherProps.push('font-size: ' + fontConfig.fontSize + 'px' + imp);
-      if (fontConfig.lineHeight) otherProps.push('line-height: ' + fontConfig.lineHeight + imp);
-      if (fontConfig.fontOpticalSizing) otherProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing + imp);
-      if (fontConfig.letterSpacing != null) otherProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em' + imp);
+      if (!hasFontSizeScale(fontConfig) && fontConfig.fontSize) otherProps.push('font-size: ' + fontConfig.fontSize + 'px');
+      if (fontConfig.lineHeight) otherProps.push('line-height: ' + fontConfig.lineHeight);
+      if (fontConfig.fontOpticalSizing) otherProps.push('font-optical-sizing: ' + fontConfig.fontOpticalSizing);
+      if (fontConfig.letterSpacing != null) otherProps.push('letter-spacing: ' + fontConfig.letterSpacing + 'em');
       if (otherProps.length > 0) {
-        addProse(prose, otherProps);
+        // Keep sizing within the same text tags used for percentage scaling.
+        addProse(prose + ':where(div,blockquote,p,span,a:not(.footnote-anchor),em,i,td,th,li)', otherProps);
         add(getThirdManInTextSelector(fontType), otherProps.join('; '));
       }
       if (fontConfig.fontColor) {
-        addProse(appendAnchorColorExclude(prose), ['color: ' + fontConfig.fontColor]);
-        add(getThirdManInColorSelector(fontType), 'color: ' + fontConfig.fontColor + imp);
+        addProse(appendAnchorColorExclude(prose + ':where(div,blockquote,p,span,em,i,td,th,li)'), ['color: ' + fontConfig.fontColor]);
+        add(getThirdManInColorSelector(fontType), 'color: ' + fontConfig.fontColor);
       }
     }
 
@@ -3117,7 +3083,7 @@
   }
 
   function addHybridGuard(sel) {
-    return ':is(' + sel + ')' + HYBRID_GUARD;
+    return ':is(' + sel + ')' + HYBRID_GUARD + AFFO_SPECIAL_EXCLUDE;
   }
 
   var hybridSelectors = isXCom ? {
@@ -3177,6 +3143,7 @@
   }
 
   function clearAppliedFamilies() {
+    globalThis.AFFOTextProtection.setActive('panels', false);
     appliedFamilies.clear();
     scheduleFontCleanup();
   }
@@ -3310,7 +3277,7 @@
     return loadingPromise;
   }
 
-  globalThis.AFFOLineChange.connect({ loadFont, scheduleFontCleanup, buildInlineFontProperties, shouldUseInlineApply, shouldUseAggressive });
+  globalThis.AFFOLineChange.connect({ loadFont, scheduleFontCleanup, buildInlineFontProperties, shouldUseInlineApply });
 
   var configuredFontReadyPromises = {};
   var preparedFontSwapAnchors = {};
@@ -3430,6 +3397,7 @@
   }
 
   function capturePreparedFontSwapAnchor(fontType) {
+    globalThis.AFFOTextProtection.prepare();
     var snapshot = AFFOFontSwapUtils.captureViewportAnchor(document, window);
     preparedFontSwapAnchors[fontType] = {
       snapshot: snapshot,
@@ -5227,7 +5195,7 @@
       document.head.appendChild(node);
     }
     panelStyles.set(node, { sheet: node.sheet, config, rules });
-    ensureNonAggressiveStyleOrderChaser();
+    ensureStyleOrderChaser();
   }
 
   function panelIsCurrent(entry, type, config) {
@@ -5348,6 +5316,7 @@
         if (options && options.storageEdit && panelIsCurrent(entry, fontType, config)) return;
         changed[fontType] = config;
       });
+      globalThis.AFFOTextProtection.setActive('panels', ['body', 'serif', 'sans', 'mono'].some(type => hasMeaningfulFontConfig(entry[type])));
       var walker = createTmiWalkerPromiseForEntry(changed);
       Object.keys(changed).forEach(function (fontType) {
         var config = changed[fontType];
@@ -5433,7 +5402,7 @@
           // Clean up all stale styles if no entry exists
           ['a-font-face-off-style-body', 'a-font-face-off-style-serif', 'a-font-face-off-style-sans', 'a-font-face-off-style-mono'].forEach(function (id) { try { var n = document.getElementById(id); if (n) n.remove(); } catch (e) { } });
           removeSubstackRouletteEnhancements();
-          maybeStopNonAggressiveStyleOrderChaser();
+          maybeStopStyleOrderChaser();
         }
 
         if (getIsSubstack() && substackRouletteEnabled && substackRouletteLineChangeEnabled) {
@@ -5586,12 +5555,11 @@
       if (value[0]) el.style.setProperty(prop, value[0], value[1]);
       else el.style.removeProperty(prop);
     });
-    el.removeAttribute('data-affo-heading-reset');
     delete el.__affoOriginalInline;
   }
 
   function restoreProtectedInlineStyles() {
-    document.querySelectorAll('[data-affo-protected], [data-affo-color], [data-affo-heading-reset]').forEach(restoreProtectedInlineElement);
+    document.querySelectorAll('[data-affo-protected], [data-affo-color]').forEach(restoreProtectedInlineElement);
   }
 
   async function refreshPathScope() {
@@ -5689,7 +5657,7 @@
                     resetWalkerStateForEntry({ serif: true, sans: true });
                     pendingSubstackRoulette();
                   } else {
-                    maybeStopNonAggressiveStyleOrderChaser();
+                    maybeStopStyleOrderChaser();
                   }
                   return;
                 }
@@ -5821,7 +5789,7 @@
             restoreProtectedInlineStyles();
           }
           debugLog(`[AFFO Content] No entry found - all fonts should be removed`);
-          maybeStopNonAggressiveStyleOrderChaser();
+          maybeStopStyleOrderChaser();
         }
       } catch (e) {
         console.error(`[AFFO Content] Error in storage change handler:`, e);
@@ -5949,7 +5917,7 @@
             }
           } catch (e) { }
 
-          maybeStopNonAggressiveStyleOrderChaser();
+          maybeStopStyleOrderChaser();
 
           // Remove any Third Man In data attributes
           try {

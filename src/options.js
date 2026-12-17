@@ -213,7 +213,6 @@
   const DEFAULT_PRESERVED = ['Font Awesome 5 Free', 'Font Awesome 5 Brands', 'Font Awesome 6 Free', 'Font Awesome 6 Brands', 'FontAwesome', 'Material Icons', 'Material Icons Outlined', 'Material Icons Round', 'Material Icons Sharp', 'Material Symbols Outlined', 'Material Symbols Rounded', 'Material Symbols Sharp', 'bootstrap-icons', 'remixicon', 'icomoon'];
   const DEFAULT_FFONLY = ['x.com'];
   const DEFAULT_INLINE = [];
-  const DEFAULT_AGGRESSIVE = ['www.thedeepview.com'];
   const DEFAULT_WAITFORIT = [];
   const DEFAULT_APPLY_AFTER_PARSING = [];
   const DEFAULT_IGNORE_COMMENTS = [];
@@ -1588,7 +1587,6 @@
         'affoPreservedFonts',
         'affoFontFaceOnlyDomains',
         'affoInlineApplyDomains',
-        'affoAggressiveDomains',
         'affoWaitForItDomains',
         'affoApplyAfterParsingDomains',
         'affoIgnoreCommentsDomains',
@@ -1624,8 +1622,6 @@
       const inline = Array.isArray(data.affoInlineApplyDomains) ? data.affoInlineApplyDomains : DEFAULT_INLINE.slice();
       document.getElementById('inline-domains').value = toTextarea(inline);
       document.getElementById('font-path-scopes').value = Object.keys(data.affoApplyMap || {}).filter(key => key.includes('/')).sort().join('\n');
-      const aggressive = Array.isArray(data.affoAggressiveDomains) ? data.affoAggressiveDomains : DEFAULT_AGGRESSIVE.slice();
-      document.getElementById('aggressive-domains').value = toTextarea(aggressive);
       document.getElementById('apply-after-parsing-domains').value = toTextarea(Array.isArray(data.affoApplyAfterParsingDomains) ? data.affoApplyAfterParsingDomains : DEFAULT_APPLY_AFTER_PARSING);
       const waitforit = Array.isArray(data.affoWaitForItDomains) ? data.affoWaitForItDomains : DEFAULT_WAITFORIT.slice();
       document.getElementById('waitforit-domains').value = toTextarea(waitforit);
@@ -1797,23 +1793,6 @@
     } catch (error) {
       status.textContent = error.message;
     }
-  }
-
-  async function saveAggressive(){
-    try {
-      const raw = document.getElementById('aggressive-domains').value;
-      const list = fromTextarea(raw);
-      await browser.storage.local.set({ affoAggressiveDomains: list });
-      const s = document.getElementById('status-aggressive'); s.textContent = 'Saved'; setTimeout(() => { s.textContent = ''; }, 1500);
-    } catch (e) {}
-  }
-
-  async function resetAggressive(){
-    try {
-      await browser.storage.local.set({ affoAggressiveDomains: DEFAULT_AGGRESSIVE.slice() });
-      document.getElementById('aggressive-domains').value = toTextarea(DEFAULT_AGGRESSIVE);
-      const s = document.getElementById('status-aggressive'); s.textContent = 'Reset'; setTimeout(() => { s.textContent = ''; }, 1500);
-    } catch (e) {}
   }
 
   async function saveApplyAfterParsingList(list, status) {
@@ -2060,7 +2039,6 @@
       document.getElementById('preserved-fonts').value = toTextarea(DEFAULT_PRESERVED);
       document.getElementById('ff-only-domains').value = toTextarea(DEFAULT_FFONLY);
       document.getElementById('inline-domains').value = toTextarea(DEFAULT_INLINE);
-      document.getElementById('aggressive-domains').value = toTextarea(DEFAULT_AGGRESSIVE);
       document.getElementById('apply-after-parsing-domains').value = toTextarea(DEFAULT_APPLY_AFTER_PARSING);
       document.getElementById('waitforit-domains').value = toTextarea(DEFAULT_WAITFORIT);
       document.getElementById('ignore-comments-domains').value = toTextarea(DEFAULT_IGNORE_COMMENTS);
@@ -2161,8 +2139,6 @@
     document.getElementById('save-inline').addEventListener('click', saveInline);
     document.getElementById('reset-inline').addEventListener('click', resetInline);
     document.getElementById('save-font-path-scopes').addEventListener('click', saveFontPathScopes);
-    document.getElementById('save-aggressive').addEventListener('click', saveAggressive);
-    document.getElementById('reset-aggressive').addEventListener('click', resetAggressive);
     document.getElementById('save-apply-after-parsing').addEventListener('click', saveApplyAfterParsing);
     document.getElementById('reset-apply-after-parsing').addEventListener('click', resetApplyAfterParsing);
     document.getElementById('save-waitforit').addEventListener('click', saveWaitForIt);

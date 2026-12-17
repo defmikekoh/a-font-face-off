@@ -843,7 +843,7 @@ async function reapplyThirdManInCSS(fontType, fontConfig) {
         }
 
         // Then generate and apply CSS
-        const cssCode = generateThirdManInCSS(fontType, fontConfig, shouldUseAggressive(window.currentTabHostname));
+        const cssCode = generateThirdManInCSS(fontType, fontConfig);
         if (cssCode) {
             affoDebugLog(`reapplyThirdManInCSS: Generated CSS for ${fontType}:`, cssCode);
             await insertCSSInTargetTab({ css: cssCode });
@@ -2469,23 +2469,6 @@ function shouldUseInlineApply(origin) {
     return AFFOPopupPanelUtils.shouldContentOwnPageApply(origin && origin.split('/')[0], inlineApplyDomains);
 }
 
-// Domain detection for aggressive override domains
-let aggressiveDomains = ['www.thedeepview.com']; // Will be loaded from storage
-
-// Load aggressive domains from storage
-try {
-    browser.storage.local.get('affoAggressiveDomains').then(function(data) {
-        if (Array.isArray(data.affoAggressiveDomains)) {
-            aggressiveDomains = data.affoAggressiveDomains;
-            affoDebugLog('[AFFO Popup] Loaded aggressive domains:', aggressiveDomains);
-        }
-    }).catch(function() {});
-} catch (e) {}
-
-function shouldUseAggressive(origin) {
-    return aggressiveDomains.includes(origin && origin.split('/')[0]);
-}
-
 let ignoreCommentsDomains = []; // Will be loaded from storage
 
 try {
@@ -2552,15 +2535,14 @@ async function applyFontToPage(position, config) {
             return true;
         } else {
             // Apply CSS using consolidated insertCSS approach for standard domains
-            const aggressive = shouldUseAggressive(origin);
             const ignoreComments = shouldIgnoreComments(origin);
             let css;
             if (position === 'body') {
                 // Use Body Contact CSS generation
-                css = generateBodyContactCSS(payload, aggressive, ignoreComments, origin.split('/')[0]);
+                css = generateBodyContactCSS(payload, ignoreComments, origin.split('/')[0]);
             } else {
                 // Use existing generateBodyCSS for face-off mode
-                css = generateBodyCSS(payload, aggressive, ignoreComments, origin.split('/')[0]);
+                css = generateBodyCSS(payload, ignoreComments, origin.split('/')[0]);
             }
 
             if (css) {
@@ -2681,7 +2663,7 @@ async function applyThirdManInFont(fontType, config) {
             try {
                 await runElementWalkerInTargetTab(fontType);
                 const css = payload
-                    ? generateThirdManInCSS(fontType, payload, shouldUseAggressive(origin))
+                    ? generateThirdManInCSS(fontType, payload)
                     : '';
                 if (css) {
                     affoDebugLog(`applyThirdManInFont: Generated CSS for ${fontType}:`, css);
@@ -5103,7 +5085,7 @@ function applyAllThirdManInFonts() {
                             affoDebugLog(`applyAllThirdManInFonts: ${job.type} walker marked ${result[0]} elements`);
 
                             // Use the payload that was already built earlier
-                            const css = generateThirdManInCSS(job.type, payload, shouldUseAggressive(origin));
+                            const css = generateThirdManInCSS(job.type, payload);
                             if (css) {
                                 affoDebugLog(`applyAllThirdManInFonts: Generated CSS for ${job.type}:`, css);
                                 affoDebugLog(`applyAllThirdManInFonts: Payload for ${job.type}:`, payload);

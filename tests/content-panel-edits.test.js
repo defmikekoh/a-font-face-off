@@ -37,6 +37,7 @@ test('storage edits filter the walker and apply work, while forced refreshes sti
     const calls = [];
     const context = vm.createContext({
         lastReappliedEntry: null,
+        AFFOTextProtection: { setActive() {} },
         appliedFamilies: new Map(),
         scheduleFontCleanup() {},
         shouldSkipDuplicateEntryReapply: () => false,
@@ -85,7 +86,7 @@ test('compatible edits update only changed declaration blocks and retain importa
     const context = vm.createContext({
         document: { getElementById: () => node },
         panelStyles: new WeakMap(),
-        ensureNonAggressiveStyleOrderChaser() {},
+        ensureStyleOrderChaser() {},
         shouldUseInlineApply: () => false,
         hasFontSizeScale: () => false,
         isResolvedSrouletteCssTarget: entry => !!entry.roulette,

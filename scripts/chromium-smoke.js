@@ -81,7 +81,7 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         assert.equal(manifest.manifest_version, 3);
         assert.ok(manifest.background.service_worker);
         const tabId = await popup.evaluate(`browser.tabs.query({}).then(tabs => tabs.find(tab => tab.url === 'https://example.com/').id)`);
-        await popup.evaluate(`window.sourceTabId=${tabId}; window.currentTabHostname='example.com'; browser.storage.local.set({affoApplyMap:{},affoAggressiveDomains:[],affoBlockJavaScriptDomains:['blocked.example']})`);
+        await popup.evaluate(`window.sourceTabId=${tabId}; window.currentTabHostname='example.com'; browser.storage.local.set({affoApplyMap:{},affoBlockJavaScriptDomains:['blocked.example']})`);
         await page.send('Page.reload', {ignoreCache:true});
         await until(() => popup.evaluate(`browser.tabs.sendMessage(${tabId}, {type:'affoGetPageInfo'}, {frameId:0})
             .then(info => info?.ok && info.href === 'https://example.com/', () => false)`), 'content script');
@@ -193,7 +193,7 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         const css = await popup.evaluate('appliedCssActive.body');
         assert.match(css, /font-family: "Lora";/);
         assert.doesNotMatch(css, /font-family: "Lora" !important/);
-        record('Body Apply with remote font and aggressive mode off', body);
+        record('Body Apply with remote font', body);
 
         if (desktop) {
             await popup.evaluate("document.getElementById('reset-body').click()");
@@ -215,7 +215,7 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
             document.body.appendChild(article);
         })()`);
         // Inherited site families classify each paragraph without an inline
-        // declaration that would legitimately outrank non-aggressive CSS.
+        // declaration that would legitimately outrank ordinary CSS.
         for (const [type, font] of [['serif','Lora'],['sans','Inter'],['mono','Roboto Mono']]) {
             const result = await popup.evaluate(`applyThirdManInFont(${JSON.stringify(type)},{fontName:${JSON.stringify(font)},variableAxes:{}})`);
             assert.equal(result, true, `${type} Apply`);
@@ -225,7 +225,7 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         const tmi = await page.evaluate(`Array.from(document.querySelectorAll('#affo-mv3-fixture p')).map(p=>({id:p.id,type:p.dataset.affoFontType,font:getComputedStyle(p).fontFamily}))`);
         assert.equal(tmi.length,3);
         for (const [index,font] of ['Lora','Inter','Roboto Mono'].entries()) assert.ok(tmi[index].font.includes(font), JSON.stringify(tmi));
-        record('TMI three-target Apply with aggressive mode off', { tmi });
+        record('TMI three-target Apply', { tmi });
 
         const workerTarget = await until(async () => (await targets()).find(target => target.type === 'service_worker' && target.url.startsWith(`chrome-extension://${extensionId}/`)), 'service worker');
         const worker = await attach(workerTarget);

@@ -1259,11 +1259,30 @@ describe('WebDAV sync revision handling', () => {
         assert.equal(domainMetaPut.ifMatch, '"domains-meta-v2"');
     });
 
+    it('leaves retired aggressive preferences alone when syncing with older clients', async () => {
+        const list = 'aggressive-domains.json';
+        const meta = 'aggressive-domains-meta.json';
+        const harness = createWebDavHarness({
+            localSeed: { affoAggressiveDomains: ['local.example'] },
+            remoteFiles: {
+                'sync-manifest.json': { version: 1, lastSync: 200, items: {
+                    [list]: { modified: 200 }, [meta]: { modified: 200 }
+                } },
+                [list]: ['remote.example'],
+                [meta]: { version: 1, byOrigin: { 'remote.example': { modified: 200 } } }
+            }
+        });
+        assert.equal((await harness.runSync()).ok, true);
+        assert.deepEqual(harness.storageData.affoAggressiveDomains, ['local.example']);
+        assert.deepEqual(harness.remote.files[list], ['remote.example']);
+        assert.ok([...harness.calls.get, ...harness.calls.put].every(({ name }) => name !== list && name !== meta));
+    });
+
     it('uses the ETag read during domain-list merge instead of a stale local ETag', async () => {
         const harness = createWebDavHarness({
             localSeed: {
-                affoAggressiveDomains: ['local.example'],
-                affoAggressiveDomainsMeta: {
+                affoInlineApplyDomains: ['local.example'],
+                affoInlineApplyDomainsMeta: {
                     version: 1,
                     byOrigin: {
                         'local.example': { modified: 300 }
@@ -1272,8 +1291,8 @@ describe('WebDAV sync revision handling', () => {
                 affoSyncMeta: {
                     lastSync: 100,
                     items: {
-                        'aggressive-domains.json': { modified: 300, remoteRev: 'webdav-etag:"aggressive-v1"' },
-                        'aggressive-domains-meta.json': { modified: 300, remoteRev: 'webdav-etag:"aggressive-meta-v1"' }
+                        'inline-apply-domains.json': { modified: 300, remoteRev: 'webdav-etag:"inline-v1"' },
+                        'inline-apply-domains-meta.json': { modified: 300, remoteRev: 'webdav-etag:"inline-meta-v1"' }
                     }
                 },
             },
@@ -1282,12 +1301,12 @@ describe('WebDAV sync revision handling', () => {
                     version: 1,
                     lastSync: 200,
                     items: {
-                        'aggressive-domains.json': { modified: 200 },
-                        'aggressive-domains-meta.json': { modified: 200 }
+                        'inline-apply-domains.json': { modified: 200 },
+                        'inline-apply-domains-meta.json': { modified: 200 }
                     }
                 },
-                'aggressive-domains.json': ['remote.example'],
-                'aggressive-domains-meta.json': {
+                'inline-apply-domains.json': ['remote.example'],
+                'inline-apply-domains-meta.json': {
                     version: 1,
                     byOrigin: {
                         'remote.example': { modified: 200 }
@@ -1295,8 +1314,8 @@ describe('WebDAV sync revision handling', () => {
                 }
             },
             remoteEtags: {
-                'aggressive-domains.json': '"aggressive-v2"',
-                'aggressive-domains-meta.json': '"aggressive-meta-v2"',
+                'inline-apply-domains.json': '"inline-v2"',
+                'inline-apply-domains-meta.json': '"inline-meta-v2"',
                 'sync-manifest.json': '"manifest-v2"'
             }
         });
@@ -1304,15 +1323,15 @@ describe('WebDAV sync revision handling', () => {
         const result = await harness.runSync();
         assert.equal(result.ok, true);
 
-        const aggressivePut = harness.calls.put.find((call) => call.name === 'aggressive-domains.json');
-        assert.ok(aggressivePut, 'expected aggressive-domains.json to be pushed after merge');
-        assert.equal(aggressivePut.ifMatch, '"aggressive-v2"');
-        const pushedDomains = JSON.parse(aggressivePut.content);
+        const inlinePut = harness.calls.put.find((call) => call.name === 'inline-apply-domains.json');
+        assert.ok(inlinePut, 'expected inline-apply-domains.json to be pushed after merge');
+        assert.equal(inlinePut.ifMatch, '"inline-v2"');
+        const pushedDomains = JSON.parse(inlinePut.content);
         assert.deepEqual(pushedDomains, ['local.example', 'remote.example']);
 
-        const aggressiveMetaPut = harness.calls.put.find((call) => call.name === 'aggressive-domains-meta.json');
-        assert.ok(aggressiveMetaPut, 'expected aggressive-domains-meta.json to be pushed after merge');
-        assert.equal(aggressiveMetaPut.ifMatch, '"aggressive-meta-v2"');
+        const inlineMetaPut = harness.calls.put.find((call) => call.name === 'inline-apply-domains-meta.json');
+        assert.ok(inlineMetaPut, 'expected inline-apply-domains-meta.json to be pushed after merge');
+        assert.equal(inlineMetaPut.ifMatch, '"inline-meta-v2"');
     });
 
     it('does not send weak ETags with If-Match and bypasses the HTTP cache for DAV reads', async () => {
@@ -1997,23 +2016,23 @@ describe('WebDAV sync conflict recovery and concurrent local edits', () => {
     it('preserves map and list tombstones through push and a stale device merge', async () => {
         const meta = { version: 1, byOrigin: { 'gone.example': { modified: 100, deletedAt: 100 } } };
         const a = createWebDavHarness({
-            localSeed: { affoAggressiveDomains: [] },
+            localSeed: { affoInlineApplyDomains: [] },
             remoteFiles: { ...files(), 'domains.json': {}, 'domains-meta.json': meta,
-                'aggressive-domains.json': [], 'aggressive-domains-meta.json': meta },
+                'inline-apply-domains.json': [], 'inline-apply-domains-meta.json': meta },
         });
         assert.equal((await a.runSync({ mode: 'push' })).ok, true);
-        for (const key of ['domains-meta.json', 'aggressive-domains-meta.json']) {
+        for (const key of ['domains-meta.json', 'inline-apply-domains-meta.json']) {
             assert.deepEqual(a.remote.files[key], meta);
         }
         const stale = { version: 1, byOrigin: { 'gone.example': { modified: 50 } } };
         const b = createWebDavHarness({
             localSeed: { affoApplyMap: { 'gone.example': { body: { fontName: 'Old' } } },
-                affoApplyMapMeta: stale, affoAggressiveDomains: ['gone.example'], affoAggressiveDomainsMeta: stale },
+                affoApplyMapMeta: stale, affoInlineApplyDomains: ['gone.example'], affoInlineApplyDomainsMeta: stale },
             remoteFiles: a.remote.files, remoteEtags: a.remote.etags,
         });
         assert.equal((await b.runSync()).ok, true);
         assert.deepEqual(b.storageData.affoApplyMap, {});
-        assert.deepEqual(b.storageData.affoAggressiveDomains, []);
+        assert.deepEqual(b.storageData.affoInlineApplyDomains, []);
     });
 
     it('reports a missing advertised file without clearing local data or advancing lastSync', async () => {
@@ -2246,27 +2265,27 @@ describe('WebDAV sync conflict recovery and concurrent local edits', () => {
         let changed = false;
         const harness = createWebDavHarness({
             localSeed: {
-                affoAggressiveDomains: ['local.example'],
-                affoAggressiveDomainsMeta: { version: 1, byOrigin: { 'local.example': { modified: 300 } } },
+                affoInlineApplyDomains: ['local.example'],
+                affoInlineApplyDomainsMeta: { version: 1, byOrigin: { 'local.example': { modified: 300 } } },
             },
             remoteFiles: {
                 'sync-manifest.json': { items: {} },
-                'aggressive-domains.json': [],
-                'aggressive-domains-meta.json': { version: 1, byOrigin: {} },
+                'inline-apply-domains.json': [],
+                'inline-apply-domains-meta.json': { version: 1, byOrigin: {} },
             },
-            remoteEtags: { 'aggressive-domains.json': '"list-v1"', 'aggressive-domains-meta.json': '"meta-v1"' },
+            remoteEtags: { 'inline-apply-domains.json': '"list-v1"', 'inline-apply-domains-meta.json': '"meta-v1"' },
             onPut({ name, remote }) {
-                if (name !== 'aggressive-domains.json' || changed) return;
+                if (name !== 'inline-apply-domains.json' || changed) return;
                 changed = true;
                 remote.files[name] = ['remote.example'];
-                remote.files['aggressive-domains-meta.json'] = { version: 1, byOrigin: { 'remote.example': { modified: 400 } } };
+                remote.files['inline-apply-domains-meta.json'] = { version: 1, byOrigin: { 'remote.example': { modified: 400 } } };
                 remote.etags[name] = '"list-v2"';
-                remote.etags['aggressive-domains-meta.json'] = '"meta-v2"';
+                remote.etags['inline-apply-domains-meta.json'] = '"meta-v2"';
             },
         });
         assert.equal((await harness.runSync()).ok, true);
-        assert.deepEqual(harness.storageData.affoAggressiveDomains, ['local.example', 'remote.example']);
-        assert.deepEqual(harness.remote.files['aggressive-domains.json'], ['local.example', 'remote.example']);
+        assert.deepEqual(harness.storageData.affoInlineApplyDomains, ['local.example', 'remote.example']);
+        assert.deepEqual(harness.remote.files['inline-apply-domains.json'], ['local.example', 'remote.example']);
         assert.equal(failures(harness).length, 0);
     });
 

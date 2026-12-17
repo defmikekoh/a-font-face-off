@@ -1,6 +1,137 @@
 [
   {
     "title": "For AI builders, Pixel 11 Pro Fold is the phone to beat",
-    "url": "https://www.thedeepview.com/articles/for-ai-builders-pixel-11-pro-fold-is-the-phone-to-beat"
+    "url": "https://www.thedeepview.com/articles/for-ai-builders-pixel-11-pro-fold-is-the-phone-to-beat",
+    "note": "Issue #2. With site JavaScript enabled, reload mid-article and check for a jump to the top during the font swap."
+  },
+  {
+    "title": "19FortyFive — Queen Elizabeth class aircraft carriers",
+    "url": "https://www.19fortyfive.com/2026/12/the-royal-navys-65000-ton-queen-elizabeth-class-aircraft-carriers-have-a-big-problem-britain-doesnt-have-enough-warships-to-escort-them/",
+    "note": "Six photo credits use .wp-caption-text. Keep their Vollkorn face and size when changing article text."
+  },
+  {
+    "title": "AP News — Tracking orcas with ocean cables",
+    "url": "https://apnews.com/article/6ab7d1141e65ed60e9aa8d334635cefc",
+    "note": "Caption paragraphs sit inside figcaption. Body Contact used to change them even when TMI left them alone."
+  },
+  {
+    "title": "arXiv — Mixtral of Experts",
+    "url": "https://arxiv.org/html/2401.04088v1",
+    "note": "Inline MathML inherited the replacement size. Compare the original math face, fractions and indices after Apply and Reset."
+  },
+  {
+    "title": "Atlas Obscura — Strange museum stories",
+    "url": "https://www.atlasobscura.com/articles/2021-secret-lives-of-museums",
+    "note": "A hero caption uses a div outside figcaption. Distinguish it and cookie notices from missing article replacements."
+  },
+  {
+    "title": "El País — Science and US renewable energy policy",
+    "url": "https://english.elpais.com/science-tech/2025-12-18/the-journal-science-criticizes-trumps-anti-renewable-energy-policy-the-us-is-failing-to-benefit-from-its-own-innovations.html",
+    "note": "Consent text can dominate a sample of long paragraphs. Check the article and the consent panel separately."
+  },
+  {
+    "title": "Fox News — New York subway crackdown",
+    "url": "https://www.foxnews.com/us/fbi-targets-violent-repeat-offenders-nyc-subway-system-new-federal-crackdown",
+    "note": "Nested spans inside photo captions used to take the article font. Check the credit as well as its container."
+  },
+  {
+    "title": "GE Editing — The art of quiet confidence",
+    "url": "https://geediting.com/d-t-the-art-of-quiet-confidence-8-ways-to-command-respect-without-saying-a-word/",
+    "note": "Related stories use nested headings and links. Check that they keep their display face during percentage scaling."
+  },
+  {
+    "title": "The Guardian — Anthony Odiong in Waco",
+    "url": "https://www.theguardian.com/us-news/2026/may/30/anthony-odiong-waco-texas-healing-chapel",
+    "note": "Preserve the oversized decorative drop cap while replacing the rest of the opening paragraph."
+  },
+  {
+    "title": "Kiplinger — Smart investing moves for 2027",
+    "url": "https://www.kiplinger.com/investing/smart-investing-moves-to-make-in-2027",
+    "note": "Layered publisher rules competed with AFFO. Check the first article paragraph after absolute and percentage size edits."
+  },
+  {
+    "title": "Marginal Revolution — The Queen song 39",
+    "url": "https://marginalrevolution.com/marginalrevolution/2026/08/the-queen-song-39.html",
+    "note": "Comments live inside an article footer. TMI should still reach them while skipping the site footer."
+  },
+  {
+    "title": "The New York Times — Alberta separation referendum",
+    "url": "https://www.nytimes.com/2026/06/01/world/canada/canada-alberta-separation-referendum-vote.html",
+    "note": "The summary below the headline is an article deck. Keep it separate from the body when applying TMI."
+  },
+  {
+    "title": "PhoneArena — Honor Power 3 and Galaxy S27 Ultra",
+    "url": "https://www.phonearena.com/news/honor-power-3-color-design-teased_id185630",
+    "note": "Unstyled h2 headings inherited Andika from the same .content-body div that owns the prose. Check that only prose changes in Line Change, Body Contact and TMI."
+  },
+  {
+    "title": "PhoneArena — Innovation Awards 2025",
+    "url": "https://www.phonearena.com/news/PhoneArena-Innovation-Awards-2025-The-tech-that-changed-the-game_id176067",
+    "note": "Author details and mixed text containers affect TMI coverage. Compare the article font and size separately from the byline."
+  },
+  {
+    "title": "The Register — Mutual contact discovery",
+    "url": "https://www.theregister.com/security/2026/12/17/nodle-uses-mutual-contact-discovery-mcd-protocol-to-create-a-social-network-without-the-surveillance/5317494",
+    "note": "Related-story H4s inherited the Body Contact font through a wrapper. Check their Roboto face and line height."
+  },
+  {
+    "title": "Scientific American — New US land mammal",
+    "url": "https://www.scientificamerican.com/article/scientists-discover-first-new-u-s-land-mammal-in-eight-decades/",
+    "note": "TMI missed stacks without generic families. Compare defaults with Crimson Text in Known Serif and GT America in Known Sans."
+  },
+  {
+    "title": "Substack — Distrust, heat deaths, power laws",
+    "url": "https://www.robkhenderson.com/p/distrust-heat-deaths-power-laws",
+    "note": "Custom-domain Substack page. Check that Roulette dimming preserves link colors inside paragraphs."
+  },
+  {
+    "title": "Substack — The odd disappearance of the business cycle",
+    "url": "https://scottsumner.substack.com/p/the-odd-disappearance-of-the-business",
+    "note": "Exercise seeded Roulette pools and Line Change on a Substack post. Check that share controls keep their own typography."
+  },
+  {
+    "title": "TechRadar — Galaxy Z Fold 8",
+    "url": "https://www.techradar.com/phones/samsung-galaxy-phones/the-galaxy-z-fold-8-is-the-modern-day-wild-nokia-phone-and-may-finally-put-foldables-on-the-map-but-how-much-credit-will-samsung-get-for-this-enchanting-design-once-the-iphone-ultra-arrives",
+    "note": "A fixed overlay could be mistaken for article text. Verify that TMI leaves its controls alone."
+  },
+  {
+    "title": "The Wire — Interview with Tariq Ali",
+    "url": "https://m.thewire.in/article/politics/full-text-tariq-ali-cjp-led-protests-one-of-the-brightest-developments-in-india-in-years",
+    "note": "Desktop redirects to thewire.in. Android stays on m.thewire.in and needs the mobile source family for Line Change."
+  },
+  {
+    "title": "UnHerd — Streatham kidnapping attempt",
+    "url": "https://unherd.com/2026/12/streatham-kidnapping-attempt-lays-bare-crisis-in-mental-health-policing/",
+    "note": "Both figcaption and a separate .caption paragraph use Newsroom. Keep their original sizes and line heights."
+  },
+  {
+    "title": "USA Today — Payam Music piano school",
+    "url": "https://www.usatoday.com/story/money/2026/05/24/exclusive-new-piano-school-payam-music-wins-over-kids/88204957007/",
+    "note": "A subscription overlay can cover a working toolbar. Check .gnt_mol_xb before diagnosing failed injection."
+  },
+  {
+    "title": "Wikipedia — Johann Sebastian Bach",
+    "url": "https://en.wikipedia.org/wiki/Johann_Sebastian_Bach",
+    "note": "Minerva reorganizes collapsible sections after startup. Check Line Change in the lead and after expanding a later section."
+  },
+  {
+    "title": "Wikipedia — Typography",
+    "url": "https://en.wikipedia.org/wiki/Typography",
+    "note": "Mobile and desktop use different first families. Inspect the mobile stack before creating a Line Change rule."
+  },
+  {
+    "title": "X — NASA",
+    "url": "https://x.com/NASA",
+    "note": "Recycled timeline posts and XEmojiOverridesFirefox complicate classification. Scroll after Apply and check newly loaded text."
+  },
+  {
+    "title": "X — NHK News",
+    "url": "https://x.com/nhk_news",
+    "note": "Try Noto Sans JP or Noto Serif JP. Scroll to new Japanese posts to exercise late glyph subset loading."
+  },
+  {
+    "title": "X — Narendra Modi",
+    "url": "https://x.com/narendramodi?lang=en",
+    "note": "Use Noto Sans Devanagari on Hindi posts. Check new glyphs as more timeline content loads."
   }
 ]

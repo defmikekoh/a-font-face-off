@@ -553,7 +553,6 @@ describe('background quick-pick Sroulette', () => {
                     }
                 }
             },
-            affoAggressiveDomains: []
         });
 
         const result = await context.self.affoHandleRuntimeMessage({
@@ -579,7 +578,6 @@ describe('background quick-pick Sroulette', () => {
     it('preserves local font source when a local favorite is quick-applied', async () => {
         const { context, storage } = loadBackground({
             affoApplyMap: {},
-            affoAggressiveDomains: []
         });
 
         const result = await context.self.affoHandleRuntimeMessage({

@@ -67,7 +67,7 @@ function getArticleDeckExclude() {
 }
 
 function appendDropCapExclude(selector) {
-    return selector + DROP_CAP_EXCLUDE;
+    return selector + DROP_CAP_EXCLUDE + AFFO_SPECIAL_EXCLUDE + HEADING_TREE_EXCLUDE;
 }
 
 function joinDropCapExcludedSelectors(selectors) {
@@ -75,7 +75,7 @@ function joinDropCapExcludedSelectors(selectors) {
 }
 
 function appendTmiTextExclude(selector) {
-    return selector + HEADING_TREE_EXCLUDE + getArticleDeckExclude() + DROP_CAP_EXCLUDE;
+    return selector + HEADING_TREE_EXCLUDE + AFFO_SPECIAL_EXCLUDE + getArticleDeckExclude() + DROP_CAP_EXCLUDE;
 }
 
 function joinTmiTextExcludedSelectors(selectors) {
@@ -106,6 +106,7 @@ function isChatGptHostname(hostname) {
 }
 
 function buildBodyScopedSelector(exclude, hostname) {
+    exclude += HEADING_TREE_EXCLUDE + AFFO_SPECIAL_EXCLUDE;
     if (isChatGptHostname(hostname)) {
         return `${CHATGPT_CONTENT_SELECTOR} *${exclude}${CHATGPT_UI_EXCLUDE}`;
     }
@@ -141,9 +142,9 @@ function formatAxisValue(axis, value) {
     }
 }
 
-function buildItalicProps(payload, imp, weightOverride) {
-    const props = [`font-style: italic${imp}`];
-    if (weightOverride) props.push(`font-weight: ${weightOverride}${imp}`);
+function buildItalicProps(payload, weightOverride) {
+    const props = [`font-style: italic`];
+    if (weightOverride) props.push(`font-weight: ${weightOverride}`);
 
     if (payload.variableAxes && Object.keys(payload.variableAxes).length > 0) {
         const axes = { ...payload.variableAxes };
@@ -159,7 +160,7 @@ function buildItalicProps(payload, imp, weightOverride) {
             .filter(([, v]) => isFinite(Number(v)))
             .map(([axis, value]) => `"${axis}" ${value}`)
             .join(', ');
-        props.push(`font-variation-settings: ${settings || 'normal'}${imp}`);
+        props.push(`font-variation-settings: ${settings || 'normal'}`);
     }
     return props;
 }
@@ -230,10 +231,9 @@ function buildThirdManInColorSelector(fontType) {
 
 // ── Face-off mode CSS (generateBodyCSS) ──────────────────────────────────────
 
-function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
+function generateBodyCSS(payload, ignoreComments, hostname) {
     if (!payload) return '';
 
-    const imp = aggressive ? ' !important' : '';
     const hasAnyProperties = payload.fontName || payload.fontSize || payload.lineHeight || payload.letterSpacing != null || payload.fontOpticalSizing || payload.fontWeight || payload.fontStyle || payload.fontColor || (payload.variableAxes && Object.keys(payload.variableAxes).length > 0);
     if (!hasAnyProperties) return '';
 
@@ -251,52 +251,52 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
     const decl = [];
 
     if (payload.fontName) {
-        decl.push(`font-family:"${payload.fontName}"${imp}`);
+        decl.push(`font-family:"${payload.fontName}"`);
     }
 
     if (payload.fontSize !== null && payload.fontSize !== undefined) {
-        decl.push(`font-size:${payload.fontSize}px${imp}`);
+        decl.push(`font-size:${payload.fontSize}px`);
     }
     if (payload.lineHeight !== null && payload.lineHeight !== undefined) {
-        decl.push(`line-height:${payload.lineHeight}${imp}`);
+        decl.push(`line-height:${payload.lineHeight}`);
     }
     if (payload.letterSpacing != null && isFinite(payload.letterSpacing)) {
-        decl.push(`letter-spacing:${payload.letterSpacing}em${imp}`);
+        decl.push(`letter-spacing:${payload.letterSpacing}em`);
     }
     // Registered axes → high-level CSS properties
-    if (payload.fontOpticalSizing) decl.push(`font-optical-sizing:${payload.fontOpticalSizing}${imp}`);
+    if (payload.fontOpticalSizing) decl.push(`font-optical-sizing:${payload.fontOpticalSizing}`);
     const effectiveWdth = getEffectiveWidth(payload);
     if (effectiveWdth !== null) {
-        decl.push(`font-stretch:${effectiveWdth}%${imp}`);
+        decl.push(`font-stretch:${effectiveWdth}%`);
     }
     const requestedStyle = getRequestedFontStyle(payload);
-    if (requestedStyle !== null) decl.push(`font-style:${requestedStyle}${imp}`);
+    if (requestedStyle !== null) decl.push(`font-style:${requestedStyle}`);
     // All axes in font-variation-settings (bypasses @font-face descriptor clamping)
     const allAxes = buildAllAxisSettings(payload);
     const boldAxes = buildBoldAxisSettings(payload, 700);
     if (allAxes.length > 0) {
-        decl.push(`font-variation-settings:${allAxes.join(', ')}${imp}`);
+        decl.push(`font-variation-settings:${allAxes.join(', ')}`);
     }
 
     let css = decl.length > 0 ? `${sel}{${decl.join('; ')};}` : '';
     if (payload.fontColor) {
-        css += (css ? '\n' : '') + `${colorSel}{color:${payload.fontColor}${imp};}`;
+        css += (css ? '\n' : '') + `${colorSel}{color:${payload.fontColor};}`;
     }
 
     const effectiveWt = getRequestedCssWeight(payload);
     if (effectiveWt !== null) {
-        let weightRule = `font-weight:${effectiveWt}${imp}`;
+        let weightRule = `font-weight:${effectiveWt}`;
         if (allAxes.length > 0) {
-            weightRule += `; font-variation-settings:${allAxes.join(', ')}${imp}`;
+            weightRule += `; font-variation-settings:${allAxes.join(', ')}`;
         }
         css += '\n' + weightSel + `{${weightRule};}`;
     }
 
     // Bold override — font-weight only; stretch/style inherit from parent
     if (effectiveWt !== null) {
-        let boldRule = `font-weight: 700${imp}`;
+        let boldRule = `font-weight: 700`;
         if (boldAxes.length > 0) {
-            boldRule += `; font-variation-settings: ${boldAxes.join(', ')}${imp}`;
+            boldRule += `; font-variation-settings: ${boldAxes.join(', ')}`;
         }
         const boldSelector = joinDropCapExcludedSelectors([
             buildBodySemanticSelector('strong', hostname),
@@ -307,10 +307,10 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
 
     // Italic rule — ensure <em>/<i> render true italic with correct axis values
     if (payload.fontName) {
-        const italicProps = buildItalicProps(payload, imp);
+        const italicProps = buildItalicProps(payload);
         css += `\n${appendDropCapExclude(buildBodySemanticSelector(':where(em, i)', hostname))} { ${italicProps.join('; ')}; }`;
         // Bold-italic rule
-        const boldItalicProps = buildItalicProps(payload, imp, 700);
+        const boldItalicProps = buildItalicProps(payload, 700);
         css += `\n${appendDropCapExclude(buildBodySemanticSelector(':where(strong, b) :where(em, i)', hostname))} { ${boldItalicProps.join('; ')}; }`;
     }
 
@@ -319,10 +319,9 @@ function generateBodyCSS(payload, aggressive, ignoreComments, hostname) {
 
 // ── Body Contact mode CSS ────────────────────────────────────────────────────
 
-function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
+function generateBodyContactCSS(payload, ignoreComments, hostname) {
     if (!payload) return '';
 
-    const imp = aggressive ? ' !important' : '';
     const lines = [];
 
     if (payload.fontFaceRule) {
@@ -341,59 +340,59 @@ function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
     let hasStyleRuleProps = false;
 
     if (payload.fontName) {
-        styleRule += ` font-family: "${payload.fontName}"${imp};`;
+        styleRule += ` font-family: "${payload.fontName}";`;
         hasStyleRuleProps = true;
     }
 
     if (payload.fontSize && isFinite(payload.fontSize)) {
-        styleRule += ` font-size: ${payload.fontSize}px${imp};`;
+        styleRule += ` font-size: ${payload.fontSize}px;`;
         hasStyleRuleProps = true;
     }
     if (payload.lineHeight && isFinite(payload.lineHeight)) {
-        styleRule += ` line-height: ${payload.lineHeight}${imp};`;
+        styleRule += ` line-height: ${payload.lineHeight};`;
         hasStyleRuleProps = true;
     }
     if (payload.letterSpacing != null && isFinite(payload.letterSpacing)) {
-        styleRule += ` letter-spacing: ${payload.letterSpacing}em${imp};`;
+        styleRule += ` letter-spacing: ${payload.letterSpacing}em;`;
         hasStyleRuleProps = true;
     }
     if (payload.fontOpticalSizing) {
-        styleRule += ` font-optical-sizing: ${payload.fontOpticalSizing}${imp};`;
+        styleRule += ` font-optical-sizing: ${payload.fontOpticalSizing};`;
         hasStyleRuleProps = true;
     }
     const effectiveWdth = getEffectiveWidth(payload);
     if (effectiveWdth !== null) {
-        styleRule += ` font-stretch: ${effectiveWdth}%${imp};`;
+        styleRule += ` font-stretch: ${effectiveWdth}%;`;
         hasStyleRuleProps = true;
     }
     const requestedStyle = getRequestedFontStyle(payload);
     if (requestedStyle !== null) {
-        styleRule += ` font-style: ${requestedStyle}${imp};`;
+        styleRule += ` font-style: ${requestedStyle};`;
         hasStyleRuleProps = true;
     }
     const allAxes = buildAllAxisSettings(payload);
     const boldAxes = buildBoldAxisSettings(payload, 700);
     if (allAxes.length > 0) {
-        styleRule += ` font-variation-settings: ${allAxes.join(', ')}${imp};`;
+        styleRule += ` font-variation-settings: ${allAxes.join(', ')};`;
         hasStyleRuleProps = true;
     }
 
     styleRule += ' }';
     if (hasStyleRuleProps) lines.push(styleRule);
     if (payload.fontColor) {
-        lines.push(`${colorSelector} { color: ${payload.fontColor}${imp}; }`);
+        lines.push(`${colorSelector} { color: ${payload.fontColor}; }`);
     }
 
     const effectiveWeight = getRequestedCssWeight(payload);
     if (effectiveWeight) {
-        let weightProps = `font-weight: ${effectiveWeight}${imp}`;
+        let weightProps = `font-weight: ${effectiveWeight}`;
         if (allAxes.length > 0) {
-            weightProps += `; font-variation-settings: ${allAxes.join(', ')}${imp}`;
+            weightProps += `; font-variation-settings: ${allAxes.join(', ')}`;
         }
         lines.push(`${weightSelector} { ${weightProps}; }`);
-        let boldProps = `font-weight: 700${imp}`;
+        let boldProps = `font-weight: 700`;
         if (boldAxes.length > 0) {
-            boldProps += `; font-variation-settings: ${boldAxes.join(', ')}${imp}`;
+            boldProps += `; font-variation-settings: ${boldAxes.join(', ')}`;
         }
         lines.push(`${joinDropCapExcludedSelectors([
             buildBodySemanticSelector('strong', hostname),
@@ -403,10 +402,10 @@ function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
 
     // Italic rule — ensure <em>/<i> render true italic with correct axis values
     if (payload.fontName) {
-        const italicProps = buildItalicProps(payload, imp);
+        const italicProps = buildItalicProps(payload);
         lines.push(`${appendDropCapExclude(buildBodySemanticSelector(':where(em, i)', hostname))} { ${italicProps.join('; ')}; }`);
         // Bold-italic rule
-        const boldItalicProps = buildItalicProps(payload, imp, 700);
+        const boldItalicProps = buildItalicProps(payload, 700);
         lines.push(`${appendDropCapExclude(buildBodySemanticSelector(':where(strong, b) :where(em, i)', hostname))} { ${boldItalicProps.join('; ')}; }`);
     }
 
@@ -415,10 +414,9 @@ function generateBodyContactCSS(payload, aggressive, ignoreComments, hostname) {
 
 // ── Third Man In mode CSS ────────────────────────────────────────────────────
 
-function generateThirdManInCSS(fontType, payload, aggressive) {
+function generateThirdManInCSS(fontType, payload) {
     if (!payload) return '';
 
-    const imp = aggressive ? ' !important' : '';
     const lines = [];
 
     if (payload.fontFaceRule) {
@@ -433,18 +431,18 @@ function generateThirdManInCSS(fontType, payload, aggressive) {
 
     // Comprehensive rule for non-bold marked elements
     const nonBoldProps = [];
-    if (payload.fontName) nonBoldProps.push(`font-family: "${payload.fontName}"${imp}`);
+    if (payload.fontName) nonBoldProps.push(`font-family: "${payload.fontName}"`);
     if (effectiveWeight) {
-        nonBoldProps.push(`font-weight: ${effectiveWeight}${imp}`);
+        nonBoldProps.push(`font-weight: ${effectiveWeight}`);
     }
     const effectiveWdth = getEffectiveWidth(payload);
     if (effectiveWdth !== null) {
-        nonBoldProps.push(`font-stretch: ${effectiveWdth}%${imp}`);
+        nonBoldProps.push(`font-stretch: ${effectiveWdth}%`);
     }
     const requestedStyle = getRequestedFontStyle(payload);
-    if (requestedStyle !== null) nonBoldProps.push(`font-style: ${requestedStyle}${imp}`);
+    if (requestedStyle !== null) nonBoldProps.push(`font-style: ${requestedStyle}`);
     if (allAxes.length > 0) {
-        nonBoldProps.push(`font-variation-settings: ${allAxes.join(', ')}${imp}`);
+        nonBoldProps.push(`font-variation-settings: ${allAxes.join(', ')}`);
     }
     if (nonBoldProps.length > 0) {
         lines.push(`${appendTmiTextExclude(`[data-affo-font-type="${ft}"]:not([data-affo-was-bold="true"])`)} { ${nonBoldProps.join('; ')}; }`);
@@ -453,10 +451,10 @@ function generateThirdManInCSS(fontType, payload, aggressive) {
     // Bold rule
     if (payload.fontName || effectiveWeight) {
         const boldProps = [];
-        if (payload.fontName) boldProps.push(`font-family: "${payload.fontName}"${imp}`);
-        boldProps.push(`font-weight: 700${imp}`);
+        if (payload.fontName) boldProps.push(`font-family: "${payload.fontName}"`);
+        boldProps.push(`font-weight: 700`);
         if (boldAxes.length > 0) {
-            boldProps.push(`font-variation-settings: ${boldAxes.join(', ')}${imp}`);
+            boldProps.push(`font-variation-settings: ${boldAxes.join(', ')}`);
         }
         const boldSelector = joinTmiTextExcludedSelectors([
             `[data-affo-font-type="${ft}"][data-affo-was-bold="true"]`
@@ -464,32 +462,30 @@ function generateThirdManInCSS(fontType, payload, aggressive) {
         lines.push(`${boldSelector} { ${boldProps.join('; ')}; }`);
     }
 
-    lines.push(`${HEADING_SELECTOR}[data-affo-font-type="${ft}"], ${HEADING_SELECTOR} [data-affo-font-type="${ft}"], [data-affo-font-type="${ft}"] ${HEADING_SELECTOR}, [data-affo-font-type="${ft}"] ${HEADING_SELECTOR} * { font-family: revert${imp}; font-weight: revert${imp}; font-stretch: revert${imp}; font-style: revert${imp}; font-variation-settings: normal${imp}; }`);
-
     // Italic rule — ensure <em>/<i> render true italic with correct axis values
     if (payload.fontName) {
-        const italicProps = buildItalicProps(payload, imp);
+        const italicProps = buildItalicProps(payload);
         const italicSelector = joinTmiTextExcludedSelectors([
             `:where(em, i)[data-affo-font-type="${ft}"]`,
             `[data-affo-font-type="${ft}"] :where(em, i)`
         ]);
         lines.push(`${italicSelector} { ${italicProps.join('; ')}; }`);
         // Bold-italic rule
-        const boldItalicProps = buildItalicProps(payload, imp, 700);
+        const boldItalicProps = buildItalicProps(payload, 700);
         lines.push(`${appendTmiTextExclude(`[data-affo-font-type="${ft}"] :where(strong, b) :where(em, i)`)} { ${boldItalicProps.join('; ')}; }`);
     }
 
     // Other properties apply only to body text elements
     const otherProps = [];
-    if (payload.fontOpticalSizing) otherProps.push(`font-optical-sizing: ${payload.fontOpticalSizing}${imp}`);
+    if (payload.fontOpticalSizing) otherProps.push(`font-optical-sizing: ${payload.fontOpticalSizing}`);
     if (payload.fontSize && isFinite(payload.fontSize)) {
-        otherProps.push(`font-size: ${payload.fontSize}px${imp}`);
+        otherProps.push(`font-size: ${payload.fontSize}px`);
     }
     if (payload.lineHeight && isFinite(payload.lineHeight)) {
-        otherProps.push(`line-height: ${payload.lineHeight}${imp}`);
+        otherProps.push(`line-height: ${payload.lineHeight}`);
     }
     if (payload.letterSpacing != null && isFinite(payload.letterSpacing)) {
-        otherProps.push(`letter-spacing: ${payload.letterSpacing}em${imp}`);
+        otherProps.push(`letter-spacing: ${payload.letterSpacing}em`);
     }
 
     if (otherProps.length > 0) {
@@ -503,7 +499,7 @@ function generateThirdManInCSS(fontType, payload, aggressive) {
     }
 
     if (payload.fontColor) {
-        lines.push(`${buildThirdManInColorSelector(ft)} { color: ${payload.fontColor}${imp}; }`);
+        lines.push(`${buildThirdManInColorSelector(ft)} { color: ${payload.fontColor}; }`);
     }
 
     const css = lines.join('\n');

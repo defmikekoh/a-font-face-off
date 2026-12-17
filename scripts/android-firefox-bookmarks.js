@@ -54,8 +54,12 @@ function normalizeBookmarkList(parsed, source = 'bookmark list') {
 
         const title = typeof entry.title === 'string' ? entry.title.trim() : '';
         const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+        const note = typeof entry.note === 'string' ? entry.note.trim() : '';
         if (!title) {
             throw new Error(`Bookmark entry ${index + 1} in ${source} must have a non-empty title.`);
+        }
+        if (entry.note !== undefined && !note) {
+            throw new Error(`Bookmark entry ${index + 1} in ${source} must have a non-empty note when supplied.`);
         }
 
         let parsedUrl;
@@ -75,6 +79,7 @@ function normalizeBookmarkList(parsed, source = 'bookmark list') {
         return {
             title,
             url: parsedUrl.href,
+            ...(note ? { note } : {}),
         };
     });
 }

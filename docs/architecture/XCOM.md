@@ -36,7 +36,7 @@ Body Contact percent font-size scaling also explicitly includes tweet author clu
 
 ## Inline Apply SPA Resilience
 
-Single shared MutationObserver + shared polling interval for all active font types (via `inlineConfigs` registry), plus History API and visibility hooks. Mutation work is scoped to newly added roots. Polling checks a small set of sentinel elements first and only performs a full query/rewrite when protected inline values have changed. Rewrites themselves compare current values before touching style/attribute state, and heading resets run once per affected root rather than once per matched ancestor. Per-type expiry is tracked via `expiresAt` timestamps; shared infrastructure disconnects when all types expire or are removed.
+Single shared MutationObserver + shared polling interval for all active font types (via `inlineConfigs` registry), plus History API and visibility hooks. Mutation work is scoped to newly added roots. Polling checks a small set of sentinel elements first and only performs a full query/rewrite when protected inline values have changed. Rewrites themselves compare current values before touching style/attribute state. The shared text protection module preserves heading typography. Per-type expiry is tracked via `expiresAt` timestamps; shared infrastructure disconnects when all types expire or are removed.
 
 Moving focus between page controls skips recovery. Window focus and visibility restoration retain full recovery. Navigation and focus recovery share handlers for inline application and percentage scaling. Inline recovery scales its own types; the remaining scale-only types run separately, including after inline configurations expire.
 

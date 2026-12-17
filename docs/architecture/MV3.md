@@ -33,7 +33,7 @@ Firefox's declared `webRequestBlocking` permission selects the response-header i
 
 All injection uses `browser.scripting` with explicit tab/frame targets. Scripts are packaged functions with JSON arguments or packaged files; there is no MV2 function-to-string execution adapter. `AFFOMessaging.executeScript` accepts native MV3 injection details, unwraps returned values, and propagates Firefox per-frame errors. WhatFont files finish with a cloneable result and activate in the requesting frame.
 
-CSS uses `css`, `target`, and uppercase `origin`. User-origin insertion remains available on both engines. Body/TMI/Quick Pick preserve their previous origins, and tracked Sroulette CSS retains both AUTHOR and USER insertions/removals. The existing aggressive-domain setting controls `!important`; MV3 does not force aggressive mode. User-origin normal declarations and important declarations retain their normal CSS cascade semantics.
+CSS uses `css`, `target`, and uppercase `origin`. User-origin insertion remains available on both engines. Body/TMI/Quick Pick preserve their previous origins, and tracked Sroulette CSS retains both AUTHOR and USER insertions/removals. The content script assigns priority automatically to eligible text. User-origin normal declarations and important declarations retain their normal CSS cascade semantics.
 
 Sroulette stores exact injected CSS per tab/target in `storage.session`, so background suspension does not prevent removal. Favorites, domain configurations, sync data, and IndexedDB font binaries retain their existing schemas. The Firefox extension ID remains unchanged.
 
@@ -63,7 +63,7 @@ runner uses the same assertions with its existing installed browser and explicit
 ADB forwarding; it still performs no installation or device reset.
 
 The ten desktop checks cover MV3 installation/content injection, popup mode
-switching, remote font application with aggressive mode off, Body Reset,
+switching, remote font application, Body Reset,
 three-family TMI, the Chromium JavaScript-blocking rule, WhatFont injection,
 USER-origin CSS insertion/removal, persisted configuration and tracked CSS
 cleanup after worker restart, and new extension runtime/manifest errors.

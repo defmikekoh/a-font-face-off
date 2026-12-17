@@ -281,7 +281,6 @@ button {
 #reset-ffonly,
 #reset-inline,
 #reset-preserved,
-#reset-aggressive,
 #reset-waitforit {
     border: 1px solid var(--secondary-color);
 }

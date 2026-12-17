@@ -14,20 +14,20 @@ describe('independent CSS weight and axis override', () => {
     const generators = [
         generateBodyCSS,
         generateBodyContactCSS,
-        (payload, aggressive) => generateThirdManInCSS('sans', payload, aggressive)
+        (payload) => generateThirdManInCSS('sans', payload)
     ];
 
     for (const [index, generate] of generators.entries()) {
         it(`preserves face-selection weight, axis override, and bold in generator ${index}`, () => {
-            const css = generate({ fontName: 'Test', fontWeight: 300, variableAxes: { wght: 470, wdth: 90 } }, true);
-            assert.match(css, /font-weight:\s*300 !important/);
-            assert.match(css, /font-variation-settings:\s*"wght" 470, "wdth" 90 !important/);
-            assert.match(css, /font-weight:\s*700 !important/);
-            assert.match(css, /font-variation-settings:\s*"wght" 700, "wdth" 90 !important/);
+            const css = generate({ fontName: 'Test', fontWeight: 300, variableAxes: { wght: 470, wdth: 90 } });
+            assert.match(css, /font-weight:\s*300/);
+            assert.match(css, /font-variation-settings:\s*"wght" 470, "wdth" 90/);
+            assert.match(css, /font-weight:\s*700/);
+            assert.match(css, /font-variation-settings:\s*"wght" 700, "wdth" 90/);
         });
 
         it(`returns to CSS weight after removing the axis in generator ${index}`, () => {
-            const css = generate({ fontName: 'Test', fontWeight: 300, variableAxes: { wdth: 90 } }, false);
+            const css = generate({ fontName: 'Test', fontWeight: 300, variableAxes: { wdth: 90 } });
             assert.match(css, /font-weight:\s*300/);
             const normalRules = css.split('\n').filter(rule => !/font-weight:\s*700/.test(rule));
             assert.doesNotMatch(normalRules.join('\n'), /"wght"/);
@@ -42,36 +42,36 @@ describe('css-generators ignore comments selectors', () => {
     };
 
     it('does not exclude comments unless requested for body mode', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         assert.doesNotMatch(css, /\.comments-page/);
     });
 
     it('excludes comments-page when requested for body mode', () => {
-        const css = generateBodyContactCSS(payload, false, true);
+        const css = generateBodyContactCSS(payload, true);
         assert.match(css, /:not\(\.comments-page\)/);
         assert.match(css, /:not\(\.comments-page \*\)/);
     });
 
     it('applies the same comment exclusions in face-off body css when requested', () => {
-        const css = generateBodyCSS(payload, false, true);
+        const css = generateBodyCSS(payload, true);
         assert.match(css, /:not\(\.comments-page\)/);
         assert.match(css, /:not\(\.comments-page \*\)/);
     });
 
     it('excludes post headers from body-mode selectors', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         assert.match(css, /:not\(\.post-header\)/);
         assert.match(css, /:not\(\.post-header \*\)/);
     });
 
     it('excludes post headers from face-off body css', () => {
-        const css = generateBodyCSS(payload, false, false);
+        const css = generateBodyCSS(payload);
         assert.match(css, /:not\(\.post-header\)/);
         assert.match(css, /:not\(\.post-header \*\)/);
     });
 
     it('excludes generic article deck selectors from body-contact css', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         assert.match(css, /:not\(:is\(:is\(article header :is\(p, div\)\):is\(/);
         assert.match(css, /#fullBleedHeaderContent header p/);
         assert.match(css, /\[id\*="summary" i\]/);
@@ -81,7 +81,7 @@ describe('css-generators ignore comments selectors', () => {
     });
 
     it('excludes generic article deck selectors from face-off body css', () => {
-        const css = generateBodyCSS(payload, false, false);
+        const css = generateBodyCSS(payload);
         assert.match(css, /:not\(:is\(:is\(article header :is\(p, div\)\):is\(/);
         assert.match(css, /#fullBleedHeaderContent header p/);
         assert.match(css, /\[name\*="excerpt" i\]/);
@@ -89,7 +89,7 @@ describe('css-generators ignore comments selectors', () => {
     });
 
     it('does not exclude all article-header paragraphs wholesale', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         assert.doesNotMatch(css, /:not\(article header p\):not\(article header p \*\)/);
         assert.doesNotMatch(css, /:not\(article header div\):not\(article header div \*\)/);
     });
@@ -103,7 +103,7 @@ describe('css-generators application chrome and ChatGPT scoping', () => {
     };
 
     it('excludes navigation, form, and code subtrees from body-contact CSS', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         assert.match(css, /:not\(nav \*\)/);
         assert.match(css, /:not\(form \*\)/);
         assert.match(css, /:not\(code \*\)/);
@@ -111,7 +111,7 @@ describe('css-generators application chrome and ChatGPT scoping', () => {
     });
 
     it('scopes body-contact CSS to semantic ChatGPT main content', () => {
-        const css = generateBodyContactCSS(payload, false, false, 'chatgpt.com');
+        const css = generateBodyContactCSS(payload, false, 'chatgpt.com');
         assert.match(css, /body :is\(main, \[role="main"\]\)/);
         assert.doesNotMatch(css, /^body, body /);
         assert.doesNotMatch(css, /data-message-author-role|data-chatgpt-selection|data-markdown-text-style/);
@@ -123,7 +123,7 @@ describe('css-generators application chrome and ChatGPT scoping', () => {
     });
 
     it('applies the same ChatGPT scope to face-off body CSS and subdomains', () => {
-        const css = generateBodyCSS(payload, false, false, 'team.chatgpt.com');
+        const css = generateBodyCSS(payload, false, 'team.chatgpt.com');
         assert.match(css, /body :is\(main, \[role="main"\]\)/);
         assert.doesNotMatch(css, /^body, body /);
     });
@@ -139,7 +139,7 @@ describe('css-generators bold variable-axis overrides', () => {
     };
 
     it('does not carry wght into body bold overrides', () => {
-        const css = generateBodyCSS(payload, false, false);
+        const css = generateBodyCSS(payload);
         const boldRule = css.split('\n').find(line => line.startsWith('body strong'));
         assert.ok(boldRule);
         assert.match(css, /font-weight: 700/);
@@ -148,7 +148,7 @@ describe('css-generators bold variable-axis overrides', () => {
     });
 
     it('does not carry wght into body-contact bold overrides', () => {
-        const css = generateBodyContactCSS(payload, false, false);
+        const css = generateBodyContactCSS(payload);
         const boldRule = css.split('\n').find(line => line.startsWith('body strong'));
         assert.ok(boldRule);
         assert.match(css, /font-weight: 700/);
@@ -157,7 +157,7 @@ describe('css-generators bold variable-axis overrides', () => {
     });
 
     it('does not carry wght into third-man-in bold overrides', () => {
-        const css = generateThirdManInCSS('serif', payload, false);
+        const css = generateThirdManInCSS('serif', payload);
         const boldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"][data-affo-was-bold="true"]'));
         assert.match(css, /font-weight: 700/);
         assert.match(boldRule, /"wght" 700/);
@@ -167,7 +167,7 @@ describe('css-generators bold variable-axis overrides', () => {
     });
 
     it('keeps walker-marked bold descendants out of the non-bold TMI rule', () => {
-        const css = generateThirdManInCSS('serif', payload, false);
+        const css = generateThirdManInCSS('serif', payload);
         const nonBoldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"]:not([data-affo-was-bold="true"])'));
         const boldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"][data-affo-was-bold="true"]'));
         assert.ok(nonBoldRule);
@@ -181,7 +181,7 @@ describe('css-generators bold variable-axis overrides', () => {
             fontName: 'Merriweather',
             fontSize: 15.5,
             variableAxes: {}
-        }, false);
+        });
         const nonBoldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="sans"]:not([data-affo-was-bold="true"])'));
         const boldRule = css.split('\n').find(line => line.includes('font-weight: 700'));
 
@@ -192,17 +192,14 @@ describe('css-generators bold variable-axis overrides', () => {
         assert.match(boldRule, /^\[data-affo-font-type="sans"\]\[data-affo-was-bold="true"\]/);
     });
 
-    it('resets headings inside third-man-in marked containers', () => {
-        const css = generateThirdManInCSS('serif', payload, false);
-        const headingRule = css.split('\n').find(line => line.includes('[data-affo-font-type="serif"] :is(h1, h2, h3, h4, h5, h6)'));
-        assert.ok(headingRule);
-        assert.match(headingRule, /font-family: revert/);
-        assert.match(headingRule, /font-weight: revert/);
-        assert.match(headingRule, /font-variation-settings: normal/);
+    it('preserves publisher styles inside headings in marked containers', () => {
+        const css = generateThirdManInCSS('serif', payload);
+        assert.doesNotMatch(css, /font-(family|weight): revert/);
+        assert.ok(css.includes('[role="heading"]'));
     });
 
     it('keeps article decks out of third-man-in replacement selectors', () => {
-        const css = generateThirdManInCSS('serif', payload, false);
+        const css = generateThirdManInCSS('serif', payload);
         const nonBoldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"]:not([data-affo-was-bold="true"])'));
         const boldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"][data-affo-was-bold="true"]'));
         assert.ok(nonBoldRule);
@@ -220,7 +217,7 @@ describe('css-generators static italic style', () => {
             fontName: 'IBM Plex Serif',
             fontStyle: 'italic',
             variableAxes: {},
-        }, false, false);
+        });
         assert.match(css, /font-style:italic/);
         assert.doesNotMatch(css, /"ital" 1/);
     });
@@ -229,14 +226,14 @@ describe('css-generators static italic style', () => {
         const css = generateThirdManInCSS('serif', {
             fontName: 'Roboto Flex',
             variableAxes: { slnt: -10 },
-        }, false);
+        });
         assert.match(css, /font-style: oblique 10deg/);
         assert.match(css, /font-variation-settings: "slnt" -10/);
     });
 
-    for (const generate of [generateBodyCSS, generateBodyContactCSS, payload => generateThirdManInCSS('sans', payload, false)]) {
+    for (const generate of [generateBodyCSS, generateBodyContactCSS, payload => generateThirdManInCSS('sans', payload)]) {
         it('retains upright-axis overrides and removes zero slant for emphasis without guessing an angle', () => {
-            const css = generate({ fontName: 'Test', fontStyle: 'italic', variableAxes: { ital: 0, slnt: 0, wght: 470 } }, false);
+            const css = generate({ fontName: 'Test', fontStyle: 'italic', variableAxes: { ital: 0, slnt: 0, wght: 470 } });
             assert.match(css, /"ital" 0, "slnt" 0, "wght" 470/);
             const emphasis = css.split('\n').filter(rule => /font-style: italic/.test(rule) && /"ital" 1/.test(rule));
             assert.ok(emphasis.length > 0);
@@ -245,7 +242,7 @@ describe('css-generators static italic style', () => {
         });
 
         it('clears inherited zero slant when it is the only axis on emphasis', () => {
-            const css = generate({ fontName: 'Test', variableAxes: { slnt: 0 } }, false);
+            const css = generate({ fontName: 'Test', variableAxes: { slnt: 0 } });
             assert.match(css, /font-style: italic; font-variation-settings: normal/);
             assert.doesNotMatch(css, /"slnt" -10/);
         });
@@ -260,7 +257,7 @@ describe('css-generators third-man-in text sizing', () => {
             lineHeight: 1.7,
             letterSpacing: 0.02,
             variableAxes: {}
-        }, false);
+        });
         const textRule = css.split('\n').find(line => line.includes('font-size: 19px'));
         assert.ok(textRule);
         assert.match(textRule, /html body div\[data-affo-font-type="serif"\]/);
@@ -287,7 +284,7 @@ describe('css-generators third-man-in text sizing', () => {
             fontSizeScale: 112,
             lineHeight: 1.7,
             variableAxes: {}
-        }, false);
+        });
         assert.doesNotMatch(css, /font-size:/);
         assert.match(css, /line-height: 1\.7/);
     });
@@ -299,7 +296,7 @@ describe('css-generators link color preservation', () => {
             fontName: 'Spectral',
             fontColor: '#333333',
             variableAxes: {}
-        }, false, false);
+        });
         const colorRule = css.split('\n').find(line => line.includes('color: #333333'));
 
         assert.ok(colorRule);
@@ -312,7 +309,7 @@ describe('css-generators link color preservation', () => {
             fontName: 'Spectral',
             fontColor: '#333333',
             variableAxes: {}
-        }, false, false);
+        });
         const colorRule = css.split('\n').find(line => line.includes('color:#333333'));
 
         assert.ok(colorRule);
@@ -326,7 +323,7 @@ describe('css-generators link color preservation', () => {
             fontSize: 19,
             fontColor: '#333333',
             variableAxes: {}
-        }, false);
+        });
         const textRule = css.split('\n').find(line => line.includes('font-size: 19px'));
         const colorRule = css.split('\n').find(line => line.includes('color: #333333'));
 
@@ -347,7 +344,7 @@ describe('css-generators third-man-in heading preservation', () => {
             fontSize: 20,
             fontWeight: 420,
             variableAxes: { wght: 420 }
-        }, false);
+        });
         const nonBoldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="sans"]:not([data-affo-was-bold="true"])'));
         const boldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="sans"][data-affo-was-bold="true"]'));
         const textRule = css.split('\n').find(line => line.includes('font-size: 20px'));
@@ -359,19 +356,6 @@ describe('css-generators third-man-in heading preservation', () => {
         assert.match(nonBoldRule, /:not\(:is\(h1, h2, h3, h4, h5, h6\) \*\)/);
         assert.match(boldRule, /\[data-affo-font-type="sans"\]\[data-affo-was-bold="true"\]:not\(:is\(h1, h2, h3, h4, h5, h6\)\):not\(:is\(h1, h2, h3, h4, h5, h6\) \*\)/);
         assert.match(textRule, /html body p\[data-affo-font-type="sans"\]:not\(:is\(h1, h2, h3, h4, h5, h6\)\):not\(:is\(h1, h2, h3, h4, h5, h6\) \*\)/);
-    });
-
-    it('resets both marked headings and marked descendants inside headings', () => {
-        const css = generateThirdManInCSS('serif', {
-            fontName: 'Spectral',
-            variableAxes: {}
-        }, false);
-        const resetRule = css.split('\n').find(line => line.includes('font-family: revert'));
-
-        assert.ok(resetRule);
-        assert.match(resetRule, /:is\(h1, h2, h3, h4, h5, h6\)\[data-affo-font-type="serif"\]/);
-        assert.match(resetRule, /:is\(h1, h2, h3, h4, h5, h6\) \[data-affo-font-type="serif"\]/);
-        assert.match(resetRule, /\[data-affo-font-type="serif"\] :is\(h1, h2, h3, h4, h5, h6\) \*/);
     });
 });
 
@@ -398,19 +382,19 @@ describe('css-generators drop cap preservation', () => {
     }
 
     it('keeps drop-cap elements out of body-contact replacement selectors', () => {
-        assertDropCapExclusion(generateBodyContactCSS(payload, false, false));
+        assertDropCapExclusion(generateBodyContactCSS(payload));
     });
 
     it('keeps drop-cap elements out of body-mode replacement selectors', () => {
-        assertDropCapExclusion(generateBodyCSS(payload, false, false));
+        assertDropCapExclusion(generateBodyCSS(payload));
     });
 
     it('keeps drop-cap elements out of third-man-in replacement selectors', () => {
-        assertDropCapExclusion(generateThirdManInCSS('serif', payload, false));
+        assertDropCapExclusion(generateThirdManInCSS('serif', payload));
     });
 
     it('allows semantic prose hosts while protecting dedicated drop-cap descendants', () => {
-        const css = generateThirdManInCSS('serif', payload, false);
+        const css = generateThirdManInCSS('serif', payload);
         const nonBoldRule = css.split('\n').find(line => line.startsWith('[data-affo-font-type="serif"]:not([data-affo-was-bold="true"])'));
 
         assert.ok(nonBoldRule);
@@ -424,7 +408,7 @@ describe('css-generators percent font-size scaling', () => {
         const css = generateBodyContactCSS({
             fontSizeScale: 112,
             variableAxes: {}
-        }, false, false);
+        });
         assert.equal(css, '');
     });
 });
@@ -432,10 +416,10 @@ describe('css-generators percent font-size scaling', () => {
 it('emits optical sizing independently of explicit opsz and omits unset values', () => {
     for (const generate of [generateBodyCSS, generateBodyContactCSS, generateThirdManInCSS.bind(null, 'sans')]) {
         const config = { fontName: 'Example', variableAxes: { opsz: 28 } };
-        assert.doesNotMatch(generate(config, true), /font-optical-sizing/);
+        assert.doesNotMatch(generate(config), /font-optical-sizing/);
         for (const value of ['none', 'auto']) {
-            const css = generate({ ...config, fontOpticalSizing: value }, true);
-            assert.match(css, new RegExp('font-optical-sizing:\\s*' + value + ' !important'));
+            const css = generate({ ...config, fontOpticalSizing: value });
+            assert.match(css, new RegExp('font-optical-sizing:\\s*' + value));
             assert.match(css, /"opsz" 28/);
         }
     }

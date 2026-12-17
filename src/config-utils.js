@@ -8,6 +8,14 @@
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
+// Shared by generated CSS, the page walkers and Line Change. Match headings, caption
+// components and math renderers without excluding the surrounding article.
+const AFFO_MATH_SELECTOR = ':is(math,[role="math"],mjx-container,.MathJax,.katex,.ltx_Math,.ltx_equation)';
+const AFFO_SPECIAL_TEXT = ':is(figcaption,caption,[role="caption"],.caption,.wp-caption-text,' +
+    '[class$="-caption" i],[class*="-caption-" i],[class*="__caption" i],' +
+    AFFO_MATH_SELECTOR + ',' +
+    'h1,h2,h3,h4,h5,h6,[role="heading"])';
+const AFFO_SPECIAL_EXCLUDE = `:not(${AFFO_SPECIAL_TEXT}):not(${AFFO_SPECIAL_TEXT} *)`;
 const REGISTERED_AXES = new Set(['wght', 'wdth', 'slnt', 'ital', 'opsz']);
 const AFFO_BROWSER_ACTION_DEFAULT_TITLE = 'A Font Face-off';
 const AFFO_BROWSER_ACTION_APPLIED_TITLE_PREFIX = 'AFFO -';
@@ -253,6 +261,7 @@ function buildCustomAxisSettings(payload) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+        AFFO_SPECIAL_TEXT, AFFO_SPECIAL_EXCLUDE,
         REGISTERED_AXES,
         AFFO_BROWSER_ACTION_DEFAULT_TITLE,
         AFFO_BROWSER_ACTION_APPLIED_TITLE_PREFIX,
