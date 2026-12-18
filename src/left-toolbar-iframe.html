@@ -72,6 +72,19 @@
             touch-action: manipulation;
         }
         
+        #faceoff-button {
+            touch-action: pan-y pinch-zoom;
+        }
+
+        #faceoff-button.editor-open {
+            outline: 2px solid #1965ef;
+            outline-offset: -3px;
+        }
+
+        #faceoff-button.swipe-ready {
+            background: #1965ef;
+        }
+
         @media (hover: hover) {
             .toolbar-button:hover {
                 background: rgba(var(--primary-color), 0.3);

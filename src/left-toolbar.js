@@ -342,6 +342,23 @@
         return true;
     }
 
+    let editorStateRequest = 0;
+    function showEditorState(open) {
+        editorStateRequest++;
+        leftToolbarIframe?.contentWindow?.postMessage({ type: 'affoEditorState', open }, '*');
+    }
+
+    async function refreshEditorState() {
+        if (!leftToolbarIframe || document.hidden || !/Android.*Firefox\//i.test(navigator.userAgent)) return;
+        const request = ++editorStateRequest;
+        try {
+            const state = await sendRuntimeMessageWithRetry({ type: 'affoEditorState' });
+            if (request === editorStateRequest && state) showEditorState(state.open);
+        } catch (error) {
+            affoDebugWarn('[Left Toolbar] Could not check editor state:', error);
+        }
+    }
+
     let waitForItEnabled = false;
     function sendWaitForItStateToIframe() {
         if (!leftToolbarIframe || !leftToolbarIframe.contentWindow) return;
@@ -563,6 +580,7 @@
                 }
             }, '*');
             this.dataset.affoToolbarLoaded = 'true';
+            refreshEditorState();
             this.contentWindow.postMessage({ type: 'affoLineHighlight', active: !!globalThis.AFFOLineChange?.highlighting }, '*');
             sendWaitForItStateToIframe();
         });
@@ -1746,11 +1764,13 @@
         });
         window.addEventListener('pageshow', event => {
             if (!event.persisted) return;
+            refreshEditorState();
             visibilityCheck = null;
             queueAvailabilityCheck();
         });
         document.addEventListener('visibilitychange', function() {
             if (!document.hidden) {
+                refreshEditorState();
                 visibilityCheck = null;
                 updateToolbarAvailability();
             }
@@ -1793,6 +1813,7 @@
         if (browserAPI && browserAPI.runtime) {
             browserAPI.runtime.onMessage.addListener(function(message, _sender, _sendResponse) {
 
+                if (message.type === 'affoEditorState') showEditorState(message.open);
                 if (message.type === 'toolbarOptionsChanged') {
 
                     // Update options

@@ -3289,6 +3289,15 @@ if (androidEditors) {
     for (const tab of tabs) {
       if (editorSourceId(tab) === id) await browser.tabs.remove(tab.id);
     }
+    // X activates the article before removing the editor. Its visibility
+    // check may have seen the editor still open, so update the visible mask.
+    for (const tab of tabs) {
+      if (tab.active && /^https?:/.test(tab.url)) {
+        await AFFOMessaging.sendTabMessage(browser, tab.id, {
+          type: 'affoEditorState', open: tabs.some(editor => editorSourceId(editor) === tab.id)
+        }, { ignoreNoReceiver: true }).catch(error => affoDebugWarn('Editor indicator update failed', error));
+      }
+    }
     await browser.storage.local.remove(FACEOFF_PAGE_FONT_DRAFT_KEY + ':' + id);
   });
 }
@@ -3317,6 +3326,10 @@ async function handleEditorMessage(msg, editor) {
 }
 
 async function handleAffoRuntimeMessage(msg, sender) {
+    if (msg.type === 'affoEditorState' && androidEditors) {
+      const tabs = await browser.tabs.query({});
+      return { open: tabs.some(tab => editorSourceId(tab) === sender.tab.id) };
+    }
     if ((msg.type === 'openPopup' || msg.type === 'openPopupFallback') && androidEditors) {
       return openAndroidEditor(sender.tab);
     }

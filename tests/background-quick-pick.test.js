@@ -201,6 +201,19 @@ describe('Firefox Android editor tabs', () => {
         assert.deepEqual(tabs.map(t => t.id), [1, 2]);
     });
 
+    it('shows the editor indicator only for the paired article, even with two tabs on one URL', async () => {
+        const { tabs, clicked, send } = setup();
+        tabs[1].url = tabs[0].url;
+        const indicator = async tab => (await send({ type: 'affoEditorState' }, { tab })).open;
+        assert.equal(await indicator(tabs[0]), false);
+        await clicked(tabs[0]);
+        await send({ type: 'affoReturnToSource' }, { tab: tabs[2] });
+        assert.equal(await indicator(tabs[0]), true);
+        assert.equal(await indicator(tabs[1]), false);
+        await send({ type: 'affoReturnToSource', close: true }, { tab: tabs[2] });
+        assert.equal(await indicator(tabs[0]), false);
+    });
+
     it('keeps the last edited comparison when a different editor saves another mode', async () => {
         const { tabs, clicked, storage, send } = setup();
         await clicked(tabs[0]);

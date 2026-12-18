@@ -179,6 +179,36 @@
             let pressTimer = null;
             let isLongPress = false;
             let ignoreNextClick = false;
+            const canSwipe = button === faceoffButton;
+            let start = null;
+            let moved = false;
+
+            function trackSwipe(touch) {
+                if (!start || isLongPress) return false;
+                const dx = touch.clientX - start.x;
+                const dy = Math.abs(touch.clientY - start.y);
+                if (!moved && Math.hypot(dx, dy) < 10) return false;
+                moved = true;
+                clearPressTimer();
+                // A scroll or leftward drag must never become a tap on release.
+                if (dy > dx || dx < 0) start = null;
+                const ready = dx >= 48 && dy <= dx * 0.7;
+                button.classList.toggle('swipe-ready', ready);
+                return ready;
+            }
+
+            if (canSwipe) {
+                button.addEventListener('touchmove', event => {
+                    if (event.touches.length !== 1) {
+                        start = null;
+                        moved = true;
+                        clearPressTimer();
+                        button.classList.remove('swipe-ready');
+                        return;
+                    }
+                    trackSwipe(event.touches[0]);
+                }, { passive: true });
+            }
 
             function clearPressTimer() {
                 if (pressTimer) {
@@ -233,10 +263,17 @@
             }
 
             // Handle short taps on touch directly and swallow the synthetic click.
-            button.addEventListener('touchstart', function(_e) {
+            button.addEventListener('touchstart', function(e) {
                 ignoreNextClick = false;
                 isLongPress = false;
                 clearPressTimer();
+                if (canSwipe) {
+                    moved = e.touches.length !== 1;
+                    start = null;
+                    if (moved) return;
+                    const touch = e.touches[0];
+                    start = { x: touch.clientX, y: touch.clientY };
+                }
                 if (longPressCallback) {
                     pressTimer = setTimeout(() => {
                         pressTimer = null;
@@ -250,9 +287,11 @@
                 e.preventDefault();
                 ignoreNextClick = true;
                 clearPressTimer();
-                if (!isLongPress) {
-                    runButtonAction(callback);
-                }
+                const swiped = canSwipe && !e.touches.length && trackSwipe(e.changedTouches[0]);
+                start = null;
+                button.classList.remove('swipe-ready');
+                if (swiped) runButtonAction(longPressCallback);
+                else if (!isLongPress && !moved && (!canSwipe || !e.touches.length)) runButtonAction(callback);
                 isLongPress = false;
             }, { passive: false });
 
@@ -260,7 +299,8 @@
                 ignoreNextClick = true;
                 clearPressTimer();
                 isLongPress = false;
-                button.classList.remove('pressed');
+                start = null;
+                button.classList.remove('pressed', 'swipe-ready');
             }, { passive: true });
         }
 
@@ -298,7 +338,11 @@
     
     // Listen for messages from parent window
     window.addEventListener('message', function(event) {
-        if (event.data?.type === 'affoLineHighlight' && event.source === parent) {
+        if (event.data?.type === 'affoEditorState' && event.source === parent) {
+            const button = document.getElementById('faceoff-button');
+            button.classList.toggle('editor-open', event.data.open);
+            button.title = event.data.open ? 'Quick Pick · Hold or swipe right to resume AFFO' : 'Quick Pick · Hold or swipe right to open AFFO';
+        } else if (event.data?.type === 'affoLineHighlight' && event.source === parent) {
             const inspector = document.getElementById('whatfont-button');
             let clear = document.getElementById('line-clear');
             if (!clear) {
