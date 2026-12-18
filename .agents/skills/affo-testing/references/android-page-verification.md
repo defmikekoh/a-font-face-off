@@ -11,7 +11,7 @@ This requirement does not apply to deliberately hidden-source-page tests.
 
 ### Skip onboarding at launch
 
-Verified on 2026-09-14 with Note10 `RF8M81WSL1V`, Nightly `158.0a1`
+Verified on 2026-09-14 with Note10, Nightly `158.0a1`
 (version code `2016184639`), and geckodriver `0.37.1`:
 
 - `--ez automationtest true` skipped welcome onboarding after fresh resets in
@@ -30,7 +30,7 @@ Both flags also alter some tips and open-in-app prompting.
 For a direct launch after an authorized reset:
 
 ```bash
-adb -s RF8M81WSL1V shell am start -W -n org.mozilla.fenix/.HomeActivity --ez automationtest true
+adb -s SERIAL shell am start -W -n org.mozilla.fenix/.HomeActivity --ez automationtest true
 ```
 
 For custom Selenium harnesses, set `moz:firefoxOptions.androidIntentArguments`:
@@ -111,9 +111,13 @@ On Note10 Nightly 158.0a1 (September 2026), even `findElement`/`findElements` in
 
 **Note10 measurement gotchas (learned the hard way):**
 
-- **A screenshot is authoritative, `getBoundingClientRect` is NOT.** Rect math caps at `innerHeight`, so it CANNOT see whitespace *below* the popup — a too-short body reads `gripsBottom === innerHeight` (gap 0) while a device screenshot clearly shows a gap. Always confirm popup fill/anchoring with the separate ADB screencap and pull commands.
+- **Check the native surface.** `getBoundingClientRect()` can extend beyond `innerHeight`. On this device `gripsBottom === innerHeight` still left a visible gap below the web surface. Pair DOM measurements with an ADB screenshot.
 - **The "extension added" banner is a temporary-install artifact.** Every geckodriver/web-ext run shows it (fresh temporary add-on); it adds dev-only bottom chrome and dismissing it doesn't always reclaim the space. A permanent (AMO) install has no banner. Don't chase whitespace that's really this banner.
 - **geckodriver resets the Nightly profile each run** → address bar returns to the top; you canNOT reproduce a user's bottom-toolbar or other profile settings this way. `web-ext run` uses the real profile (so newly-added files like `popup-context.js` need a full `web-ext run` restart, not a hot-reload).
 - **Viewport units misreport in the extension tab:** `dvh`/`svh`/`innerHeight`/`fixed;bottom:0` all = the area above the system nav (~634 on Note10); `lvh`/`vh`/`outerH` = the full window (~690). The popup body uses `calc(100dvh + env(safe-area-inset-bottom))` to fill edge-to-edge. `@media(pointer:fine)` is unreliable — the S-Pen trips it.
 - **Device asleep → `Failed to decode response from marionette` or stalled navigation.** The Firefox Android inspector enables USB stay-awake for the full run and disables it during cleanup. For manual sessions, keep the device awake through the investigation.
 - **Don't leave a geckodriver session idling** (e.g. a long `driver.sleep` to "leave it open") — it looks like a hang and the user may kill it.
+
+## WhatFont on Android
+
+Activate WhatFont by touch and probe the affected element. A screenshot can establish whether the Exit WhatFont bubble appeared. Dense axis values may be unreadable or absent from the accessibility dump. For variable-font issues, compare the exact reported value (for example `wght 385`) with the target element’s computed style in Firefox and preserve a user-provided transcription separately.

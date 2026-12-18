@@ -2,26 +2,26 @@
 
 ## Device setup
 
-Before a reset, confirm the target alias and approved operations in the local `ztemp/android-targets.json`. Keep Snapshot signed out of browser Sync. Reset for clean-install tests and retain the session for iterative debugging.
+Check [Android authorization](../SKILL.md#android-authorization) for `vivaldi-snapshot-profile-reset` before clearing Snapshot data. Keep Snapshot signed out of browser Sync. Reset for clean-install tests and retain the session for iterative debugging.
 
 Do not use the Firefox geckodriver harness for Vivaldi. Use ADB for native UI and CDP for page/extension code. Verify visible popup layout with a screenshot as well as DOM measurements.
 
 ## Install the shared build
 
-Verified with Snapshot 8.2.4147.50 on Android 12. Check the installed version each session with `adb -s RF8M81WSL1V shell dumpsys package com.vivaldi.browser.snapshot`.
+Verified with Snapshot 8.2.4147.50 on Android 12. Check the installed version each session with `adb -s SERIAL shell dumpsys package com.vivaldi.browser.snapshot`.
 
 1. Run `npm run build:chromium` in AFFO.
 2. For a clean-install case, reset only the approved Snapshot package:
 
    ```bash
-   adb -s RF8M81WSL1V shell pm clear com.vivaldi.browser.snapshot
+   adb -s SERIAL shell pm clear --user 0 com.vivaldi.browser.snapshot
    ```
 
 3. For an existing install, check the unpacked path in the extension manager and use its matching device directory. Reload AFFO after copying so Snapshot reads new manifest content-script entries. Copy the build contents (the `/.` matters when updating an existing directory):
 
    ```bash
-   adb -s RF8M81WSL1V push ztemp/chromium-mv3-src/. /sdcard/Download/affo-mv3
-   adb -s RF8M81WSL1V shell monkey -p com.vivaldi.browser.snapshot -c android.intent.category.LAUNCHER 1
+   adb -s SERIAL push ztemp/chromium-mv3-src/. /sdcard/Download/affo-mv3
+   adb -s SERIAL shell monkey -p com.vivaldi.browser.snapshot -c android.intent.category.LAUNCHER 1
    ```
 
 4. Complete observed onboarding: Continue → Quick Start → Continue → choose blocking preference → Start Browsing. Use No Blocking when isolating AFFO from Vivaldi's built-in blocker.
@@ -36,14 +36,14 @@ No Chrome Web Store publication or CRX signing is required for this path. [Vival
 Run each ADB command separately, with the literal serial:
 
 ```bash
-adb -s RF8M81WSL1V shell pidof com.vivaldi.browser.snapshot
-adb -s RF8M81WSL1V shell cat /proc/net/unix
+adb -s SERIAL shell pidof com.vivaldi.browser.snapshot
+adb -s SERIAL shell cat /proc/net/unix
 ```
 
 List the available sockets first. Snapshot has used both `chrome_devtools_remote_<PID>` and `chrome_devtools_remote` on the Note10. If the unsuffixed socket is listed, one example is:
 
 ```bash
-adb -s RF8M81WSL1V forward tcp:9235 localabstract:chrome_devtools_remote
+adb -s SERIAL forward tcp:9235 localabstract:chrome_devtools_remote
 curl -s http://127.0.0.1:9235/json/version
 ```
 
@@ -92,7 +92,7 @@ Check `emulator-5556` explicitly; it may not be running. The existing AVD can be
 started without a host window (ADB screenshots and CDP still work):
 
 ```bash
-/Users/mike/Library/Android/sdk/emulator/emulator -avd AFFO_S23_Ultra_API36 -port 5556 -no-window -no-audio
+"$HOME/Library/Android/sdk/emulator/emulator" -avd AFFO_S23_Ultra_API36 -port 5556 -no-window -no-audio
 ```
 
 The verified launch could not restore its saved snapshot because the renderer
@@ -104,7 +104,7 @@ because a prior run succeeded.
 
 If Vivaldi is absent, the verified installation used the Note10's installed
 Snapshot package, copied read-only. Obtain its current APK paths with
-`adb -s RF8M81WSL1V shell pm path com.vivaldi.browser.snapshot`, then pull each
+`adb -s SERIAL shell pm path com.vivaldi.browser.snapshot`, then pull each
 returned path separately into `ztemp/`. That build required both `base.apk`
 and `split_chrome.apk`; do not hardcode the device's generated `/data/app/`
 paths or install only the base split.

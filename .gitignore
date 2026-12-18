@@ -30,3 +30,6 @@ qrcode.png
 
 # Google Drive OAuth config (generated from secrets in CI)
 src/gdrive-config.js
+
+# Local test configuration, credentials and scratch files
+/ztemp/

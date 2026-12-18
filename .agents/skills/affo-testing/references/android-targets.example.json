@@ -17,12 +17,7 @@
         "vivaldiSnapshot": "com.vivaldi.browser.snapshot",
         "edgeCanary": "com.microsoft.emmx.canary"
       },
-      "approvedOperations": [
-        "firefox-profile-reset",
-        "force-stop-relaunch",
-        "extension-install-reload-removal",
-        "browser-developer-settings"
-      ]
+      "approvedOperations": []
     }
   }
 }

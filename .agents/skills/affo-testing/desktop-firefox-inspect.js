@@ -20,7 +20,7 @@ const { checkPageInfo } = require('../../../scripts/firefox-page-info');
 const TARGETS = new Set(['body', 'serif', 'sans', 'mono']);
 
 function usage() {
-    console.log(`Usage: node .agents/skills/desktop-testing/desktop-firefox-inspect.js [options]
+    console.log(`Usage: node .agents/skills/affo-testing/desktop-firefox-inspect.js [options]
 
 Loads web-ext-artifacts/latest.xpi into an isolated Firefox Developer Edition
 profile and inspects a target page. Build the XPI first with npm run build:latest.
@@ -43,7 +43,7 @@ profile and inspects a target page. Build the XPI first with npm run build:lates
   --help                    Show this help
 
 Example:
-  node .agents/skills/desktop-testing/desktop-firefox-inspect.js \\
+  node .agents/skills/affo-testing/desktop-firefox-inspect.js \\
     --url https://example.com/article --apply body=Lora --expect-toolbar \\
     --dismiss-frame 'iframe[src*="overlay"]::button[aria-label="Close"]' \\
     --snapshot-at 1000 --snapshot-at 5000 --selector article \\

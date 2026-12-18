@@ -8,7 +8,7 @@ Tested September 15, 2026 against revision `e743d9f`. Four repetitions per varia
 
 ## Method
 
-Note10 RF8M81WSL1V, Firefox Nightly 158.0a1. Same debug-off instrumented extension/session. Current and batched handlers alternated AB/BA across four repetitions per workload. 80 input events per panel over 40 frames; one or all panels, line-height and synthetic wdth axis. Local Roboto excludes download time. Each drag settles for 350 ms before checking storage.
+Note10, Firefox Nightly 158.0a1. Same debug-off instrumented extension/session. Current and batched handlers alternated AB/BA across four repetitions per workload. 80 input events per panel over 40 frames; one or all panels, line-height and synthetic wdth axis. Local Roboto excludes download time. Each drag settles for 350 ms before checking storage.
 
 The experimental flush snapshots all pending panels before writing previews, then starts button checks. Immediate persistence is unchanged. The current implementation interleaves each panel’s config read, preview writes, and button check. This experiment tests DOM read/write ordering, not storage batching.
 

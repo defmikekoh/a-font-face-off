@@ -6,6 +6,8 @@ This file provides guidance to Codex, Claude Code (claude.ai/code), and Gemini w
 
 A Font Face-off is a shared Manifest V3 browser extension for Firefox and Chromium (Chrome, Vivaldi, and Edge) that replaces and compares fonts on web pages in real-time. No font files are bundled; remote fonts are fetched at runtime from Google Fonts or custom CDN hosts, and local desktop fonts are also supported. Font application uses per-type styles, element-walker attributes, inline styles on configured domains, and tracked `browser.scripting.insertCSS` calls for Sroulette TMI targets. See `docs/architecture/CONTENT_SCRIPT.md` for the application paths.
 
+Unless the user specifies otherwise, assume reported AFFO issues and behavior questions concern Firefox Nightly on Android. Verify mobile layout and touch behavior on Android.
+
 ## Key Commands
 
 - `npm run build` — Build extension with web-ext (toggles AFFO_DEBUG to false, builds, restores true after a successful build)
@@ -19,36 +21,15 @@ A Font Face-off is a shared Manifest V3 browser extension for Firefox and Chromi
 ## Development Guidelines
 
 - `docs/architecture/DATA_STRUCTURES.md` should be a point of reference and updated accordingly when data structures change.
-- Use `npm run build:latest` + Selenium/geckodriver for fresh, reproducible Firefox tests. For testing against the live Android Firefox profile, use `web-ext run -t firefox-android` with ADB for native UI and DevTools/RDP for page and extension inspection. Reuse an existing live session for ordinary inspection; Android geckodriver clears package data when creating a session. Follow `.agents/skills/desktop-testing/` and the local Android target configuration described below.
-- The canonical desktop/Android extension-testing skill directory is `.agents/skills/desktop-testing/`; `.claude/skills/desktop-testing` is a symlink to it for Claude Code discovery. Edit the canonical `.agents` files rather than duplicating or relocating them without a deliberate compatibility change.
+- Use the [project testing skill](.agents/skills/affo-testing/SKILL.md) for desktop and Android browser selection, setup, verification and reporting. Edit this canonical skill for all agents.
 - Generally, don't create fallbacks to fix errors unless specifically told to.
 - ESLint config (`eslint.config.mjs`) uses flat config format — `files` patterns are relative to the config file. Use `src/` for extension source (e.g., `"src/*.js"`), `scripts/` for scripts, and `tests/` for tests; incorrect paths can silently leave rules unapplied.
 
 ## Android test targets
 
-Use `npm run test:android:emulator` on `AFFO_S23_Ultra_API36` at `emulator-5556`.
-Follow the desktop-testing skill for startup and target selection.
+Preserve live Firefox sessions for ordinary inspection. Android geckodriver clears the selected package's data during session creation. Use only authorized disposable profiles on the primary Android user.
 
-Device identities and personal destructive-testing approvals belong in the
-ignored local file `ztemp/android-targets.json`, not in shared project guidance.
-Start from [.agents/skills/desktop-testing/references/android-targets.example.json](.agents/skills/desktop-testing/references/android-targets.example.json).
-The local file can list device aliases, ADB serials, OS/AVD identity, browser
-package IDs, and approved operations. Keep the primary Android user as the test
-scope. Android geckodriver clears Firefox package data when creating a session;
-the inspector only permits that on targets whose local config includes
-`firefox-profile-reset`, and it still requires `--allow-clear-package-data`.
-Set `AFFO_ANDROID_TARGETS` to use a different private config path. Without a
-local target entry, an Android device is not considered pre-approved for a
-destructive session. The smoke runner restricts the emulator to its named AVD,
-port, Android version and Nightly package.
-
-Android Selenium/geckodriver clears the selected Firefox package data when creating a session. Preserve the live session for ordinary inspection. See the [project testing skill](.agents/skills/desktop-testing/SKILL.md) for the Firefox and Chromium procedures.
-
-On the Android emulator, Firefox Nightly can crash during `driver.quit()` with
-`Failed to decode response from marionette`. Omit this known shutdown issue
-from user updates and reports when all checks, result collection, and required
-cleanup succeed. Investigate and report failures during testing or any impact
-on results, cleanup, or subsequent runs.
+Keep personal device identities and standing permissions in ignored `ztemp/android-targets.json` or a private file selected by `AFFO_ANDROID_TARGETS`. Check the exact device, browser and operation against the [target rules](.agents/skills/affo-testing/SKILL.md#android-authorization). Without matching standing permission, destructive testing needs explicit authorization for that task.
 
 ## Source Files (in `src/` — no build step, no ES modules, raw JS served directly)
 
@@ -85,10 +66,6 @@ on results, cleanup, or subsequent runs.
 - **Face-off** — Split-screen font comparison inside the popup. No page interaction.
 - **Third Man In (TMI)** — Three panels (Serif, Sans, Mono) each targeting their font family type on the page via element walker.
 
-## Storage Keys (browser.storage.local)
-
-Core keys: `affoApplyMap` (domain font configs), `affoUIState` (current UI state per mode), `affoCurrentMode`, `affoFavorites`, `affoFavoritesOrder`, `affoFontCacheLastMaintenance` (IndexedDB cache-maintenance timestamp), `affoInlineApplyDomains` (domains using inline styles), `affoPreservedFonts` (icon font families never replaced). WOFF2 binaries live in IndexedDB, not `storage.local`. See `docs/architecture/DATA_STRUCTURES.md` for full details.
-
 ## Font Config "No Key" Architecture
 
 Only store properties with actual values — no nulls, no defaults. `fontName` is always present in a configured font. Normalized configs always contain a `variableAxes` object (even if empty `{}`), but `buildPayload()` omits empty axes from domain storage. Primitive properties like `fontSize`, `fontColor` only appear when explicitly set. `letterSpacing` (em units, range -0.05 to 0.15) uses `!= null` checks everywhere since `0` is a valid value (falsy in JS).
@@ -97,12 +74,7 @@ Only store properties with actual values — no nulls, no defaults. `fontName` i
 
 Sroulette domain entries store pool/target intent in `affoApplyMap[origin].sroulette`. Resolve the sampled font at runtime; do not persist the random result. See `docs/architecture/DATA_STRUCTURES.md` for the schema.
 
-## Config Pipeline
-
-- `getCurrentUIConfig(position)` (`popup.js`) — reads current UI state into canonical config
-- `normalizeConfig(raw)` (`config-utils.js`) — converts external data (favorites, domain storage, legacy formats) into canonical config
-- `buildPayload(position, config?)` (`popup.js`) — builds payload for domain storage; does NOT include `fontFaceRule` or `css2Url`
-- `resolveCss2Url(fontName, options?)` (`popup.js`) — asks the background runtime to derive Google Fonts CSS2 URLs; only short-lived in-memory memoization is used
+See [storage schemas](docs/architecture/DATA_STRUCTURES.md) and the [popup configuration pipeline](docs/architecture/POPUP.md) before changing stored values or their conversion.
 
 ## Debug Flag
 

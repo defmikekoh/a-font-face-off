@@ -18,14 +18,7 @@ const { loadTargets, resolveTarget, isApprovedFirefoxReset } = require('./androi
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_URL = 'https://en.wikipedia.org/wiki/Typography';
 const DEFAULT_XPI = path.join(ROOT_DIR, 'web-ext-artifacts', 'latest.xpi');
-const DEFAULT_BOOKMARK_FILE = path.join(
-    ROOT_DIR,
-    '.agents',
-    'skills',
-    'desktop-testing',
-    'references',
-    'android-firefox-bookmarks.json',
-);
+const DEFAULT_BOOKMARK_FILE = path.join(ROOT_DIR, 'tests', 'fixtures', 'android-firefox-bookmarks.json');
 const ADB_COMMAND_TIMEOUT_MS = 10000;
 const DEFAULT_SEED_SERIF = 'Charis';
 const DEFAULT_SEED_SANS = 'Andika';
@@ -53,7 +46,7 @@ Options:
   --allow-clear-package-data
                             Acknowledge that Android geckodriver clears the selected
                             Firefox package data when creating a session
-  --allow-unapproved-target Allow an explicitly authorized target outside AGENTS.md standing approval
+  --allow-unapproved-target Allow an explicitly authorized target outside local standing approval
   --wait-complete          Wait for document.readyState to reach complete (default accepts interactive)
   --preflight-only         Check device/package/wake/forward/socket state, then exit
                             without starting geckodriver or clearing Firefox data
@@ -61,7 +54,7 @@ Options:
   --skip-addon             Do not install an extension before navigating
   --allow-addon-failure    Continue inspection if addon installation fails
   --bookmarks <path>       JSON bookmark list restored after reset
-                            (default: .agents/skills/desktop-testing/references/android-firefox-bookmarks.json)
+                            (default: tests/fixtures/android-firefox-bookmarks.json)
   --skip-bookmarks         Do not restore the configured bookmarks after reset
   --test-line-change       Exercise the native Line Change popup on a local font fixture
   --expect-affo            Require a content-script reply with the inspected page URL

@@ -11,6 +11,24 @@ test('Android inspector rejects out-of-scope identities before changing device s
     fs.mkdirSync(scratch, { recursive: true });
     const dir = fs.mkdtempSync(path.join(scratch, 'preflight-test-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const targetsFile = path.join(dir, 'targets.json');
+    const permissions = {
+        browsers: {
+            firefoxNightly: 'org.mozilla.fenix',
+            edgeCanary: 'com.microsoft.emmx.canary',
+            vivaldiSnapshot: 'com.vivaldi.browser.snapshot',
+        },
+        approvedOperations: ['firefox-profile-reset'],
+    };
+    fs.writeFileSync(targetsFile, JSON.stringify({
+        targets: {
+            phone: { ...permissions, serial: 'test-phone', androidVersion: '12' },
+            tablet: { ...permissions, serial: 'test-tablet', androidVersion: '15' },
+            emulator: { ...permissions, serial: 'emulator-5556', avdName: 'AFFO_S23_Ultra_API36', androidVersion: '16' },
+        },
+    }));
+    const { isApprovedFirefoxReset } = require('../scripts/android-test-targets');
+    assert.equal(isApprovedFirefoxReset(permissions, 'org.mozilla.fenix', '0', null, '12'), true);
     // Only the read-only commands needed to establish identity are available.
     fs.writeFileSync(path.join(dir, 'adb'), `#!/bin/sh
 shift 2
@@ -26,8 +44,10 @@ esac
     for (const [serial, pkg, user, avd, version] of [
         ['emulator-5556', 'org.mozilla.fenix', '0', 'Another_AVD', '16'],
         ['emulator-5556', 'org.mozilla.fenix', '0', 'AFFO_S23_Ultra_API36', '15'],
-        ['RF8M81WSL1V', 'org.mozilla.fenix', '10', '', '12'],
-        ['A06B4A57AA34353', 'org.mozilla.firefox', '0', '', '15'],
+        ['test-phone', 'org.mozilla.fenix', '10', '', '12'],
+        ['test-tablet', 'org.mozilla.firefox', '0', '', '15'],
+        ['test-phone', 'com.microsoft.emmx.canary', '0', '', '12'],
+        ['test-phone', 'com.vivaldi.browser.snapshot', '0', '', '12'],
         ['unknown', 'org.mozilla.fenix', '0', '', '16'],
     ]) {
         const result = spawnSync(process.execPath, [
@@ -35,7 +55,7 @@ esac
             '--allow-clear-package-data', '--skip-bookmarks',
         ], {
             cwd: root, encoding: 'utf8',
-            env: { ...process.env, PATH: dir, AFFO_ANDROID_ALLOW_UNAPPROVED_TARGET: '0',
+            env: { ...process.env, PATH: dir, AFFO_ANDROID_TARGETS: targetsFile, AFFO_ANDROID_ALLOW_UNAPPROVED_TARGET: '0',
                 TEST_USER: user, TEST_AVD: avd, TEST_VERSION: version, AFFO_ANDROID_OUT: '' },
         });
         assert.equal(result.status, 1, result.stderr);
@@ -47,7 +67,7 @@ esac
 
 test('the emulator runner refuses target overrides before launching its inspector', () => {
     for (const override of [
-        { AFFO_ANDROID_EMULATOR_SERIAL: 'RF8M81WSL1V' },
+        { AFFO_ANDROID_EMULATOR_SERIAL: 'test-phone' },
         { AFFO_ANDROID_EMULATOR_PACKAGE: 'org.mozilla.firefox' },
     ]) {
         const result = spawnSync(process.execPath, ['scripts/android-emulator-test.js'], {

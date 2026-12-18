@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { parseArgs } = require('../scripts/android-firefox-inspect');
 const { restoreNormalProfile } = require('../scripts/android-firefox-normal-profile');
 
-const target = ['--serial', 'RF8M81WSL1V', '--package', 'org.mozilla.fenix'];
+const target = ['--serial', 'test-phone', '--package', 'org.mozilla.fenix'];
 
 test('ordinary reset restores normal Fenix but leaves temporary roulette state unseeded', () => {
     const args = parseArgs([...target, '--allow-clear-package-data']);

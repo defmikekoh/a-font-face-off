@@ -21,7 +21,7 @@ The manually dispatched [`chromium-crx-prerelease.yml`](../../.github/workflows/
 
 See [release automation](../RELEASING.md) for required secrets, validation, version reservation, and download summaries.
 
-For device installation and troubleshooting, see the [Chromium Android testing instructions](../../.agents/skills/desktop-testing/SKILL.md#chromium-android-mv3) or the [Vivaldi Snapshot workflow](../../.agents/skills/desktop-testing/references/vivaldi-snapshot.md). Snapshot supports loading the unpacked Chromium build directly.
+For device installation and troubleshooting, see the [Chromium Android testing instructions](../../.agents/skills/affo-testing/SKILL.md#chromium-android-mv3) or the [Vivaldi Snapshot workflow](../../.agents/skills/affo-testing/references/vivaldi-snapshot.md). Snapshot supports loading the unpacked Chromium build directly.
 
 ## Browser differences
 
@@ -90,7 +90,7 @@ References: [Mozilla MV3 migration guide](https://extensionworkshop.com/document
 |---|---|---|
 | Firefox desktop toolbar popup | `npm run test:integration` | Preview spacing, shared tab, original-family Highlight, Apply, independent removal |
 | Chrome for Testing extension tab | `npm run test:chrome` | Section headings and divider, original-family matching, full replacement parameters, conflict confirmation and cancellation |
-| Firefox Nightly Android popup tab | `npm run inspect:android-firefox -- --serial RF8M81WSL1V --package org.mozilla.fenix --allow-clear-package-data --test-line-change --expect-affo` | Opens the popup from a local font fixture, operates both grips, applies a rule, follows Highlight back to the page, clears it, and removes the saved rule |
+| Firefox Nightly Android popup tab | `npm run inspect:android-firefox -- --target my-android-device --package org.mozilla.fenix --allow-clear-package-data --test-line-change --expect-affo` | Opens the popup from a local font fixture, operates both grips, applies a rule, follows Highlight back to the page, clears it, and removes the saved rule |
 | Chromium Android extension tab | `node scripts/test-android-chromium.js --endpoint http://127.0.0.1:9235 --extension-id ID` | Shared Preview layout and an Apply/remove round trip in the prepared browser session |
 
 The Android 16 emulator lane (`npm run test:android:emulator`) checks the DeepView article and toolbar, then runs the same Nightly touch checks on a loopback fixture served through ADB reverse. Android `--expect-affo` and the Line Change fixture check send `affoGetPageInfo` to the inspected tab’s top frame and verify the reply URL.
@@ -99,4 +99,4 @@ Build the current XPI with `npm run build:latest` before the Nightly command.
 Android Firefox WebDriver resets the selected package. Use an approved disposable
 target. For Chromium Android, install the current build and prepare the example.com,
 popup, and extensions-manager tabs as described in the
-[Vivaldi Snapshot procedure](../../.agents/skills/desktop-testing/references/vivaldi-snapshot.md).
+[Vivaldi Snapshot procedure](../../.agents/skills/affo-testing/references/vivaldi-snapshot.md).

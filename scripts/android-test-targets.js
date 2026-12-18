@@ -42,8 +42,10 @@ function resolveTarget(targets, { alias, serial }) {
 
 function isApprovedFirefoxReset(target, packageName, userId, avdName, androidVersion) {
     if (!target || userId !== '0') return false;
-    const approvedBrowsers = Object.values(target.browsers || {});
-    if (!approvedBrowsers.includes(packageName)) return false;
+    const configuredFirefox = Object.entries(target.browsers || {}).some(
+        ([browser, pkg]) => browser.startsWith('firefox') && pkg === packageName
+    );
+    if (!configuredFirefox) return false;
     const operations = target.approvedOperations || [];
     if (!operations.includes('firefox-profile-reset')) return false;
     if (target.androidVersion && target.androidVersion !== androidVersion) return false;

@@ -6,24 +6,24 @@ and verifying Edge-specific mobile layout or extension behavior.
 
 ## Device setup
 
-Before a reset, confirm the target alias and `extension-install-reload-removal` scope in the local `ztemp/android-targets.json`. Keep the disposable Canary profile signed out of browser Sync.
+Check [Android authorization](../SKILL.md#android-authorization) for `edge-canary-profile-reset` before clearing Canary data. Keep the disposable Canary profile signed out of browser Sync.
 
 Prefer preserving the current session for ordinary iteration. Clear the
 profile only when clean-install or clean-state behavior matters; a reset loses
 tabs, settings, installed extensions, and local browser data.
 
 Use the literal serial in every ADB command and keep one ADB operation per tool
-call, as described in the main skill's Note10 ADB guidance.
+call, as described in the Android device skill.
 
 Record the installed browser version at the start of a run:
 
 ```bash
-adb -s RF8M81WSL1V shell dumpsys package com.microsoft.emmx.canary
+adb -s SERIAL shell dumpsys package com.microsoft.emmx.canary
 ```
 
 The Android 16 emulator has no Google Play Store. If Edge Canary is absent or
 needs updating there, copy the installed Note10 package over ADB: run
-`adb -s RF8M81WSL1V shell pm path com.microsoft.emmx.canary`, pull every APK
+`adb -s SERIAL shell pm path com.microsoft.emmx.canary`, pull every APK
 split into `ztemp/`, and run `adb -s emulator-5556 install-multiple` with that
 complete same-version set. Do not mix splits or install only the base APK.
 
@@ -50,7 +50,7 @@ pack command's reported ID as authoritative if the key is ever replaced.
 Push a rebuilt CRX to Downloads:
 
 ```bash
-adb -s RF8M81WSL1V push web-ext-artifacts/a-font-face-off-chromium-mv3.crx /sdcard/Download/a-font-face-off-chromium-mv3.crx
+adb -s SERIAL push web-ext-artifacts/a-font-face-off-chromium-mv3.crx /sdcard/Download/a-font-face-off-chromium-mv3.crx
 ```
 
 Enable developer options once, if needed: Edge Canary **Settings → About
@@ -74,15 +74,15 @@ options, or the in-page toolbar/Quick Pick, when those paths cover the task.
 Find Edge Canary's browser-process PID:
 
 ```bash
-adb -s RF8M81WSL1V shell pidof com.microsoft.emmx.canary
+adb -s SERIAL shell pidof com.microsoft.emmx.canary
 ```
 
 The debugger socket is normally `@chrome_devtools_remote_<PID>`. Confirm it in
-`adb -s RF8M81WSL1V shell cat /proc/net/unix` when attachment fails, then
+`adb -s SERIAL shell cat /proc/net/unix` when attachment fails, then
 forward a local port (9245 is the established project convention):
 
 ```bash
-adb -s RF8M81WSL1V forward tcp:9245 localabstract:chrome_devtools_remote_8430
+adb -s SERIAL forward tcp:9245 localabstract:chrome_devtools_remote_8430
 curl -s http://127.0.0.1:9245/json
 ```
 
@@ -162,10 +162,14 @@ Face-off do not leave unused space and that TMI's footer is not clipped.
 Capture final visual evidence with separate ADB calls:
 
 ```bash
-adb -s RF8M81WSL1V shell screencap -p /sdcard/affo-edge-current.png
-adb -s RF8M81WSL1V pull /sdcard/affo-edge-current.png ztemp/affo-edge-current.png
+adb -s SERIAL shell screencap -p /sdcard/affo-edge-current.png
+adb -s SERIAL pull /sdcard/affo-edge-current.png ztemp/affo-edge-current.png
 ```
 
 For popup CSS changes, rebuild and reinstall the CRX before final verification.
 A temporary CDP style or DOM edit is useful for testing a hypothesis but is not
 evidence that the packaged result contains the fix.
+
+## WebDAV sync
+
+Use the private settings in `ztemp/webdav-test.json` when available. Keep credentials out of shared reports. Verify the DAV root with an authenticated `PROPFIND` returning `207 Multi-Status`. A GET can show a browsable WebDAVNav folder even when PROPFIND returns 404. A folder suffix of `Chrome` writes to `A Font Face-off Chrome/`.

@@ -8,15 +8,7 @@ const {
     parseUiNodes,
 } = require('../scripts/android-firefox-bookmarks');
 
-const BOOKMARK_FILE = path.join(
-    __dirname,
-    '..',
-    '.agents',
-    'skills',
-    'desktop-testing',
-    'references',
-    'android-firefox-bookmarks.json',
-);
+const BOOKMARK_FILE = path.join(__dirname, 'fixtures', 'android-firefox-bookmarks.json');
 
 test('the shared list retains Deep View and explains every regression page', () => {
     const bookmarks = loadBookmarkList(BOOKMARK_FILE);

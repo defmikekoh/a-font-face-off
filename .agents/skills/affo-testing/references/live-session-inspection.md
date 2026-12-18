@@ -1,11 +1,15 @@
 # Live Android Firefox inspection and Apply timing
 
+`web-ext run -t firefox-android` is a distinct path. It uses the live Fenix profile and may install/remove a temporary extension, but in observed Note10 use it has not reset Nightly settings; `--adb-remove-old-artifacts` removes web-ext staging artifacts, not Firefox app data.
+
+Do not enable **Remote debugging via USB** through the Firefox UI as routine setup or restoration after a profile reset. It is possible, but the user considers the UI workflow too slow; use it only when an unusual debugging need specifically requires DevTools/RDP and no suitable existing connection is available. Ordinary WebDriver testing does not require this toggle. On 2026-11-23, a Note10 reset followed by Settings search for `remote` and UI enablement took 59 seconds through verification, including agent/tool overhead; the final toggle was verified 2.9 seconds after the tap. This is a deliberate workflow choice, not a claim that UI enablement is unsupported.
+
 Use this workflow for an intermittent failure in an existing Nightly session, an unexpectedly installed AFFO copy, or slow Apply behavior. Prefer the WebDriver harness when the test requires a fresh reproducible profile; roulette seeding in its temporary profile is opt-in. For destructive actions, check the target's local approval scope in `ztemp/android-targets.json`.
 
 ## Establish the actual session
 
 - Check current repository status and any running `web-ext`/geckodriver process. The user may commit, rebuild, or restart tooling between messages; do not carry forward an assumption that the phone still has the old build.
-- Read `adb -s RF8M81WSL1V forward --list` and reuse the matching Nightly debugger endpoint. Ports and actor IDs are session-specific. Do not start another browser/test session just to inspect the current one.
+- Read `adb -s SERIAL forward --list` and reuse the matching Nightly debugger endpoint. Ports and actor IDs are session-specific. Do not start another browser/test session just to inspect the current one.
 - ADB transport health is separate from device awake state, foreground UI, and internet health. The Firefox Android inspector keeps the target awake during its run and disables USB stay-awake in cleanup. Wake/dismiss a non-secure keyguard within existing authorization, then inspect the current UI before navigating. Refresh the UI tree after a delay before using tap coordinates. Exclude any sleep-interrupted run from timing comparisons.
 - On this Note10, the user has observed broken internet after extended sleep, recovered by toggling Wi-Fi. Treat that as a device-specific possibility, not a diagnosis for every slow Apply. Check the actual font request/status on the phone. A successful Mac `curl` does not prove phone connectivity, and an error face alone does not prove CSP blocking. Preserve failing state before any network reset.
 - `listAddons` can distinguish `temporarilyInstalled` and the installed source URL. Both `web-ext` and `driver.installAddon(xpi, true)` can install temporary copies; do not infer who installed one without evidence. Build output timestamps do not identify the active extension.
@@ -69,3 +73,18 @@ The source page can suspend timers or animation frames while Android extension U
 `runElementWalkerInTargetTab()` historically resolves `{ done: true, count: 0 }` on its polling timeout or an injection error. That return value alone cannot prove a scan completed. Confirm the content script's `window.__affoWalkerDone[type]`, absence of timeout/injection errors, and a completed walker log or expected marker state. Likewise, `handleApply()` catches errors; a resolved promise alone is not proof that the requested font applied.
 
 Test a previously unclassified type separately from an already-completed type. If a scan spans multiple attempts, report the cumulative time and each timeout; a quick final attempt is not a fast fresh scan. The earlier investigation verified repeated font swaps around half a second, but a separate initial scan spanned multiple attempts. Do not generalize the repeated-swap result to every initial apply.
+
+### Firefox Android `web-ext run` duplicate RDP sockets
+
+Replace `SERIAL` with the verified device serial and `PORT` with the affected forward.
+
+If `web-ext run -t firefox-android` reports `Unexpected multiple RDP sockets`, inspect and clear stale forwards before retrying:
+
+```bash
+adb -s SERIAL forward --list
+adb -s SERIAL forward --remove tcp:PORT
+adb -s SERIAL shell am force-stop org.mozilla.fenix
+adb -s SERIAL shell cat /proc/net/unix
+```
+
+Inspect the socket list for duplicate Firefox debugger sockets. Remove only verified stale forwards for this session. Check `force-stop-relaunch` permission for this target and package before restarting Firefox. A device reboot requires separate authorization.
