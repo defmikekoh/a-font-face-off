@@ -5,6 +5,17 @@
 (async function () {
   // Start as soon as head/body exist unless this hostname opts into waiting
   // until parsing finishes. Wait For It takes precedence over automatic apply.
+  // Install the page guard before hydration, even when font application waits for parsing.
+  if (location.hostname === 'www.thedeepview.com' && location.pathname?.startsWith('/articles/')) {
+    globalThis.AFFOStartup.read().then(data => {
+      if (document.readyState === 'complete' || !globalThis.AFFOScopeUtils.getEntry(data.affoApplyMap, location)?.lineChange?.length) return;
+      const script = document.createElement('script');
+      script.src = browser.runtime.getURL('page-deepview-scroll.js');
+      script.setAttribute('data-affo-guard', '');
+      script.onload = script.onerror = () => script.remove();
+      document.documentElement.appendChild(script);
+    });
+  }
   var [startupSettings] = await Promise.all([
     globalThis.AFFOStartup.read(), globalThis.AFFOStartup.readFonts()
   ]);
@@ -379,9 +390,10 @@
   var substackRouletteBeigeDisabledDomains = [];
   var pendingSubstackRoulette = null;
   var substackRouletteActive = false;
-  var substackRouletteEnabled = true;
-  var substackRouletteLineChangeEnabled = true;
-  var substackRouletteLineChangeRules = [
+  var substackRouletteEnabled = startupSettings.affoSubstackRoulette !== false;
+  var substackRouletteLineChangeEnabled = startupSettings.affoSubstackRouletteLineChangeEnabled !== false;
+  var substackRouletteLineChangeRules = startupSettings.affoSubstackRouletteLineChangeRules;
+  const defaultSubstackRules = [
     { source: 'Spectral', target: 'Sroulette Serif' },
     { source: 'Roboto Slab', target: 'Sroulette Serif' },
     { source: 'SF Pro Display', target: 'Sroulette Sans' }
@@ -553,25 +565,33 @@
     return _isSubstack;
   }
 
-  function configureActiveLineChange(map, forceRefresh) {
-    var entry = globalThis.AFFOScopeUtils.getEntry(map || {}, location);
-    if (getIsSubstack() && !entry && substackRouletteEnabled && substackRouletteLineChangeEnabled) {
-      var scope = globalThis.AFFOScopeUtils.resolveKey(map || {}, location) || location.hostname;
-      var rules = substackRouletteLineChangeRules.map(function (rule) {
-        var targetName = String(rule.target || '').trim();
-        var pool = targetName.toLowerCase() === 'sroulette serif' ? 'serif'
-          : targetName.toLowerCase() === 'sroulette sans' ? 'sans' : null;
-        return {
-          source: String(rule.source || '').trim(),
-          target: pool ? { kind: 'sroulette', pool: pool } : { fontName: targetName }
-        };
-      }).filter(function (rule) { return rule.source && (rule.target.fontName || rule.target.pool); });
-      var syntheticMap = {};
-      syntheticMap[scope] = { lineChange: rules };
-      globalThis.AFFOLineChange.configure(syntheticMap, forceRefresh);
-      return;
+  function resolveLineChange(map) {
+    const scope = globalThis.AFFOScopeUtils.resolveKey(map, location);
+    const entry = map[scope];
+    if (entry) {
+      return {
+        scope, ruleSource: entry.lineChange?.length ? 'saved' : 'none',
+        rules: entry.lineChange || [],
+        clearHighlight: !!(entry.body || entry.serif || entry.sans || entry.mono || entry.sroulette)
+      };
     }
-    globalThis.AFFOLineChange.configure(map || {}, forceRefresh);
+    if (!getIsSubstack() || !substackRouletteEnabled || !substackRouletteLineChangeEnabled) {
+      return { scope, ruleSource: 'none', rules: [] };
+    }
+    const pairs = Array.isArray(substackRouletteLineChangeRules) ? substackRouletteLineChangeRules : defaultSubstackRules;
+    const rules = pairs.map(rule => {
+      const name = String(rule.target || '').trim();
+      const pool = AFFOSroulette.POOL_LIST.find(id => AFFOSroulette.getPoolLabel(id).toLowerCase() === name.toLowerCase());
+      return {
+        source: String(rule.source || '').trim(),
+        target: pool ? { kind: 'sroulette', pool } : { fontName: name }
+      };
+    }).filter(rule => rule.source && (rule.target.fontName || rule.target.pool));
+    return { scope, ruleSource: 'substack', rules };
+  }
+
+  function configureActiveLineChange(map, refreshPools = false) {
+    globalThis.AFFOLineChange.configure(resolveLineChange(map), refreshPools);
   }
 
   // Substack interrupts reading with email signup welcome and subscribe modals.
@@ -3277,7 +3297,7 @@
     return loadingPromise;
   }
 
-  globalThis.AFFOLineChange.connect({ loadFont, scheduleFontCleanup, buildInlineFontProperties, shouldUseInlineApply });
+  globalThis.AFFOLineChange.connect({ loadFont, scheduleFontCleanup, buildInlineFontProperties, shouldUseInlineApply }, startupSettings);
 
   var configuredFontReadyPromises = {};
   var preparedFontSwapAnchors = {};
@@ -5377,17 +5397,8 @@
 
     Promise.resolve(startupSettings).then(function (data) {
       var map = data && data.affoApplyMap ? data.affoApplyMap : {};
-      substackRouletteEnabled = data.affoSubstackRoulette !== false;
-      substackRouletteLineChangeEnabled = data.affoSubstackRouletteLineChangeEnabled !== false;
-      substackRouletteLineChangeRules = Array.isArray(data.affoSubstackRouletteLineChangeRules) ? data.affoSubstackRouletteLineChangeRules : [
-        { source: 'Spectral', target: 'Sroulette Serif' },
-        { source: 'Roboto Slab', target: 'Sroulette Serif' },
-        { source: 'SF Pro Display', target: 'Sroulette Sans' }
-      ];
       var entry = globalThis.AFFOScopeUtils.getEntry(map, location);
       activePathScope = globalThis.AFFOScopeUtils.resolveKey(map, location);
-      // Line Change can already have loaded this scope from its startup read.
-      // Reuse that mapping, including any pending roulette selection.
       configureActiveLineChange(map);
       if (!entry) {
         // Only a repeated injection can inherit styles on this document.
@@ -5627,6 +5638,15 @@
           changes.affoSubstackRouletteLineChangeRules ||
           changes.affoFavorites
         );
+        if (changes.affoSubstackRoulette) substackRouletteEnabled = changes.affoSubstackRoulette.newValue !== false;
+        if (changes.affoSubstackRouletteLineChangeEnabled) {
+          substackRouletteLineChangeEnabled = changes.affoSubstackRouletteLineChangeEnabled.newValue !== false;
+        }
+        if (changes.affoSubstackRouletteLineChangeRules) {
+          substackRouletteLineChangeRules = changes.affoSubstackRouletteLineChangeRules.newValue;
+        }
+        const refreshPools = !!(changes.affoSubstackRoulette || changes.affoSubstackRouletteSerif ||
+          changes.affoSubstackRouletteSans || changes.affoFavorites);
         if (!changes.affoApplyMap) {
           if (substackBeigeMembershipChanged && !rouletteKeysChanged) {
             if (getIsSubstack() && substackRouletteActive) {
@@ -5639,6 +5659,7 @@
               try {
                 var map = data && data.affoApplyMap ? data.affoApplyMap : {};
                 var entry = globalThis.AFFOScopeUtils.getEntry(map, location);
+                if (rouletteKeysChanged) configureActiveLineChange(map, refreshPools);
 
                 ['a-font-face-off-style-body', 'a-font-face-off-style-serif', 'a-font-face-off-style-sans', 'a-font-face-off-style-mono'].forEach(function (id) {
                   try {
@@ -5674,15 +5695,8 @@
           browser.storage.local.get(['affoApplyMap', 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoSubstackRouletteLineChangeEnabled', 'affoSubstackRouletteLineChangeRules', 'affoSubstackRouletteBeigeDisabledDomains', 'affoFavorites']).then(function (data) {
             try {
               var map = data && data.affoApplyMap ? data.affoApplyMap : {};
-              substackRouletteEnabled = data.affoSubstackRoulette !== false;
-              substackRouletteLineChangeEnabled = data.affoSubstackRouletteLineChangeEnabled !== false;
-              substackRouletteLineChangeRules = Array.isArray(data.affoSubstackRouletteLineChangeRules) ? data.affoSubstackRouletteLineChangeRules : [
-                { source: 'Spectral', target: 'Sroulette Serif' },
-                { source: 'Roboto Slab', target: 'Sroulette Serif' },
-                { source: 'SF Pro Display', target: 'Sroulette Sans' }
-              ];
-              configureActiveLineChange(map, true);
               var entry = globalThis.AFFOScopeUtils.getEntry(map, location);
+              configureActiveLineChange(map, refreshPools);
               if (entry && hasSrouletteIntent(entry)) {
                 ['a-font-face-off-style-serif', 'a-font-face-off-style-sans', 'a-font-face-off-style-mono'].forEach(function (id) {
                   try {
@@ -5733,7 +5747,7 @@
         var newMap = changes.affoApplyMap.newValue || {};
         var oldEntry = globalThis.AFFOScopeUtils.getEntry(oldMap, location);
         var entry = globalThis.AFFOScopeUtils.getEntry(newMap, location);
-        globalThis.AFFOLineChange.configure(newMap);
+        configureActiveLineChange(newMap, refreshPools);
         if (globalThis.AFFOScopeUtils.resolveKey(newMap, location) !== activePathScope) {
           refreshPathScope().catch(debugWarn);
           return;

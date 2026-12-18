@@ -126,28 +126,34 @@ test('inline Body Contact preserves bold axes, repairs damage and handles scalin
         await apply({ fontName: 'Georgia', fontSource: 'local', variableAxes: { wght: 450, wdth: 95 },
             fontColor: '#aabbcc', fontSizeScale: 110 });
         await driver.get(url);
-        await driver.wait(() => page("return document.querySelector('h2').style.fontSize === '33px'"), 10000);
-        assert.equal(await page("return document.querySelector('p').style.fontSize"), '22px');
+        await driver.wait(() => page("return document.querySelector('p').style.fontSize === '22px'"), 10000,
+            'Body Contact should scale prose by 110%');
+        const headingSize = () => page("return getComputedStyle(document.querySelector('h2')).fontSize");
+        assert.equal(await headingSize(), '30px', 'Headings keep their original size');
         assert.equal(await page("return document.querySelector('strong').style.fontWeight"), '700');
         assert.equal(await page("return document.querySelector('a').style.color"), '');
         assert.equal(await page("return document.querySelector('nav b').style.fontWeight"), '');
         assert.equal(await page("return document.querySelector('[data-affo-guard] strong').style.fontWeight"), '');
         await page("document.querySelector('main').insertAdjacentHTML('beforeend','<b id=added>New bold text in the feed</b>')");
-        await driver.wait(() => page("return document.querySelector('#added').style.fontSize === '22px'"), 10000);
+        await driver.wait(() => page("return document.querySelector('#added').style.fontSize === '22px'"), 10000,
+            'Dynamic prose should receive the same scale');
         assert.equal(await page("return document.querySelector('#added').style.fontWeight"), '700');
         await page(`
             document.querySelector('#added').style.removeProperty('color');
             document.querySelector('strong').style.setProperty('font-variation-settings', '"wght" 100', 'important');
-            document.querySelector('h2').style.fontSize = '5px';
+            document.querySelector('p').style.fontSize = '5px';
             window.dispatchEvent(new Event('focus'));`);
-        await driver.wait(() => page(`return document.querySelector('h2').style.fontSize === '33px' &&
+        await driver.wait(() => page(`return document.querySelector('p').style.fontSize === '22px' &&
             document.querySelector('strong').style.fontVariationSettings.includes('700') &&
-            document.querySelector('#added').style.color === 'rgb(170, 187, 204)'`), 10000);
+            document.querySelector('#added').style.color === 'rgb(170, 187, 204)'`), 10000,
+            'Focus should repair prose size, bold axes and dynamic text color');
         assert.match(await page("return document.querySelector('strong').style.fontVariationSettings"), /wdth.*95/);
         assert.equal(await page("return document.querySelector('#added').style.fontWeight"), '700');
         await apply({ fontSizeScale: 125 });
         await driver.wait(() => page(`return document.querySelector('p').style.fontSize === '25px' &&
-            !document.querySelector('strong').style.fontWeight && !document.querySelector('#added').style.color`), 10000);
+            !document.querySelector('strong').style.fontWeight && !document.querySelector('#added').style.color`), 10000,
+            'Scale-only edits should use the original prose size and retire typography overrides');
+        assert.equal(await headingSize(), '30px');
     } finally {
         await teardown(driver, profileDir);
         await new Promise(resolve => server.close(resolve));

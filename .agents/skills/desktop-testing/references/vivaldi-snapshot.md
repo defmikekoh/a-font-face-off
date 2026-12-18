@@ -82,26 +82,17 @@ The Extensions page retains old error records after reload. Record the initial I
 
 ## Android 16 emulator
 
-Verified on 2026-09-14: `emulator-5554`, AVD `AFFO_Pixel_API36` (Pixel 8,
-Google APIs ARM64, 1080×2400), Vivaldi Snapshot **8.2.4147.50**
-(`com.vivaldi.browser.snapshot`). The user requested this emulator smoke run;
-installation, local AFFO loading, and test-domain mutations were exercised.
-Reuse the installed profile. This run preserved Vivaldi app data.
-
-This is a useful option for repeatable Android Chromium checks when the issue
-does not depend on a particular physical phone. It does not establish Firefox
-behavior or eliminate physical-device checks for hardware/OS-specific issues.
-No emulator-versus-phone speed benchmark was performed. The first run included
-emulator boot, Vivaldi installation, onboarding, and extension-folder setup;
-subsequent runs can reuse that setup.
+Use the S23 Ultra API 36 emulator for Android Chromium checks.
+Check for Vivaldi Snapshot (`com.vivaldi.browser.snapshot`) before installing
+and reuse the existing profile when available.
 
 ### Boot and install only when needed
 
-Check `emulator-5554` explicitly; it may not be running. The existing AVD can be
+Check `emulator-5556` explicitly; it may not be running. The existing AVD can be
 started without a host window (ADB screenshots and CDP still work):
 
 ```bash
-/Users/mike/Library/Android/sdk/emulator/emulator -avd AFFO_Pixel_API36 -port 5554 -no-window -no-audio
+/Users/mike/Library/Android/sdk/emulator/emulator -avd AFFO_S23_Ultra_API36 -port 5556 -no-window -no-audio
 ```
 
 The verified launch could not restore its saved snapshot because the renderer
@@ -119,9 +110,9 @@ and `split_chrome.apk`; do not hardcode the device's generated `/data/app/`
 paths or install only the base split.
 
 ```bash
-adb -s emulator-5554 install-multiple ztemp/vivaldi-snapshot-base.apk ztemp/vivaldi-snapshot-chrome.apk
+adb -s emulator-5556 install-multiple ztemp/vivaldi-snapshot-base.apk ztemp/vivaldi-snapshot-chrome.apk
 npm run build:chromium
-adb -s emulator-5554 push ztemp/chromium-mv3-src/. /sdcard/Download/affo-mv3
+adb -s emulator-5556 push ztemp/chromium-mv3-src/. /sdcard/Download/affo-mv3
 ```
 
 The emulator has no Google Play Store, so repeat this Note10-to-emulator APK

@@ -24,8 +24,8 @@ esac
 `, { mode: 0o755 });
 
     for (const [serial, pkg, user, avd, version] of [
-        ['emulator-5554', 'org.mozilla.fenix', '0', 'Another_AVD', '16'],
-        ['emulator-5554', 'org.mozilla.fenix', '0', 'AFFO_Pixel_API36', '15'],
+        ['emulator-5556', 'org.mozilla.fenix', '0', 'Another_AVD', '16'],
+        ['emulator-5556', 'org.mozilla.fenix', '0', 'AFFO_S23_Ultra_API36', '15'],
         ['RF8M81WSL1V', 'org.mozilla.fenix', '10', '', '12'],
         ['A06B4A57AA34353', 'org.mozilla.firefox', '0', '', '15'],
         ['unknown', 'org.mozilla.fenix', '0', '', '16'],
@@ -68,7 +68,7 @@ test('default emulator is pinned, with explicit alias and serial taking preceden
         defaultEmulator: 's23',
         targets: {
             s23: { serial: 'emulator-5556', avdName: 'AFFO_S23_Ultra_API36', androidVersion: '16' },
-            pixel: { serial: 'emulator-5554', avdName: 'AFFO_Pixel_API36', androidVersion: '16' },
+            alternate: { serial: 'emulator-5580', avdName: 'Mock_AVD', androidVersion: '16' },
             phone: { serial: 'physical', androidVersion: '17' },
         },
     };
@@ -84,8 +84,8 @@ esac
 `, { mode: 0o755 });
     for (const [args, serial] of [
         [[], 'emulator-5556'],
-        [['--target', 'pixel'], 'emulator-5554'],
-        [['--serial', 'emulator-5554'], 'emulator-5554'],
+        [['--target', 'alternate'], 'emulator-5580'],
+        [['--serial', 'emulator-5580'], 'emulator-5580'],
     ]) {
         const result = spawnSync(process.execPath, [
             'scripts/android-firefox-inspect.js', '--preflight-only', '--package', 'org.mozilla.fenix', ...args,

@@ -45,18 +45,18 @@
     return cloned;
   }
 
-  function pickFontConfig(data, pool) {
-    if (!data || data.affoSubstackRoulette === false || !AFFOSroulette.isPool(pool)) return null;
+  function eligibleConfigs(data, pool) {
+    if (!data || data.affoSubstackRoulette === false || !AFFOSroulette.isPool(pool)) return [];
     var key = AFFOSroulette.getPoolStorageKey(pool);
     var names = Array.isArray(data[key]) ? data[key] : [];
     var favorites = data.affoFavorites || {};
-    var validNames = names.filter(function(name) {
-      var cfg = favorites[name];
-      return !!(cfg && cfg.fontName);
-    });
-    if (!validNames.length) return null;
-    var pickedName = validNames[Math.floor(Math.random() * validNames.length)];
-    return cloneFontConfig(favorites[pickedName]);
+    return names.map(name => favorites[name]).filter(config => config && config.fontName);
+  }
+
+  function pickFontConfig(data, pool) {
+    var configs = eligibleConfigs(data, pool);
+    if (!configs.length) return null;
+    return cloneFontConfig(configs[Math.floor(Math.random() * configs.length)]);
   }
 
   function materializeEntry(entry, data, options) {
@@ -151,6 +151,7 @@
   }
 
   root.AFFOContentSroulette = {
+    eligibleConfigs: eligibleConfigs,
     RESOLVED_TARGETS_KEY: RESOLVED_TARGETS_KEY,
     hasMeaningfulFontConfig: hasMeaningfulFontConfig,
     isResolvedCssTarget: isResolvedCssTarget,

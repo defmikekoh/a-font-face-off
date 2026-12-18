@@ -7,11 +7,10 @@ const path = require('node:path');
 const { loadTargets } = require('./android-test-targets');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const { targets, defaultEmulator } = loadTargets();
-const avd = process.argv.includes('--pixel') || !defaultEmulator
-    ? 'AFFO_Pixel_API36' : targets[defaultEmulator].avdName;
-const serial = { AFFO_Pixel_API36: 'emulator-5554', AFFO_S23_Ultra_API36: 'emulator-5556' }[avd];
-assert.ok(serial, 'The emulator suite targets only the AFFO Pixel and S23 API 36 AVDs');
+assert.equal(process.argv.length, 2, 'The emulator suite targets only the S23 Ultra and accepts no arguments');
+const { targets } = loadTargets();
+const avd = 'AFFO_S23_Ultra_API36';
+const serial = 'emulator-5556';
 assert.equal(process.env.AFFO_ANDROID_EMULATOR_SERIAL || serial, serial, `The emulator suite targets ${avd} on ${serial}`);
 const target = Object.values(targets).find(item => item.serial === serial);
 assert.equal(target?.avdName, avd, 'The emulator suite targets the configured AVD only');

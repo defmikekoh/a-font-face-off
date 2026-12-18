@@ -17,23 +17,11 @@ async function writeExtensionStorage(values) {
     }
 }
 
-async function seedToolbarAppliedFontState() {
-    const origin = await driver.executeScript('return location.hostname;');
-    await writeExtensionStorage({
-        affoToolbarEnabled: true,
-        affoApplyMap: {
-            [origin]: {
-                body: { fontName: 'Lora', variableAxes: {} }
-            }
-        }
-    });
-}
-
 async function waitForToolbarIframe() {
     return driver.wait(
         until.elementLocated(By.css('#affo-left-toolbar-iframe')),
         7000,
-        'Toolbar iframe should appear after seeding applied font state'
+        'Toolbar iframe should appear in Face-off mode'
     );
 }
 
@@ -101,11 +89,12 @@ describe('WhatFont toolbar integration', () => {
     });
 
     it('activates WhatFont after one toolbar click when scripts are lazy-loaded', async () => {
-        await seedToolbarAppliedFontState();
+        // Face-off exposes the toolbar while preserving the page font under inspection.
+        await writeExtensionStorage({ affoToolbarEnabled: true, affoCurrentView: 'faceoff' });
         await driver.navigate().refresh();
         await waitForToolbarIframe();
 
-        await driver.executeAsyncScript(`
+        const probeFamily = await driver.executeAsyncScript(`
             const done = arguments[arguments.length - 1];
             const face = new FontFace('AFFO Capture Probe', 'local("Arial")', {
                 weight: '600',
@@ -120,10 +109,11 @@ describe('WhatFont toolbar integration', () => {
                 target.style.fontWeight = '600';
                 target.style.fontVariationSettings = '"wght" 450, "TEST" 0';
                 document.body.appendChild(target);
-                done(true);
+                done(getComputedStyle(target).fontFamily);
             }, error => done(String(error)));
         `);
 
+        assert.match(probeFamily, /^["']?AFFO Capture Probe["']?,/, 'The probe must render with its own family');
         await clickWhatFontToolbarButtonOnce();
         await waitForWhatFontOverlay();
 

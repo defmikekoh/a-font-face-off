@@ -35,7 +35,7 @@ For automated Android Firefox verification, use a configured target alias from
 target. See [Android target configuration](references/android-targets.example.json).
 
 Use the S23 Ultra API 36 emulator as the primary Android development target
-unless the task calls for a particular device. Keep the Pixel for regression checks.
+unless the task calls for a particular device.
 
 ## Prerequisites
 
@@ -64,6 +64,9 @@ this skill with the validator bundled with Codex:
 Use geckodriver 0.37.1 or later for Firefox Android automation. If an older Homebrew version is installed, run `brew update` and `brew upgrade geckodriver` as separate commands, then verify the version again. This minimum does not apply to desktop-only testing.
 
 For desktop Firefox tests, Firefox Developer Edition must be installed at `/Applications/Firefox Developer Edition.app`.
+Before running desktop Firefox integration tests or the inspector, follow
+[Firefox Developer Edition updates](#firefox-developer-edition-updates).
+Check once per run and repeat if Selenium reports a pending update.
 
 Android Firefox inspection also requires ADB and an authorized Android device.
 
@@ -283,10 +286,9 @@ If it is offline, start it on its configured port. For a disposable session use
 The S23 profile uses 1440 × 3088 at 600 dpi, 110% font scale, three-button
 navigation, eight virtual cores, 8 GiB RAM and host graphics. Android 16
 uses a 120 Hz display mode. Timing and system UI can differ from Samsung
-hardware. Use `emulator-5556` for this AVD and reserve `emulator-5554` for
-`AFFO_Pixel_API36`. Verify the AVD name and primary user before making changes.
+hardware. Use `emulator-5556` for this AVD. Verify the AVD name and primary user before making changes.
 
-These emulators have no Play Store. For a persistent browser update, stop
+This emulator has no Play Store. For a persistent browser update, stop
 the disposable instance and start the same AVD without `-read-only -no-snapshot-save`.
 Use `adb -s SERIAL shell pm path PACKAGE` on the source device, pull every
 split into `ztemp/` and install the matching set with
@@ -381,8 +383,6 @@ needed no startup-prompt dismissal in the verified run; observed VPN/CFR prompts
 are still handled if present. See the reference for version-specific findings.
 
 For the configured Android 16 emulator smoke test, use the command below.
-Existing setups without a default emulator continue to use the Pixel.
-Run `npm run test:android:pixel` to select the Pixel explicitly.
 
 ```bash
 npm run test:android:emulator
@@ -465,7 +465,7 @@ Use resets for clean-install tests; preserve the test session for ordinary itera
 
 Read [Vivaldi Snapshot testing](references/vivaldi-snapshot.md) for the verified installation, CDP, and test workflow. `npm run build:chromium` generates the shared build at `ztemp/chromium-mv3-src/`. The Firefox geckodriver harness remains Firefox-only; do not pass the Vivaldi package to it.
 
-Vivaldi Snapshot also passed the shared smoke suite and native-popup checks on `emulator-5554` (`AFFO_Pixel_API36`, Android 16). Read the [emulator findings](references/vivaldi-snapshot.md#android-16-emulator) before choosing this path. Reuse the installed emulator profile for iteration; the verified setup did not require app-data clearing.
+See the [S23 emulator setup](references/vivaldi-snapshot.md#android-16-emulator) for Vivaldi Snapshot. Reuse the installed emulator profile for iteration.
 
 ## Chromium Android MV3
 
@@ -512,38 +512,80 @@ Do not use Computer Use for repeatable popup/content-script regression checks, r
 
 ### Firefox Developer Edition updates
 
-Repeated helper prompts, Selenium startup failures, or a page reload that hangs with the AFFO left toolbar missing warrant checking the installed FDE version and updater state. If FDE is current and the updater is healthy, continue normal page, extension, and geckodriver diagnostics.
-
-When desktop testing requires an FDE update, pause the affected run and update Firefox Developer Edition yourself using its built-in updater. Restart FDE to finish installation, verify the installed build and updater state, then rerun the affected test. Ask the user to intervene only if a required permission or authentication prompt needs their input. This procedure applies only to desktop Firefox Developer Edition.
-
-### Repeated macOS "Install Helper" prompts
-
-If Firefox Developer Edition asks to install its helper every time Selenium launches it, treat that as a Firefox updater state problem first, not a `geckodriver` bug.
-
-Check whether Firefox has a pending update/finalization record:
+This procedure applies to macOS desktop Firefox Developer Edition (FDE).
+From the repository root, record the installed build and check the same
+updater state that Selenium reads.
 
 ```bash
-APP="/Applications/Firefox Developer Edition.app"
-CACHE="$HOME/Library/Caches/Mozilla/updates/Applications/Firefox Developer Edition"
-
-defaults read "$APP/Contents/Info" CFBundleShortVersionString
-rg '^(Version|BuildID)=' "$APP/Contents/Resources/application.ini"
-test -f "$CACHE/active-update.xml" && cat "$CACHE/active-update.xml"
-find "$CACHE" -maxdepth 3 -name update.status -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \;
+rg '^(Version|BuildID)=' '/Applications/Firefox Developer Edition.app/Contents/Resources/application.ini'
+node -p "require('./tests/selenium-helper').getFirefoxPendingUpdateInfo()"
 ```
 
-Signs of the stuck updater case:
-- `active-update.xml` exists and reports `Install Pending`
-- an `update.status` file reports `pending` or similar
-- the helper prompt reappears on every Firefox launch, including Selenium runs
+1. With no pending update or recurring **Install Helper** prompt, use the
+   installed FDE and the normal test commands. Investigate ordinary Selenium
+   or extension failures independently.
+2. For **Install Pending**, including a staged patch marked `applied`, or a
+   recurring helper prompt, attempt the built-in update first. Launch the
+   installed app normally, check **About Firefox Developer Edition**, let the
+   update finish and use its restart action. Preserve the user's open work.
+   If restarting would interrupt active work, use the isolated run below.
+3. Repeat the build and updater checks after restart. Once the pending record
+   clears and the installed build is verified, run the affected tests normally.
+4. If authentication is required, the updater fails, or the prompt or pending
+   record persists after restart, automatically continue with an isolated
+   copy. Dismiss any authentication dialog opened for this attempt. Leave
+   credentials, updater records and the installed application alone. Avoid
+   repeated launches, reinstalling FDE or disabling the installed app's
+   preflight. If the task specifically requires the newer build, report that
+   requirement as outstanding and request user input only if necessary.
 
-Recommended recovery:
-1. Quit Firefox Developer Edition completely.
-2. Launch it manually once and let it finish startup/update cleanup.
-3. Restart Firefox if needed, then rerun Selenium.
-4. If the prompt still repeats, reinstall Firefox Developer Edition before debugging the test harness further.
+#### Isolated Firefox run on APFS
 
-This issue can break Selenium launches even when the test code and skill are otherwise fine.
+Use a unique directory under the repository's ignored `ztemp/`. Clone the
+installed bundle with `cp -cR` on the same APFS volume. Use a stable source
+bundle after any updater activity has stopped. Keep the existing XPI and
+fresh Selenium profile workflow.
+
+```bash
+mkdir -p ztemp
+affo_fde_dir=$(mktemp -d "$PWD/ztemp/fde.XXXXXXXX")
+cp -cR '/Applications/Firefox Developer Edition.app' "$affo_fde_dir/Firefox Developer Edition.app"
+rg '^(Version|BuildID)=' "$affo_fde_dir/Firefox Developer Edition.app/Contents/Resources/application.ini"
+```
+
+Check each command succeeded before continuing. The helper hardcodes the
+binary and updater cache. Create a temporary CommonJS preload in the run
+directory from the current `tests/selenium-helper.js`. In that copy only:
+
+- Set `REPO_ROOT` to the absolute repository root so the XPI and temporary
+  profiles still resolve correctly.
+- Set `FIREFOX_BINARY` to the clone's `Contents/MacOS/firefox`. Derive
+  `FIREFOX_UPDATE_CACHE_DIR` under `~/Library/Caches/Mozilla/updates/` from
+  the clone's absolute bundle path without the leading slash or `.app`
+  suffix. Keep the preflight enabled.
+- After WebDriver starts, log `browserVersion` and `moz:buildID` from
+  `await driver.getCapabilities()`. Compare with the clone's
+  `application.ini` and check the running executable path if they differ.
+- After the helper exports, append
+  `require.cache[require.resolve(path.join(REPO_ROOT, 'tests/selenium-helper.js'))] = module;`
+  so both the tests and the inspector use the temporary helper.
+
+Build with `npm run build:latest` if needed. For the full suite use
+
+```bash
+node --require "$affo_fde_dir/helper.cjs" --test --test-concurrency=1 'tests/**/*.itest.js'
+```
+
+For focused runs or the inspector, put the same `--require` argument
+immediately after `node` and preserve the requested test selection or
+inspector options. Keep tracked helpers and test assertions unchanged.
+
+Always clean up after success, failure or interruption. Quit the test
+sessions, remove their disposable profiles and delete only the unique
+directory created for this run, including the cloned app and preload.
+Keep requested logs outside that directory. Report the browser version and
+build actually tested, whether the isolated copy was used, why it was needed
+and whether the installed update is still pending.
 
 ### Firefox Android exits before Marionette
 

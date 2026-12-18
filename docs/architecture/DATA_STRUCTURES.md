@@ -529,6 +529,10 @@ If the extension behaves unexpectedly, clear stored data:
 
 ### Line Change
 
+The page's Line Change state includes `scope`, `rules` and `ruleSource`
+(`saved`, `substack` or `none`). The popup edits only saved rules.
+Automatic Substack rules and sampled fonts live in memory for the document.
+
 A scope entry can contain `lineChange: [{ source: "Arial", target: { fontName: "Lora", letterSpacing: 0 } }]`. A target can also be a pool intent: `{ kind: "sroulette", pool: "serif" }` or `{ kind: "sroulette", pool: "sans" }`. Pool targets keep only the intent in storage; the page resolves a favorite from that pool at runtime.
 Each source is the first family of the page's computed font stack, compared
 case-insensitively before substitutions. Each target uses the existing domain font payload, including optional size or size scale,

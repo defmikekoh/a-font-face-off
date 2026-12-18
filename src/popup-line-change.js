@@ -163,6 +163,9 @@
             else delete affoApplyMap[scope];
             await browser.storage.local.set({ affoApplyMap });
         });
+        // Wait for the source tab to see this write before reading its rule list.
+        const result = await sendMessageToTargetTab({ type: 'affoRefreshPathScope' });
+        if (result?.success === false) throw new Error(result.error);
         await refresh();
     }
 
@@ -216,18 +219,25 @@
         const state = await page('list');
         const selected = selectedSource;
         scope = state.scope;
-        mappings = state.rules;
+        const automatic = state.ruleSource === 'substack';
+        mappings = automatic ? [] : state.rules;
+        el('line-substitutions-title').textContent = automatic ? 'Substack Roulette' : 'Substitutions';
         highlighted = state.highlightFamily;
         el('body-domain-display').textContent = scope;
         const desired = highlighted || selected || state.preferredFamily;
         selectedSource = state.families.includes(desired) ? desired : (state.families[0] || '');
         renderSources(state.families);
-        el('line-rules').replaceChildren(...mappings.map(rule => {
+        el('line-rules').replaceChildren(...state.rules.map(rule => {
             const row = document.createElement('li');
+            const label = rule.source + ' → ' + (rule.target.kind === 'sroulette' ? AFFOSroulette.getPoolLabel(rule.target.pool) : (rule.target.fontName || 'Default (parameters only)'));
+            if (automatic) {
+                row.textContent = label;
+                return row;
+            }
             const select = document.createElement('button');
             select.type = 'button';
             select.className = 'line-rule-select';
-            select.textContent = rule.source + ' → ' + (rule.target.kind === 'sroulette' ? AFFOSroulette.getPoolLabel(rule.target.pool) : (rule.target.fontName || 'Default (parameters only)'));
+            select.textContent = label;
             select.setAttribute('aria-pressed', String(rule.source.toLowerCase() === selectedSource.toLowerCase()));
             select.onclick = () => run(async () => {
                 selectedSource = rule.source;

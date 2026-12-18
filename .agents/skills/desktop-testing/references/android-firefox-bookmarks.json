@@ -90,6 +90,11 @@
     "note": "Exercise seeded Roulette pools and Line Change on a Substack post. Check that share controls keep their own typography."
   },
   {
+    "title": "Substack — YourINT SITREP (17 DEC 2026)",
+    "url": "https://topsecretumbra.substack.com/p/yourint-sitrep-17-dec-2026",
+    "note": "With automatic Roulette Line Change enabled, open and close the popup. The article links should retain the sampled font instead of reverting to Spectral."
+  },
+  {
     "title": "TechRadar — Galaxy Z Fold 8",
     "url": "https://www.techradar.com/phones/samsung-galaxy-phones/the-galaxy-z-fold-8-is-the-modern-day-wild-nokia-phone-and-may-finally-put-foldables-on-the-map-but-how-much-credit-will-samsung-get-for-this-enchanting-design-once-the-iphone-ultra-arrives",
     "note": "A fixed overlay could be mistaken for article text. Verify that TMI leaves its controls alone."

@@ -19,6 +19,11 @@
     let resolvedRules = [];
     let runtime;
     let scope;
+    let ruleSource;
+    let poolRevision = 0;
+    let samples = new Map();
+    let markConfigured;
+    const configured = new Promise(resolve => { markConfigured = resolve; });
     let markVisible = false;
     let clearButton;
     let pendingFrame;
@@ -555,7 +560,7 @@
             }
             sourceSummary = summarize(coverage);
         }
-        return { ...sourceSummary, highlightFamily, rules, scope };
+        return { ...sourceSummary, highlightFamily, rules, scope, ruleSource };
     }
 
     function firstFamily(family) {
@@ -652,12 +657,12 @@
             idleSummary = summary;
             idleExpiry = setTimeout(invalidateList, 15000);
         }
-        return { ...summary, highlightFamily, rules, scope };
+        return { ...summary, highlightFamily, rules, scope, ruleSource };
     }
 
     function listSources() {
         if (!rules.length && !highlightFamily && !painted.size) {
-            if (idleSummary) return { ...idleSummary, highlightFamily, rules, scope };
+            if (idleSummary) return { ...idleSummary, highlightFamily, rules, scope, ruleSource };
             if (!idleRequest) idleRequest = listUnstyled().finally(() => { idleRequest = null; });
             return idleRequest;
         }
@@ -987,50 +992,56 @@
         return true;
     }
 
-    function configure(map, forceRefresh = false) {
-        const key = globalThis.AFFOScopeUtils.resolveKey(map, location);
-        const entry = map[key] || {};
-        const next = entry.lineChange || [];
-        const clear = highlightFamily && (scope !== key || entry.body || entry.serif || entry.sans || entry.mono || entry.sroulette);
-        if (!forceRefresh && scope === key && !clear && JSON.stringify(next) === JSON.stringify(rules)) return;
-        if (clear) highlightFamily = '';
-        invalidateList();
-        const canUpdate = !forceRefresh && scope === key && !highlightFamily && sourcesReady &&
-            !pendingScan && pendingRoots?.size === 0 && !pendingFrame && !resumeTimer &&
-            !rules.some(rule => rule.target?.kind === 'sroulette');
-        if (scope === undefined && next.length && location.hostname === 'www.thedeepview.com' &&
-            location.pathname.startsWith('/articles/') && document.readyState !== 'complete') {
-            const script = document.createElement('script');
-            script.src = browser.runtime.getURL('page-deepview-scroll.js');
-            script.setAttribute('data-affo-guard', '');
-            script.onload = script.onerror = () => script.remove();
-            document.documentElement.appendChild(script);
+    function configure({ scope: key, rules: next, ruleSource: source, clearHighlight }, refreshPools = false) {
+        const clear = highlightFamily && (scope !== key || clearHighlight);
+        const sameScope = scope === key && source === ruleSource;
+        const unchanged = sameScope && !clear && JSON.stringify(next) === JSON.stringify(rules);
+        const poolRules = next.filter(rule => rule.target?.kind === 'sroulette');
+        if (unchanged && !(refreshPools && poolRules.length)) return;
+        const revision = ++poolRevision;
+        if (!sameScope || !poolRules.length) samples.clear();
+        if (!unchanged) {
+            if (clear) highlightFamily = '';
+            invalidateList();
+            const canUpdate = sameScope && !highlightFamily && sourcesReady &&
+                !pendingScan && pendingRoots?.size === 0 && !pendingFrame && !resumeTimer &&
+                !rules.some(rule => rule.target?.kind === 'sroulette');
+            scope = key;
+            ruleSource = source;
+            rules = next;
+            markConfigured();
+            globalThis.AFFOTextProtection.setActive('line', rules.length > 0);
+            resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette');
+            runtime.scheduleFontCleanup();
+            for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change', !sameScope);
+            if (canUpdate && !poolRules.length &&
+                (styles?.update(resolvedRules) || updateScales(resolvedRules))) return;
+            applyConfiguredRules();
         }
-        const refreshFonts = forceRefresh || scope !== key;
-        scope = key;
-        rules = next;
-        globalThis.AFFOTextProtection.setActive('line', rules.length > 0);
-        runtime?.scheduleFontCleanup();
-        resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette');
-        const poolRules = next.filter(rule => rule.target && rule.target.kind === 'sroulette');
-        if (poolRules.length) {
-            browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoFavorites']).then(data => {
-                if (scope !== key || rules !== next) return;
-                const materialized = poolRules.map(rule => {
-                    const config = AFFOContentSroulette.pickFontConfig(data, rule.target.pool);
-                    return config ? { source: rule.source, target: config } : null;
-                }).filter(Boolean);
-                resolvedRules = resolvedRules.concat(materialized);
-                if (runtime) materialized.forEach(rule => runtime.loadFont(rule.target, 'line-change'));
-                applyConfiguredRules();
-            }).catch(() => {});
-        }
-        if (runtime) {
-            for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change', refreshFonts);
-        }
-        if (canUpdate && !poolRules.length &&
-            (styles?.update(resolvedRules) || updateScales(resolvedRules))) return;
-        applyConfiguredRules();
+        if (!poolRules.length) return;
+        browser.storage.local.get(['affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans', 'affoFavorites']).then(data => {
+            if (revision !== poolRevision) return;
+            // Keep one draw per substitution while its eligible favorites stay the same.
+            const current = new Map();
+            const materialized = [];
+            for (const rule of poolRules) {
+                const pool = rule.target.pool;
+                const key = JSON.stringify([rule.source, pool]);
+                const signature = JSON.stringify(AFFOContentSroulette.eligibleConfigs(data, pool));
+                const previous = samples.get(key);
+                const sample = previous?.signature === signature ? previous :
+                    { signature, target: AFFOContentSroulette.pickFontConfig(data, pool) };
+                current.set(key, sample);
+                if (sample.target) materialized.push({ source: rule.source, target: sample.target });
+            }
+            if (unchanged && current.size === samples.size &&
+                [...current].every(([key, sample]) => samples.get(key) === sample)) return;
+            samples = current;
+            resolvedRules = next.filter(rule => rule.target && rule.target.kind !== 'sroulette').concat(materialized);
+            runtime.scheduleFontCleanup();
+            for (const rule of materialized) runtime.loadFont(rule.target, 'line-change');
+            applyConfiguredRules();
+        }).catch(error => console.error('[AFFO] Could not resolve Line Change pools', error));
     }
 
     let viewportWidth = window.innerWidth;
@@ -1043,10 +1054,10 @@
     globalThis.AFFOLineChange = {
         configure,
         clearHighlight,
-        connect(helpers) {
+        connect(helpers, settings) {
             runtime = helpers;
-            for (const rule of resolvedRules) runtime.loadFont(rule.target, 'line-change');
-            if (rules.length) applyConfiguredRules();
+            preservedFonts = new Set((settings.affoPreservedFonts || []).map(value => String(value || '').toLowerCase().trim()));
+            ignoreCommentsDomains = settings.affoIgnoreCommentsDomains || [];
         },
         hasTarget(config) { return resolvedRules.some(rule => rule.target === config); },
         get activeFamilies() { return resolvedRules.map(rule => rule.target.fontName); },
@@ -1054,8 +1065,7 @@
     };
     browser.runtime.onMessage.addListener((msg, sender, respond) => {
         if (msg.type !== 'affoLineChange') return;
-        browser.storage.local.get('affoApplyMap').then(data => {
-            configure(data.affoApplyMap || {});
+        configured.then(() => {
             if (msg.action === 'toggle') highlightFamily = highlightFamily === msg.family ? '' : msg.family;
             if (msg.action === 'select') highlightFamily = msg.family;
             if (msg.action === 'clear') highlightFamily = '';
@@ -1066,7 +1076,6 @@
     });
     browser.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
-        if (changes.affoApplyMap) configure(changes.affoApplyMap.newValue || {});
         if (changes.affoPreservedFonts) {
             preservedFonts = new Set((changes.affoPreservedFonts.newValue || []).map(value => String(value || '').toLowerCase().trim()));
             schedule();
@@ -1076,10 +1085,5 @@
             ignoreCommentsDomains = changes.affoIgnoreCommentsDomains.newValue || [];
             schedule();
         }
-    });
-    globalThis.AFFOStartup.read().then(data => {
-        preservedFonts = new Set((data.affoPreservedFonts || []).map(value => String(value || '').toLowerCase().trim()));
-        ignoreCommentsDomains = data.affoIgnoreCommentsDomains || [];
-        if (scope === undefined) configure(data.affoApplyMap || {});
     });
 })();
