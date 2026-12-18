@@ -21,21 +21,24 @@ test('font picker reuses rows, filters sections and rail, and refreshes favorite
             window.__pickerOriginalRows = Array.from(document.querySelectorAll('.font-picker-item'));
             return window.__pickerOriginalRows.map(node => node.textContent);
         `);
-        for (const query of ['r', 'ro', 'roboto', 'NO MATCH FOR THIS FONT', '']) {
+        for (const query of ['r', 'ro', 'roboto', ' lOrA ', 'Zilla Slab', 'NO MATCH FOR THIS FONT', '']) {
             const result = await popupExec(driver, `
                 const input = document.getElementById('font-picker-search');
                 input.value = ${JSON.stringify(query)};
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 const rows = Array.from(document.querySelectorAll('.font-picker-item'));
                 return {
-                    sameNodes: rows.every((node, index) => node === window.__pickerOriginalRows[index]),
+                    sameNodes: rows.every(node => window.__pickerOriginalRows.includes(node)),
                     visible: rows.filter(node => !node.hidden).map(node => node.textContent),
                     titles: Array.from(document.querySelectorAll('.font-picker-section-title:not([hidden])')).map(n => n.textContent),
                     letters: Array.from(document.querySelectorAll('.rail-letter:not([hidden])')).map(n => n.textContent)
                 };
             `);
             assert.equal(result.sameNodes, true);
-            assert.deepEqual(result.visible, initial.filter(name => name.toLowerCase().includes(query.toLowerCase())));
+            const q = query.trim().toLowerCase();
+            const rank = name => name.toLowerCase() === q ? 0 : name.toLowerCase().startsWith(q) ? 1 : 2;
+            const expected = initial.filter(name => name.toLowerCase().includes(q));
+            assert.deepEqual(result.visible, expected.sort((a, b) => rank(a) - rank(b)));
             if (query.startsWith('NO MATCH')) {
                 assert.deepEqual(result.titles, []);
                 assert.deepEqual(result.letters, []);

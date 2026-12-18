@@ -58,6 +58,30 @@ describe('Integration tests (ordered shared popup state)', () => {
         assertLineChangeLayout(assert, await popupExec(driver, `return (${readLineChangeLayout})();`));
     });
 
+    it('keeps Line Change visible while adjusting a full-width slider', async () => {
+        const result = await popupExec(driver, `
+            const grip = document.getElementById('line-in-grip');
+            const panel = document.getElementById('line-font-controls');
+            const slider = document.getElementById('line-font-size');
+            grip.click();
+            slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, isPrimary: true }));
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            const state = {
+                opacity: getComputedStyle(panel).opacity,
+                width: slider.offsetWidth,
+                available: slider.parentElement.clientWidth,
+                gripValue: grip.hasAttribute('data-slider-value')
+            };
+            slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }));
+            grip.click();
+            return state;
+        `);
+        assert.equal(result.opacity, '1');
+        assert.equal(result.gripValue, false);
+        assert.ok(result.width > 0);
+        assert.equal(result.width, result.available);
+    });
+
     it('switches to faceoff mode and has cloned panels', async () => {
         await popupExec(driver, 'document.querySelector(\'[data-mode="faceoff"]\').click()');
         await driver.sleep(500);
@@ -106,9 +130,9 @@ describe('Integration tests (ordered shared popup state)', () => {
         assert.equal(defaults.topHeading, 'ABeeZee');
         assert.equal(defaults.topDisplay, 'ABeeZee');
         assert.match(defaults.topPreviewStyle, /font-family:\s*"?ABeeZee"?\s*,/);
-        assert.equal(defaults.bottomHeading, 'Zilla Slab Highlight');
-        assert.equal(defaults.bottomDisplay, 'Zilla Slab Highlight');
-        assert.match(defaults.bottomPreviewStyle, /font-family:\s*"?Zilla Slab Highlight"?\s*,/);
+        assert.equal(defaults.bottomHeading, 'Zilla Slab');
+        assert.equal(defaults.bottomDisplay, 'Zilla Slab');
+        assert.match(defaults.bottomPreviewStyle, /font-family:\s*"?Zilla Slab"?\s*,/);
         assert.equal(defaults.topMinHeight, '0px');
         assert.equal(defaults.bottomMinHeight, '0px');
         assert.equal(defaults.topOverscrollBehavior, 'contain');
@@ -163,6 +187,28 @@ describe('Integration tests (ordered shared popup state)', () => {
             assert.ok(p.applyBtn, `${p.pos} apply button exists`);
             assert.ok(p.resetBtn, `${p.pos} reset button exists`);
         }
+    });
+
+    it('reveals the preview during a slider adjustment and restores the same drawer', async () => {
+        const result = await popupExec(driver, `
+            const grip = document.getElementById('top-font-grip');
+            const panel = document.getElementById('top-font-controls');
+            const slider = document.getElementById('top-font-size');
+            grip.click();
+            const opacity = () => getComputedStyle(panel).opacity;
+            const states = [];
+            for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+                slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, isPrimary: true }));
+                states.push(opacity());
+                slider.dispatchEvent(new Event('input', { bubbles: true }));
+                states.push(opacity(), grip.dataset.sliderValue);
+                slider.dispatchEvent(new PointerEvent(end, { bubbles: true, pointerId: 7 }));
+                states.push(opacity(), grip.getAttribute('aria-expanded'), grip.hasAttribute('data-slider-value'));
+            }
+            grip.click();
+            return states;
+        `);
+        assert.deepEqual(result, Array(3).fill(['1', '0', '17px', '1', 'true', false]).flat());
     });
 
     it('keeps the newest Face-off font when an older load finishes later', async () => {

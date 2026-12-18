@@ -472,7 +472,7 @@ body.view-third-man-in .family-reset-btn { display: inline-flex; align-items: ce
     user-select: none;
 }
 
-/* Keep Mono against the drawer edge, above the favorites pencil. */
+/* Keep Mono against the drawer edge, above the favorites button. */
 .third-man-in-center-stack {
     display: flex;
     flex-direction: column;
@@ -488,8 +488,8 @@ body.view-third-man-in .family-reset-btn { display: inline-flex; align-items: ce
 }
 
 .centered-grip .grip-handle {
-    scale: 0.8;
-    margin-block: -2px;
+    width: 18px;
+    height: 18px;
 }
 
 #edit-favorites-tmi {
@@ -661,6 +661,27 @@ body.view-third-man-in .family-reset-btn { display: inline-flex; align-items: ce
 #sans-font-controls.visible {
     transform: translateX(0);
     display: flex; /* Show and position when visible */
+}
+
+/* Keep the native range under the pointer and preserve each drawer's scroll. */
+#preview-region.slider-preview .controls-panel {
+    opacity: 0;
+}
+
+#preview-region.slider-preview #font-comparison {
+    margin-inline: 0;
+    width: 100%;
+}
+
+.grip-area[data-slider-value] .grip-handle {
+    display: none;
+}
+
+.grip-area[data-slider-value]::before {
+    content: attr(data-slider-value);
+    font-size: 13px;
+    font-weight: bold;
+    line-height: 16px;
 }
 
 /* Scrollable panel content area */
@@ -1322,15 +1343,6 @@ body.body-contact #font-comparison {
     gap: 10px;
 }
 
-.slider-row {
-    justify-content: stretch;
-}
-
-.slider-row input[type="range"] {
-    width: 100%;
-    max-width: none;
-}
-
 .axis-value-display {
     font-size: 12px;
     font-style: italic;
@@ -1529,15 +1541,14 @@ body.body-contact #font-comparison {
 }
 
 .control-group input[type="range"] {
-    width: 45%;
-    min-width: 100px;
-    max-width: 140px;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
     height: 6px;
     border-radius: 3px;
     outline: none;
     -webkit-appearance: none;
     appearance: none;
-    margin-right: 8px;
     background: #dee2e6;
     border: 1px solid #6c757d;
 }
@@ -1993,19 +2004,10 @@ body.mode-switching #panel-grips {
 }
 
 .grip-handle {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-}
-
-.grip-handle::before {
-    content: "";
-    width: 18px;
-    height: 3px;
-    border-radius: 2px;
+    width: 32px;
+    height: 32px;
     background: currentColor;
-    box-shadow: 0 -6px currentColor, 0 6px currentColor;
+    mask: url("icons/grip-sticks.svg") center / contain no-repeat;
 }
 
 .grip-area.active .grip-handle {
@@ -2439,12 +2441,29 @@ body.view-faceoff .favorites-container {
 }
 
 .favorite-btn.edit-btn {
-    background: #fd7e14;
-    color: white;
+    width: 48px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid #4a5a6a;
+    border-radius: 8px;
+    background: transparent;
+    color: #495057;
+}
+
+.favorite-btn.edit-btn::before {
+    content: "";
+    width: 34px;
+    height: 22px;
+    background: currentColor;
+    mask: url("icons/favorites-list.svg") center / contain no-repeat;
+}
+
+#edit-favorites-tmi::before {
+    width: 28px;
 }
 
 .favorite-btn.edit-btn:hover {
-    background: #e66b00;
+    color: #212529;
 }
 
 /* View toggle button (uses extension icon) */

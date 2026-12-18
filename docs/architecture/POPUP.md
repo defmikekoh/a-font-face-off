@@ -6,7 +6,7 @@
 state restoration, and named event-binding stages. `restorePopupState()` starts before
 synchronous control binding, preserving the existing startup overlap. `restoreInitialFonts()`
 and `initializeFontSelections()` retain the font-restoration and select-population ordering;
-the page-font draft is applied after saved selections.
+the page-font draft is applied after saved selections. A fresh Face-off comparison starts with ABeeZee above Zilla Slab.
 
 `AFFOFavorites.create(callbacks)` owns favorites data, ordering, save/load/edit modal
 listeners, and drag-reordering. `AFFOFontPicker.create(callbacks)` owns picker behavior and
@@ -25,7 +25,7 @@ the full registry and keeps existing rows when only the order differs.
 
 Favorites initialization, the picker and Sroulette share a single favorites read per popup until favorites or their order change in storage.
 
-The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search uses pre-normalized family names and changes `hidden` only where visibility differs. Empty sections and their alphabet links are hidden together; selection and alphabet jumps use delegated click handlers. Section positions are read only when a jump is requested, removing the previous layout reads after every search. Rows remain in DOM while filtered and are released with the popup document.
+The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search trims the query and compares it with lowercased family names. The picker displays a flat list of exact matches, then prefixes, then other substring matches. Each group preserves catalog order. Clearing the query restores section headings and alphabet links. Both views respect the axis filter and reuse the cached row nodes.
 
 The picker's **Manage axes ↗** link opens `options.html#axis-overrides` in a
 tab. Settings selects Custom CSS and scrolls to the scan controls. The
@@ -134,6 +134,8 @@ Returns `{ preview, buttons, save }` callbacks appropriate for a panel position.
 ### `setupSliderControl(position, controlId, options?)`
 Generic factory for slider input, text keydown/blur, and value display handlers. Used for font-size, line-height, letter-spacing, and font-weight across all 6 positions. Options: `{ format, suffix, clampMin, clampMax }`.
 
+`setupSliderPreview()` listens for pointer adjustments on the preview region, including dynamically created axis sliders. Basic and variable-axis sliders span the available width inside the drawer. Line Change keeps its editor visible during adjustments. In the other modes, the first range input during a drag makes open drawers transparent and expands the preview. The active grip displays the value. Keeping the drawers mounted preserves native dragging and scroll positions. Release, cancellation, lost capture, window blur or a visibility change restores the editor. Keyboard adjustments keep the editor visible.
+
 Basic and variable-axis sliders share `updateSliderEffects(position, immediate?)`. Each input updates its value display and starts persistence immediately; preview rendering and button checks coalesce to one animation-frame callback per panel. `applyFont(position, { saveState: false })` renders without a second save. Range `change` flushes pending visuals, and text commits/axis resets flush immediately. Enter followed by blur skips an unchanged text value. Axis resets mark the control unset before saving. Mode switches cancel pending visual callbacks; the queue contains no unsent settings, so popup destruction cannot drop a deferred save. Generic TMI control listeners skip ranges because their handlers already update buttons.
 
 ### `cloneControlPanel(position)`
@@ -153,7 +155,7 @@ Face-off, Body Contact, and Third Man In remember their open editors in `panelSt
 
 The popup is a **three-rectangle flex column** on `body`: `#mode-tabs` (fixed height) / `#preview-region` (`flex:1`) / `#panel-grips` (fixed-height bottom bar). DOM order is tabs/bar/region, so CSS `order` (1/2/3) puts them in visual order.
 
-- `#preview-region` (`position:relative`, the middle rectangle) wraps both `#font-comparison` and the `.controls-panel` overlays. All drawers use `position:absolute; top:0; bottom:0` relative to the region, covering the hostname goal where present and meeting their active grips. Drawers toggle instantly. Only the hamburger rotates 90° over 150 ms, with reduced motion respected. In Third Man In, the Mono grip sits above the favorites pencil.
+- `#preview-region` (`position:relative`, the middle rectangle) wraps both `#font-comparison` and the `.controls-panel` overlays. All drawers use `position:absolute; top:0; bottom:0` relative to the region, covering the hostname goal where present and meeting their active grips. Drawers toggle instantly. Only the hamburger rotates 90° over 150 ms, with reduced motion respected. In Third Man In, the Mono grip sits above the favorites button.
 - **Two sizing contexts, detected by platform** (NOT URL params or `@media(pointer:fine)` — the latter is tripped by the Note10 S-Pen). `popup-context.js` (external, since the extension CSP blocks inline scripts) adds `html.affo-mobile` when the UA is Android. Desktop browser-action panel = fixed `400x600` (it sizes-to-content, so the flex column needs a definite height); Android (normal popup AND the page-font tab) = `width:100vw; height: calc(100dvh + env(safe-area-inset-bottom))` to fill the viewport edge-to-edge. The bottom bar's `--panel-grips-total` (`--panel-grips-h + env(safe-area-inset-bottom)`) keeps its buttons above the system nav.
 - The page-font Face-off opens `popup.html?domain=…&sourceTabId=…` as a TAB (mobile `openPopupFallback` → `tabs.create`); desktop uses `action.openPopup`.
 - Face-off is comparison-only and does NOT apply to the page; the old Face-off apply-to-page machinery (apply-top/bottom handlers, `syncApplyButtonsForOrigin`, `refreshApplyButtonsDirtyState`) was removed — it had been leaking `reset-top/bottom` into Face-off based on saved serif/sans state. Apply/Reset remain live only in TMI (`syncThirdManInButtons`) and Body-Contact (`updateBodyButtonsImmediate`).
@@ -182,7 +184,7 @@ Face-off can be visited while retaining applied substitutions.
 
 The left **Sub out** grip opens the original-family list. The right **Sub in**
 grip opens the replacement editor, including load and save favorites. Each panel
-has its skater icon beside the title. The pencil between the grips opens the
+has its skater icon beside the title. The heart and list icon between the grips opens the
 favorites editor. The goal above the grips displays the active scope.
 
 The middle rink stacks **Preview** above **Substitutions**. Both headings share

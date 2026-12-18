@@ -14,7 +14,7 @@ let suppressUiStateSave = false;
 // Panel state tracking across mode switches
 // On mobile (narrow screens), faceoff panels should start hidden
 const isMobile = window.innerWidth <= 599;
-const FACEOFF_DEFAULTS = { top: 'ABeeZee', bottom: 'Zilla Slab Highlight' };
+const FACEOFF_DEFAULTS = { top: 'ABeeZee', bottom: 'Zilla Slab' };
 const panelStates = {
     'faceoff': { top: !isMobile, bottom: !isMobile },
     'body-contact': { body: true },
@@ -3628,6 +3628,7 @@ async function initializePopup() {
     });
 
     setupGripEventListeners();
+    setupSliderPreview();
 
     favorites.setupEventListeners();
 
@@ -4863,6 +4864,47 @@ function initializeModeInterface() {
     }).catch(() => {
         affoDebugLog('Error in initializeModeInterface, continuing with defaults');
     });
+}
+
+// Delegate to include variable axes and blend sliders created after font selection.
+function setupSliderPreview() {
+    const region = document.getElementById('preview-region');
+    let drag;
+
+    function restore() {
+        if (!drag) return;
+        region.classList.remove('slider-preview');
+        delete drag.grip.dataset.sliderValue;
+        drag = null;
+    }
+
+    region.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        restore();
+        if (currentViewMode === 'line-change') return;
+        const slider = event.target;
+        if (!slider.matches('.controls-panel input[type="range"]:enabled')) return;
+        const panel = slider.closest('.controls-panel');
+        const grip = document.querySelector(`.grip-area[aria-controls="${panel.id}"]`);
+        drag = { slider, grip, pointerId: event.pointerId };
+    });
+
+    // Wait for an actual adjustment so focusing a thumb doesn't hide the editor.
+    region.addEventListener('input', event => {
+        if (event.target !== drag?.slider) return;
+        const { slider, grip } = drag;
+        const display = document.getElementById(slider.id + '-value');
+        grip.dataset.sliderValue = display?.textContent || slider.value;
+        region.classList.add('slider-preview');
+    });
+
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        window.addEventListener(type, event => {
+            if (event.pointerId === drag?.pointerId) restore();
+        }, true);
+    }
+    window.addEventListener('blur', restore);
+    document.addEventListener('visibilitychange', restore);
 }
 
 function setupGripEventListeners() {

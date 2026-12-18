@@ -147,8 +147,7 @@ function create(popup) {
             document.getElementById(`${currentPosition}-font-display`)?.setAttribute('aria-expanded', 'false');
         }
 
-        // Build once per catalog/favorites change. Search only toggles rows whose
-        // visibility changes; no per-row listeners or repeated name normalization.
+        // Cache rows and normalized names across searches and axis filters.
         function prepareList() {
             const favNames = Array.from(new Set(Object.values(favorites.getSavedFavorites() || {})
                 .map(cfg => cfg && cfg.fontName).filter(Boolean)));
@@ -172,20 +171,17 @@ function create(popup) {
             });
             const order = ['Pinned', 'Local', 'Favorites', 'Sroulette Pools', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#']
                 .filter(key => sections.has(key));
-            const listFragment = document.createDocumentFragment();
             const railFragment = document.createDocumentFragment();
             renderedSections = order.map(key => {
                 const title = document.createElement('div');
                 title.className = 'font-picker-section-title';
                 title.textContent = key === 'Pinned' ? 'Custom Fonts' : key === 'Local' ? 'Local Fonts' : key;
                 title.id = `fp-section-${key}`;
-                listFragment.appendChild(title);
                 const items = sections.get(key).map(name => {
                     const node = document.createElement('div');
                     node.className = 'font-picker-item';
                     node.setAttribute('role', 'option');
                     node.textContent = name;
-                    listFragment.appendChild(node);
                     const pool = ['serif', 'sans'].find(candidate => AFFOSroulette.getPoolLabel(candidate) === name);
                     if (pool) node.dataset.sroulettePool = pool;
                     return { node, name, searchName: normalize(name) };
@@ -200,29 +196,35 @@ function create(popup) {
                 }
                 return { title, items, letter };
             });
-            listEl.replaceChildren(listFragment);
             railEl.replaceChildren(railFragment);
         }
 
         function buildList(query) {
-            const q = normalize(query);
+            const q = normalize(query).trim();
             const key = JSON.stringify([q, filter.value]);
             if (key === lastQuery) return;
             lastQuery = key;
+            const exact = [];
+            const prefixes = [];
+            const matches = [];
             let count = 0;
             renderedSections.forEach(section => {
-                let visible = false;
+                const start = count;
                 section.items.forEach(item => {
+                    if (q && !item.searchName.includes(q)) return;
                     const axes = filter.value && axesFor(item.name);
-                    const hidden = (!!q && !item.searchName.includes(q)) ||
-                        (!!filter.value && (filter.value === '*' ? !axes.length : !axes.includes(filter.value)));
-                    if (!hidden) count++;
-                    if (item.node.hidden !== hidden) item.node.hidden = hidden;
-                    if (!hidden) visible = true;
+                    if (filter.value && (filter.value === '*' ? !axes.length : !axes.includes(filter.value))) return;
+                    if (!q && start === count) matches.push(section.title);
+                    if (q && item.searchName === q) exact.push(item.node);
+                    else if (q && item.searchName.startsWith(q)) prefixes.push(item.node);
+                    else matches.push(item.node);
+                    count++;
                 });
-                if (section.title.hidden === visible) section.title.hidden = !visible;
-                if (section.letter && section.letter.hidden === visible) section.letter.hidden = !visible;
+                if (section.letter) section.letter.hidden = !!q || start === count;
             });
+            // Ranked results span sections. Clearing search restores the catalog and rail.
+            listEl.replaceChildren(...exact, ...prefixes, ...matches);
+            listEl.scrollTop = 0;
             status.textContent = filter.value ? count + (count === 1 ? ' match' : ' matches') : '';
         }
 
