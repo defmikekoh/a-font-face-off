@@ -126,7 +126,7 @@
         <!-- Body Contact mode: single grip -->
         <div class="mode-content body-contact-content">
             <div class="grip-area invisible-grip" id="out-of-body-grip">
-                <div class="grip-handle">≡</div>
+                <div class="grip-handle"></div>
                 <span class="grip-label">Out of Body</span>
             </div>
             <div class="favorites-container">
@@ -135,7 +135,7 @@
                 </div>
             </div>
             <button type="button" class="grip-area" id="body-font-grip" data-panel="body" aria-expanded="false" aria-controls="body-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Body</span>
             </button>
         </div>
@@ -143,7 +143,7 @@
         <!-- Face-off mode: existing two grips -->
         <div class="mode-content faceoff-content">
             <button type="button" class="grip-area" id="top-font-grip" data-panel="top" aria-expanded="false" aria-controls="top-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Top Font</span>
             </button>
             <div class="favorites-container">
@@ -152,19 +152,19 @@
                 </div>
             </div>
             <button type="button" class="grip-area" id="bottom-font-grip" data-panel="bottom" aria-expanded="false" aria-controls="bottom-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Bottom Font</span>
             </button>
         </div>
 
         <div class="mode-content line-change-content">
             <button type="button" class="grip-area" id="line-out-grip" aria-expanded="false" aria-controls="line-out-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Sub out</span>
             </button>
             <button id="edit-favorites-line" class="favorite-btn edit-btn" aria-label="Edit favorites" title="Edit favorites">✏️</button>
             <button type="button" class="grip-area" id="line-in-grip" aria-expanded="false" aria-controls="line-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Sub in</span>
             </button>
         </div>
@@ -172,18 +172,18 @@
         <!-- Third Man In mode: serif, centered mono, sans, edit fav -->
         <div class="mode-content third-man-in-content">
             <button type="button" class="grip-area" id="serif-font-grip" data-panel="serif" aria-expanded="false" aria-controls="serif-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Serif</span>
             </button>
             <div class="third-man-in-center-stack">
-                <button id="edit-favorites-tmi" class="favorite-btn edit-btn" title="Edit favorites">✏️</button>
                 <button type="button" class="grip-area centered-grip" id="mono-font-grip" data-panel="mono" aria-expanded="false" aria-controls="mono-font-controls">
-                    <span class="grip-handle" aria-hidden="true">≡</span>
+                    <span class="grip-handle" aria-hidden="true"></span>
                     <span class="grip-label">Mono</span>
                 </button>
+                <button id="edit-favorites-tmi" class="favorite-btn edit-btn" title="Edit favorites">✏️</button>
             </div>
             <button type="button" class="grip-area" id="sans-font-grip" data-panel="sans" aria-expanded="false" aria-controls="sans-font-controls">
-                <span class="grip-handle" aria-hidden="true">≡</span>
+                <span class="grip-handle" aria-hidden="true"></span>
                 <span class="grip-label">Sans</span>
             </button>
         </div>
@@ -216,10 +216,6 @@
                 <h3 id="line-substitutions-title">Substitutions</h3>
                 <ul id="line-rules" aria-labelledby="line-substitutions-title"></ul>
             </section>
-        </section>
-        <section id="line-out-controls" class="controls-panel" aria-labelledby="line-source-label">
-            <h2 id="line-source-label">Sub out</h2>
-            <div class="panel-body"><div id="line-source" aria-labelledby="line-source-label"></div></div>
         </section>
         <!-- Top section -->
         <div class="font-section" id="top-font-section">
@@ -301,6 +297,11 @@
             </div>
         </div>
     </div>
+
+    <section id="line-out-controls" class="controls-panel" aria-labelledby="line-source-label">
+        <h2 id="line-source-label">Sub out</h2>
+        <div class="panel-body"><div id="line-source" aria-labelledby="line-source-label"></div></div>
+    </section>
 
     <!-- Body Font Control Panel (Body Contact mode) -->
     <div id="body-font-controls" class="controls-panel">

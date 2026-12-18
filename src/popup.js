@@ -3578,7 +3578,6 @@ async function initializePopup() {
     ['top', 'bottom', 'serif', 'mono', 'sans', 'line'].forEach(cloneControlPanel);
     const lineEditor = document.getElementById('line-font-controls');
     lineEditor.querySelector('.footer-actions').remove();
-    document.getElementById('font-preview-rink').appendChild(lineEditor);
 
     // Run migration to clean up old data
     await migrateRemoveDuplicatedFields();
