@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24">
+  <path id="stick" d="M1 0h26q1 0 1.5 1l3.2 4.8q.6 1-.4 1.6l-1 .5q-.9.4-1.4-.5L26.2 2.5H1a1 1 0 0 1-1-1V1a1 1 0 0 1 1-1Z"/>
+  <use href="#stick" y="8"/>
+  <use href="#stick" y="16"/>
+</svg>

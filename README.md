@@ -7,10 +7,13 @@
 **A Firefox Android extension that replaces font families and sizes on Firefox web pages. Can also compare how 2 different ones look on your Android device before deciding to apply.**
 
 <p align="center">
-  <img src="docs/affo-face-off-mode.png" alt="A Font Face-off screenshot showing font comparison on Android" width="300">
-  <img src="docs/affo-line-change-mode.jpg" alt="A Font Face-off screenshot showing Line Change mode on a Note 10" width="300" style="margin-left: 12px;">
-  <img src="docs/affo-third-man-in-mode.png" alt="A Font Face-off screenshot from Note10" width="300" style="margin-left: 12px;">
-  <img src="docs/affo-third-man-in-mode-selection.png" alt="A Font Face-off screenshot showing Third Man In mode selection" width="300" style="margin-left: 12px;">
+  <img src="docs/affo-face-off-mode.png" alt="Face-off comparing ABeeZee and Zilla Slab" width="300">
+  <img src="docs/affo-line-change-mode.png" alt="Line Change replacing system-ui with Andika on example.org" width="300">
+</p>
+
+<p align="center">
+  <img src="docs/affo-third-man-in-mode.png" alt="Third Man In showing the Serif, Sans, and Mono previews" width="300">
+  <img src="docs/affo-third-man-in-mode-selection.png" alt="Third Man In with the Sans drawer open and Roboto set to 18 px" width="300">
 </p>
 
 Pick any Google Font at runtime, tune variable axes (weight, width, optical size, and more), and see how they actually render on real content. Just change the size if they're too small. No rebuilds, no font files bundled — everything loads on the fly. Even pick decimal size fonts to get the Goldilocks size.
