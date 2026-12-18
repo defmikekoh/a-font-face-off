@@ -195,6 +195,17 @@
          (#font-comparison) and the slide-in control panels, which are positioned
          relative to THIS box (top:0/bottom:0) rather than hardcoded tab/bar offsets. -->
     <div id="preview-region">
+        <button id="close-editor-button" class="popup-options-button" type="button" hidden aria-label="Close editor and return to page" title="Close editor and return to page">
+            <svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <g id="close-stick">
+                    <path d="M16 16 L7.5 7.5"/>
+                    <path d="M7.5 7.5 L2.25 9.5" stroke-width="3.4"/>
+                </g>
+                <use href="#close-stick" transform="translate(32 0) scale(-1 1)"/>
+                <use href="#close-stick" transform="rotate(180 16 16)"/>
+                <use href="#close-stick" transform="translate(0 32) scale(1 -1)"/>
+            </svg>
+        </button>
         <button id="open-options-button" class="popup-options-button" type="button" title="Settings" aria-label="Settings">⚙</button>
     <!-- Font Comparison Area -->
     <div id="font-comparison">

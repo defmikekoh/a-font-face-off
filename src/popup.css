@@ -3359,3 +3359,9 @@ body.view-line-change #line-rink { display: flex; flex-direction: column; flex: 
 .axis-tools input[type="range"] { width: 100%; margin: 8px 0; }
 .axis-tools output { display: block; padding: 5px 0; overflow-wrap: anywhere; }
 .axis-actions button { flex: 1 0 auto; }
+
+#close-editor-button[hidden] { display: none; }
+#close-editor-button { padding: 3px; }
+#close-editor-button:not([hidden]) + #open-options-button { right: 50px; }
+.domain-goal[role="button"] { cursor: pointer; touch-action: manipulation; }
+.domain-goal[role="button"]:active { background: #dce8ff; }

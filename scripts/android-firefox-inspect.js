@@ -830,18 +830,22 @@ async function testLineChange(driver, args, url) {
     const remove = 'Remove substitution for Arial';
     await find(remove);
     await tap('Highlight');
-    await driver.wait(async () => (await driver.getAllWindowHandles()).length === 1, 15000, 'Highlight closes the popup tab');
+    await find('Clear highlight');
+    assert.equal((await driver.getAllWindowHandles()).length, 2, 'Highlight keeps the editor open');
     await driver.switchTo().window(source);
     const read = script => driver.executeScript('return ' + script);
     assert.deepEqual(await read("[...CSS.highlights.get('affo-line-change')].map(range => range.startContainer.parentElement.id)"), ['first']);
     assert.equal(await read("getComputedStyle(document.getElementById('first')).fontFamily"), 'Georgia');
     assert.match(await read("getComputedStyle(document.getElementById('fallback')).fontFamily"), /Georgia,.*Arial/);
     await tap('Clear highlight');
-    await driver.wait(() => read("!CSS.highlights.has('affo-line-change')"), 10000);
+    await driver.wait(() => read("!CSS.highlights.has('affo-line-change')"), 10000, 'Clear removes the article highlight');
     await open();
     await tap(remove);
-    await driver.wait(() => read("getComputedStyle(document.getElementById('first')).fontFamily.startsWith('Arial')"), 10000);
-    return { pageInfo, checked: ['section order', 'grips', 'Add Sub', 'Highlight on source page', 'Clear highlight', 'remove substitution'] };
+    assert.equal((await driver.getAllWindowHandles()).length, 2, 'Reopen reuses the editor');
+    await tap('Close editor and return to page');
+    await driver.wait(async () => (await driver.getAllWindowHandles()).length === 1, 15000, 'Close removes editor');
+    await driver.wait(() => read("getComputedStyle(document.getElementById('first')).fontFamily.startsWith('Arial')"), 10000, 'Removing the substitution restores Arial');
+    return { pageInfo, checked: ['section order', 'grips', 'Add Sub', 'Highlight on source page', 'Clear highlight', 'editor reuse', 'remove substitution', 'return and close'] };
 }
 
 async function main() {

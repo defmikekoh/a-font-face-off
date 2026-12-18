@@ -117,7 +117,7 @@ function loadBackground(seed = {}, options = {}) {
         console,
         browser: browserStub,
         self: { addEventListener() {} },
-        navigator: { onLine: true, userAgent: 'node-test' },
+        navigator: { onLine: true, userAgent: 'node-test', ...options.navigator },
         fetch: options.fetch || (async () => ({ ok: true, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) })),
         performance: { now: () => 0 },
         crypto: globalThis.crypto,
@@ -153,6 +153,67 @@ function loadBackground(seed = {}, options = {}) {
 
     return { context, storage, cssOps, titleOps };
 }
+
+describe('Firefox Android editor tabs', () => {
+    function setup() {
+        const tabs = [{ id: 1, url: 'https://one.test/' }, { id: 2, url: 'https://two.test/' }];
+        let clicked;
+        const removed = [];
+        let active;
+        const { context, storage } = loadBackground({}, {
+            navigator: { userAgent: 'Android Firefox/158', locks: { request: (_, fn) => fn() } },
+            requestApis: {
+                action: {
+                    setPopup: async ({ popup }) => assert.equal(popup, ''),
+                    onClicked: { addListener: fn => { clicked = fn; } }
+                },
+                tabs: {
+                    onRemoved: { addListener: fn => removed.push(fn) },
+                    query: async () => tabs,
+                    create: async ({ url }) => {
+                        const tab = { id: tabs.length + 1, url };
+                        tabs.push(tab);
+                        return tab;
+                    },
+                    update: async id => { active = id; },
+                    remove: async id => tabs.splice(tabs.findIndex(tab => tab.id === id), 1)
+                }
+            }
+        });
+        return { tabs, clicked, removed, storage, active: () => active, send: context.self.affoHandleRuntimeMessage };
+    }
+
+    it('pairs menu and toolbar by sender, keeps the editor on return and closes only its own pair', async () => {
+        const { tabs, clicked, removed, active, send } = setup();
+        await clicked(tabs[0]);
+        await clicked(tabs[1]);
+        const editor = tabs[2];
+        editor.url = editor.url.replace('editor-return.html', 'popup.html') + '#editor';
+        await send({ type: 'openPopupFallback', sourceTabId: 2 }, { tab: tabs[0] });
+        assert.equal(active(), editor.id);
+        assert.equal(tabs.length, 4);
+        await send({ type: 'affoReturnToSource' }, { tab: editor });
+        assert.equal(active(), 1);
+        assert.equal(tabs.length, 4);
+        for (const fn of removed) await fn(2);
+        assert.deepEqual(tabs.map(t => t.id), [1, 2, 3]);
+        await send({ type: 'affoReturnToSource', close: true }, { tab: editor });
+        assert.deepEqual(tabs.map(t => t.id), [1, 2]);
+    });
+
+    it('keeps the last edited comparison when a different editor saves another mode', async () => {
+        const { tabs, clicked, storage, send } = setup();
+        await clicked(tabs[0]);
+        await clicked(tabs[1]);
+        const save = (tab, mode, state) => send({ type: 'affoSaveEditorMode', mode, state }, { tab });
+        await save(tabs[2], 'faceoff', { topFont: { fontName: 'Lora' } });
+        await save(tabs[3], 'faceoff', { topFont: { fontName: 'Andika' } });
+        await save(tabs[2], 'body-contact', { bodyFont: { fontName: 'Georgia' } });
+        await save(tabs[0], 'faceoff', {});
+        assert.equal(storage.data.affoUIState.faceoff.topFont.fontName, 'Andika');
+        assert.equal(storage.data.affoUIState['body-contact'].bodyFont.fontName, 'Georgia');
+    });
+});
 
 describe('background WhatFont Face-off draft', () => {
     it('checks binary axes without merging CSS ranges or creating a Face-off draft', async () => {

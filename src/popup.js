@@ -526,10 +526,14 @@ async function getActiveHostname() {
 
 // The selected storage scope follows the source page, including popups opened in a tab.
 async function getActiveOrigin() {
-    const hostname = await getActiveHostname();
+    const hostname = isAndroidEditor ? window.currentTabHostname : await getActiveHostname();
     if (!hostname) return null;
     let tab = await getTargetTabForPopup().catch(() => null);
     if (tab && !tab.url && tab.id != null) tab = await browser.tabs.get(tab.id).catch(() => tab);
+    if (isAndroidEditor && tab?.url !== editorSourceUrl) {
+        location.reload();
+        throw new Error('Source page changed');
+    }
     let href = tab && tab.url;
     if (!getHostnameFromUrl(href)) {
         const result = await executeScriptInTargetTab({ func: () => location.href }).catch(() => null);
@@ -735,6 +739,7 @@ function getContextFromUrlParams() {
 async function openOptionsFromPopup(axes = false) {
     const optionsUrl = browser.runtime.getURL('options.html') + (axes ? '#axis-overrides' : '');
     const closePopup = () => {
+        if (isAndroidEditor) return;
         try { window.close(); } catch (_) {}
     };
 
@@ -1571,6 +1576,12 @@ async function saveExtensionStateImmediate() {
         }
     }
 
+    if (isAndroidEditor) {
+        if (currentViewMode === 'line-change' || document.body.classList.contains('mode-switching') || document.body.style.visibility === 'hidden') return;
+        return browser.runtime.sendMessage({
+            type: 'affoSaveEditorMode', mode: currentViewMode, state: extensionState[currentViewMode]
+        });
+    }
     // Always save after updating state
     await browser.storage.local.set({ affoUIState: extensionState });
 }
@@ -3043,9 +3054,11 @@ function ensureCustomFontInjected(fontName) {
 
 async function loadPendingFaceoffPageFontDraft() {
     try {
-        const result = await browser.storage.local.get(FACEOFF_PAGE_FONT_DRAFT_KEY);
-        await browser.storage.local.remove(FACEOFF_PAGE_FONT_DRAFT_KEY);
-        const draft = result[FACEOFF_PAGE_FONT_DRAFT_KEY];
+        const key = isAndroidEditor ? FACEOFF_PAGE_FONT_DRAFT_KEY + ':' + window.sourceTabId : FACEOFF_PAGE_FONT_DRAFT_KEY;
+        const result = await browser.storage.local.get(key);
+        const draft = result[key];
+        if (!draft) return;
+        await browser.storage.local.remove(key);
         const config = draft && normalizeConfig(draft.config);
         const age = draft && Number.isFinite(Number(draft.createdAt)) ? Date.now() - Number(draft.createdAt) : Infinity;
         if (!config || !config.fontName || !config.fontFaceRule || age < 0 || age > FACEOFF_PAGE_FONT_DRAFT_MAX_AGE_MS) {
@@ -3557,7 +3570,56 @@ const fontPicker = AFFOFontPicker.create({
     }
 });
 
+const isAndroidEditor = /Android/i.test(navigator.userAgent) && /Firefox\//i.test(navigator.userAgent)
+    && new URLSearchParams(location.search).has('sourceTabId');
+let editorSourceUrl;
+
+function setupAndroidEditor() {
+    const returnToSource = close => browser.runtime.sendMessage({ type: 'affoReturnToSource', close });
+    const closeButton = document.getElementById('close-editor-button');
+    closeButton.hidden = false;
+    closeButton.onclick = () => returnToSource(true);
+    const goal = document.querySelector('.domain-goal');
+    goal.setAttribute('role', 'button');
+    goal.title = 'Return to page and keep editor open';
+    goal.tabIndex = 0;
+    goal.onclick = () => returnToSource(false);
+    goal.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            goal.click();
+        }
+    };
+
+    // Nightly needs a user gesture for a same-document Back entry. Reuse it
+    // if the picker or keypad was dismissed with its own controls.
+    document.addEventListener('click', event => {
+        if (!event.target.closest('.font-family-display, .numeric-trigger')) return;
+        if (!history.state?.affoEditor) history.pushState({ affoEditor: true }, '', '#editor');
+    }, true);
+    window.addEventListener('popstate', () => {
+        if (document.querySelector('#numeric-modal.visible')) cancelNumericModal();
+        else if (document.querySelector('#font-picker-modal.visible')) document.getElementById('font-picker-close').click();
+        else returnToSource(true);
+    });
+
+    document.addEventListener('visibilitychange', async () => {
+        if (document.hidden || !editorSourceUrl) return;
+        const source = await browser.tabs.get(window.sourceTabId).catch(() => null);
+        if (!source) return returnToSource(true);
+        if (source.url !== editorSourceUrl) return location.reload();
+        await loadPendingFaceoffPageFontDraft();
+        if (pendingFaceoffPageFontDraft) {
+            await switchMode('faceoff');
+            await applyPendingFaceoffPageFontDraft();
+        } else if (currentViewMode === 'line-change') {
+            await globalThis.AFFOLineChangePopup.syncHighlight();
+        }
+    });
+}
+
 async function initializePopup() {
+    if (isAndroidEditor) setupAndroidEditor();
     affoDebugLog('DOMContentLoaded fired, starting popup initialization');
 
     document.getElementById('manage-axes').addEventListener('click', event => {
@@ -3584,9 +3646,8 @@ async function initializePopup() {
 
     // Read the family index before resolving a local or custom selection.
     await ensureCustomFontsLoaded();
+    if (await initializePopupPageContext() === false) return;
     await loadPendingFaceoffPageFontDraft();
-
-    await initializePopupPageContext();
 
     // Hide all settings until domain initialization is complete
 
@@ -3641,7 +3702,13 @@ async function initializePopupPageContext() {
     try {
         // First check if context was passed as URL parameters (from left toolbar)
         const urlContext = getContextFromUrlParams();
-        if (urlContext.domain) {
+        if (isAndroidEditor) {
+            window.sourceTabId = urlContext.sourceTabId;
+            const source = await browser.tabs.get(window.sourceTabId);
+            editorSourceUrl = source.url;
+            window.currentTabHostname = getHostnameFromUrl(source.url);
+            if (window.currentTabHostname) document.title = 'AFFO · ' + window.currentTabHostname;
+        } else if (urlContext.domain) {
             window.currentTabHostname = urlContext.domain;
             window.sourceTabId = urlContext.sourceTabId;
             affoDebugLog('🌐 Using context from URL parameters:', {
@@ -3655,6 +3722,10 @@ async function initializePopupPageContext() {
             affoDebugLog('🌐 Current tab hostname from active tab:', window.currentTabHostname);
         }
     } catch (error) {
+        if (isAndroidEditor) {
+            await browser.runtime.sendMessage({ type: 'affoReturnToSource', close: true });
+            return false;
+        }
         affoDebugWarn('Could not get current tab hostname:', error);
         window.currentTabHostname = null;
         window.sourceTabId = null;
@@ -4088,10 +4159,8 @@ async function initializeFontSelections(popupInitializationPromise, initialFontR
         }
     }
     await applyPendingFaceoffPageFontDraft();
-    // Face-off displays already show the correct font names from the font picker
-    // Third Man In displays remain as "Default" unless specifically changed by user
-    // Persist any canonicalized names
-    await saveExtensionState();
+    // Restoring an older comparison must not publish it as a new edit.
+    if (!isAndroidEditor) await saveExtensionState();
 
 }
 
@@ -4201,11 +4270,17 @@ function getApplyMapForOrigin(origin, fontType = null) {
     }).catch(() => null);
 }
 
+// Share Line Change's lock across editors writing different scopes of the same map.
+function editApplyMap(edit) {
+    const write = () => browser.storage.local.get('affoApplyMap').then(edit);
+    return isAndroidEditor ? navigator.locks.request('affo-apply-map-write', write) : write();
+}
+
 function saveApplyMapForOrigin(origin, fontType, config) {
     affoDebugLog(`🟢 saveApplyMapForOrigin: Saving to domain storage - origin: ${origin}, fontType: ${fontType}, config:`, config);
     if (!origin || !fontType) return Promise.resolve();
     // Using origin directly (hostname)
-    return browser.storage.local.get('affoApplyMap').then(data => {
+    return editApplyMap(data => {
         const applyMap = (data && data.affoApplyMap) ? data.affoApplyMap : {};
         affoDebugLog(`🟢 saveApplyMapForOrigin: Current applyMap before save:`, applyMap);
         if (!applyMap[origin]) applyMap[origin] = {};
@@ -4227,7 +4302,7 @@ function saveApplyMapForOrigin(origin, fontType, config) {
 function saveSrouletteApplyMapForOrigin(origin, target, pool) {
     affoDebugLog(`🟢 saveSrouletteApplyMapForOrigin: Saving Sroulette intent - origin: ${origin}, target: ${target}, pool: ${pool}`);
     if (!origin || !isSrouletteTarget(target) || !isSroulettePool(pool)) return Promise.resolve(false);
-    return browser.storage.local.get('affoApplyMap').then(data => {
+    return editApplyMap(data => {
         const applyMap = (data && data.affoApplyMap) ? data.affoApplyMap : {};
         if (!applyMap[origin]) applyMap[origin] = {};
         if (!setSrouletteIntentOnEntry(applyMap[origin], target, pool)) {
@@ -4246,7 +4321,7 @@ function saveBatchApplyStateForOrigin(origin, batchConfigs) {
     if (!origin || !batchConfigs || Object.keys(batchConfigs).length === 0) return Promise.resolve();
 
     // Using origin directly (hostname)
-    return browser.storage.local.get('affoApplyMap').then(data => {
+    return editApplyMap(data => {
         const applyMap = (data && data.affoApplyMap) ? data.affoApplyMap : {};
         affoDebugLog(`🟢 saveBatchApplyStateForOrigin: Current applyMap before batch save:`, applyMap);
 
@@ -4280,7 +4355,7 @@ function clearApplyMapForOrigin(origin, fontType = null) {
     affoDebugLog(`🔴 clearApplyMapForOrigin: Clearing domain storage - origin: ${origin}, fontType: ${fontType}`);
     if (!origin) return Promise.resolve();
     // Using origin directly (hostname)
-    return browser.storage.local.get('affoApplyMap').then(data => {
+    return editApplyMap(data => {
         const applyMap = (data && data.affoApplyMap) ? data.affoApplyMap : {};
         affoDebugLog(`🔴 clearApplyMapForOrigin: Current applyMap before clear:`, applyMap);
         if (applyMap[origin]) {

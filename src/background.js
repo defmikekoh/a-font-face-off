@@ -3153,7 +3153,7 @@ async function resolvePageFont(msg, sender, signal) {
   } catch (_) { }
 
   await browser.storage.local.set({
-    [FACEOFF_PAGE_FONT_DRAFT_KEY]: {
+    [androidEditors ? FACEOFF_PAGE_FONT_DRAFT_KEY + ':' + sourceTabId : FACEOFF_PAGE_FONT_DRAFT_KEY]: {
       createdAt: Date.now(),
       sourceTabId,
       sourceUrl,
@@ -3256,7 +3256,73 @@ browser.runtime.onConnect?.addListener(port => {
   });
 });
 
+// Editor identity lives in the tab URL so an event-page restart loses no pairings.
+const androidEditors = /Android/i.test(navigator.userAgent) && /Firefox\//i.test(navigator.userAgent);
+function editorSourceId(tab) {
+  if (!['popup.html', 'editor-return.html'].some(path => tab?.url?.startsWith(browser.runtime.getURL(path) + '?'))) return null;
+  const id = new URL(tab.url).searchParams.get('sourceTabId');
+  return id && /^\d+$/.test(id) ? Number(id) : null;
+}
+
+async function openAndroidEditor(source) {
+  if (source?.id == null || editorSourceId(source) != null) return { success: false };
+  return navigator.locks.request('affo-editor-' + source.id, async () => {
+    const tabs = await browser.tabs.query({});
+    if (!tabs.some(tab => tab.id === source.id)) return { success: false };
+    const existing = tabs.find(tab => editorSourceId(tab) === source.id);
+    if (existing) {
+      await browser.tabs.update(existing.id, { active: true });
+      return { success: true, tabId: existing.id };
+    }
+    const url = new URL(browser.runtime.getURL('editor-return.html'));
+    url.searchParams.set('sourceTabId', source.id);
+    const editor = await browser.tabs.create({ url: url.href, active: true });
+    return { success: true, tabId: editor.id };
+  });
+}
+
+if (androidEditors) {
+  browser.action.onClicked.addListener(tab => openAndroidEditor(tab).catch(console.error));
+  browser.action.setPopup({ popup: '' }).catch(console.error);
+  browser.tabs.onRemoved.addListener(async id => {
+    const tabs = await browser.tabs.query({});
+    for (const tab of tabs) {
+      if (editorSourceId(tab) === id) await browser.tabs.remove(tab.id);
+    }
+    await browser.storage.local.remove(FACEOFF_PAGE_FONT_DRAFT_KEY + ':' + id);
+  });
+}
+
+async function handleEditorMessage(msg, editor) {
+  const sourceId = editorSourceId(editor);
+  if (sourceId == null) return { success: false };
+  if (msg.type === 'affoReturnToSource') {
+    try {
+      await browser.tabs.update(sourceId, { active: true });
+    } catch (_) {
+      // The article may have closed while the editor was being restored.
+      await browser.tabs.remove(editor.id);
+      return;
+    }
+    if (msg.close) await browser.tabs.remove(editor.id);
+  } else if (['faceoff', 'third-man-in', 'body-contact'].includes(msg.mode)) {
+    // Finish queued writes even if the editor closes immediately after input.
+    await navigator.locks.request('affo-ui-state', async () => {
+      const { affoUIState = {} } = await browser.storage.local.get('affoUIState');
+      affoUIState[msg.mode] = msg.state;
+      await browser.storage.local.set({ affoUIState });
+    });
+  }
+  return { success: true };
+}
+
 async function handleAffoRuntimeMessage(msg, sender) {
+    if ((msg.type === 'openPopup' || msg.type === 'openPopupFallback') && androidEditors) {
+      return openAndroidEditor(sender.tab);
+    }
+    if ((msg.type === 'affoReturnToSource' || msg.type === 'affoSaveEditorMode') && androidEditors) {
+      return handleEditorMessage(msg, sender.tab);
+    }
     if (msg.type === 'affoOpenOptionsPage') {
       try {
         const optionsUrl = browser.runtime.getURL('options.html') + (msg.axes ? '#axis-overrides' : '');

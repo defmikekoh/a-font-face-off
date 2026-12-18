@@ -96,6 +96,11 @@ and are excluded from local-storage exports and cloud sync.
 **Purpose**: Stores current UI state and font selections
 **Key**: `affoUIState`
 
+On Firefox Android each open editor keeps its own comparison in memory.
+The background serializes edits to one mode at a time, preserving the other
+modes in storage. New editors start with the last edited Face-off pair.
+Restoring a comparison or switching tabs does not publish a new pair.
+
 **Unset state (no fonts configured):**
 ```javascript
 {
@@ -324,6 +329,10 @@ Domain storage uses the same "no key" format as UI state. Both use identical obj
 Derived Google Fonts css2 URLs are not stored. `font-url-utils.js` derives them from `fontName` + `gfMetadataCache` at runtime; popup/content/toolbar ask background for resolution and keep only page/background-process memory memoization.
 
 Local desktop font configs include `fontSource: "local"` so popup/content/toolbar skip Google Fonts CSS resolution and apply the family name directly. If `affoCustomFontsCss` defines `@font-face` for the same family, that custom CSS definition takes precedence over the local marker.
+
+On Firefox Android the draft key is `affoFaceoffPageFontDraft:<sourceTabId>`.
+The paired editor consumes it on startup or return to the tab. Closing the source
+clears an unconsumed draft.
 
 Page fonts sent from a pinned WhatFont card use temporary `affoFaceoffPageFontDraft` storage only as a handoff between the content script, background, and popup. The popup removes the draft immediately, loads it into Face-off top, and skips that top panel when saving `affoUIState`. Its Apply and Save Favorite actions stay disabled while the temporary font is selected.
 

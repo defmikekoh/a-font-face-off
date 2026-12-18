@@ -1,4 +1,4 @@
-/* global favorites, sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont, AFFOMessaging, inspectFont, isCurrentFontLoadRequest, axisControls, generateFontControls */
+/* global isAndroidEditor, favorites, sendMessageToTargetTab, switchMode, getTargetTabForPopup, getActiveOrigin, buildPayload, configsEqual, applyFontConfig, applyFont, AFFOMessaging, inspectFont, isCurrentFontLoadRequest, axisControls, generateFontControls */
 (() => {
     'use strict';
     const el = id => document.getElementById(id);
@@ -148,7 +148,7 @@
     }
 
     async function edit(source, target) {
-        await navigator.locks.request('affo-line-change-write', async () => {
+        await navigator.locks.request('affo-apply-map-write', async () => {
             if (!scope || scope !== await getActiveOrigin()) throw new Error('The page scope changed. Reopen Line Change.');
             const { affoApplyMap = {} } = await browser.storage.local.get('affoApplyMap');
             const entry = affoApplyMap[scope] || {};
@@ -313,12 +313,17 @@
             if (highlighted && document.documentElement.classList.contains('affo-mobile')) {
                 const tab = await getTargetTabForPopup();
                 if (window.sourceTabId && tab) await browser.tabs.update(tab.id, { active:true });
-                window.close();
+                if (!isAndroidEditor) window.close();
             }
         });
     }
 
-    globalThis.AFFOLineChangePopup = { setSharedMode, bind, closePanels: () => setPanel(null), selectPool, clearPool, selectFont, updateButtons, loadSourceAxes, open: () => run(async () => {
+    async function syncHighlight() {
+        if (!highlighted) return;
+        await run(async () => { highlighted = (await page('list')).highlightFamily; });
+    }
+
+    globalThis.AFFOLineChangePopup = { syncHighlight, setSharedMode, bind, closePanels: () => setPanel(null), selectPool, clearPool, selectFont, updateButtons, loadSourceAxes, open: () => run(async () => {
         scope = null;
         mappings = [];
         setPanel(null);

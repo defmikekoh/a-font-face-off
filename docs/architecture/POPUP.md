@@ -1,5 +1,20 @@
 # Popup Architecture (popup.js)
 
+## Firefox Android editor tabs
+
+The Firefox Android action and toolbar both call `openAndroidEditor` in
+`background.js`. Each source tab has one editor identified by the
+`sourceTabId` URL parameter. Looking up the pair in open tabs lets it survive
+a background restart. The editor checks the source URL on return and reloads
+its context after navigation. Closing the source removes its editor.
+
+The hostname goal activates the source and leaves the editor open. The
+four-stick X activates the source and closes the editor. To support Android
+Back even before the first tap, `editor-return.html` starts a real navigation
+to `popup.html` and handles the return through `pageshow`. Opening the font
+picker or numeric keypad adds a same-document history entry so Back dismisses
+that modal first. Desktop Firefox and Chromium keep their native action popups.
+
 ## Startup and UI module boundaries
 
 `initializePopup()` coordinates panel cloning, migration/font prerequisites, page context,
