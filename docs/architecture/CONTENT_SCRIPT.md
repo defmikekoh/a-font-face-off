@@ -204,6 +204,18 @@ migrated; all domains start early unless explicitly added to the new list.
 
 ## Line Change
 
+When a scrolled page needs a synchronous rescan, restoring original fonts
+can briefly shorten the document. The browser may anchor to a temporary line
+box or clamp the scroll offset near the end. A resulting scroll event can
+trigger another scan on sites with reading progress controls.
+
+Line Change temporarily sets `overflow-anchor: none` on the root through a
+stylesheet and checks visibility without requesting client rectangles for
+ordinary text owners. After repainting, it corrects any vertical offset change
+over half a CSS pixel with an instant scroll. It removes the sheet before
+resuming observation. No correction runs across frames, on first application
+or when clearing the rules.
+
 On `www.thedeepview.com/articles/` pages with saved Line Change rules,
 `page-deepview-scroll.js` temporarily wraps the page’s `scrollTo`. Closed menus
 mounting during startup restore an empty body offset as negative zero, which
@@ -302,9 +314,12 @@ and highlighting is off. This assumes banner animations do not change the
 article's typography. Stylesheet changes still refresh the full page.
 
 Text-only edits outside paragraphs rescan the text owner and its painted
-ancestor chain. Changes inside excluded navigation, buttons, selects and
-textareas skip scans unless they affect a stylesheet. This assumes those UI
-changes do not restyle unrelated text through sibling selectors or `:has()`.
+ancestor chain. Class and style changes within articles, sections, figures
+and list items use the same local approach. Empty placeholders replaced by
+text-free media can skip a scan when no inheritance guards need updating.
+Changes inside excluded headers, navigation, buttons, selects and textareas
+skip scans unless they affect a stylesheet. These optimizations assume
+local changes do not restyle unrelated text through sibling selectors or `:has()`.
 ChatGPT keeps its main-root checks. Highlight updates rebuild the complete
 range set. Queued roots are deduplicated by walking their ancestors once per
 batch, so sibling insertions do not require pairwise containment tests.

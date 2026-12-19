@@ -297,6 +297,55 @@ test('Line Change isolates text and navigation edits while following stylesheet 
     }
 });
 
+test('Line Change keeps the viewport stable during scroll effects and full rescans', async () => {
+    const { driver, profileDir } = await setup();
+    const page = script => driver.executeScript(script);
+    try {
+        await page(`
+            document.body.innerHTML = '<style>body { font:12px/1 Georgia } p { margin:0 }' +
+                '#placeholder, img { display:block; height:12px }' +
+                '.alternate { font-family:Arial } .refresh #probe { font-family:Georgia }</style>' +
+                '<header>Progress</header><div id="placeholder"></div><section><p id="lead">Lead</p></section>' +
+                '<article>' + '<p>Article text</p>'.repeat(300) + '</article>' +
+                '<p id="probe" class="alternate">Probe</p>';
+        `);
+        await openPopup(driver);
+        await popupExec(driver, `return getActiveOrigin().then(scope => browser.storage.local.set({
+            affoApplyMap: { [scope]: { lineChange: [{ source: 'Georgia', target: { fontSize: 24 } }] } }
+        })).then(() => true);`);
+        await closePopup(driver);
+        const waitForSize = (selector, size) => driver.wait(() => page(
+            `return getComputedStyle(document.querySelector('${selector}')).fontSize === '${size}px'`
+        ), 10000);
+        await waitForSize('article p:last-child', 24);
+        const top = await page(`
+            window.retags = 0;
+            new MutationObserver(records => { window.retags += records.length; })
+                .observe(document.querySelector('article p'), { attributes: true });
+            scrollTo(0, document.documentElement.scrollHeight - innerHeight - 100);
+            return scrollY;
+        `);
+        assert.ok(top > 3600, 'Position must exceed the original article height');
+        await page(`
+            document.querySelector('header').style.width = '90%';
+            document.querySelector('#placeholder').replaceWith(document.createElement('img'));
+            document.querySelector('section').classList.add('alternate');
+        `);
+        await waitForSize('#lead', 12);
+        assert.equal(await page('return window.retags'), 0);
+        await page("document.querySelector('section').classList.remove('alternate')");
+        await waitForSize('#lead', 24);
+        assert.equal(await page('return scrollY'), top);
+        await page("document.body.classList.add('refresh')");
+        await waitForSize('#probe', 24);
+        assert.ok(await page('return window.retags') > 0, 'Body change must trigger a full rescan');
+        assert.equal(await page('return scrollY'), top);
+        assert.equal(await page('return getComputedStyle(document.documentElement).overflowAnchor'), 'auto');
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});
+
 test('Line Change updates collapsed sections and lists original sources without repainting the lead', async () => {
     const { driver, profileDir } = await setup();
     const page = script => driver.executeScript(script);

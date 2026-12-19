@@ -45,7 +45,7 @@
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
     let chatGptScanRoots = [];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
-    const staticUI = 'nav,button,select,textarea';
+    const staticUI = 'header,nav,button,select,textarea';
     const excludedUI = 'h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
     const excludedOwners = 'script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,' +
         excludedUI + ',.post-header,.main-menu,[class*="topBar"]';
@@ -135,6 +135,18 @@
             !node.hasChildNodes() && node.style.position === 'fixed' && node.style.pointerEvents === 'none';
     }
 
+    // Lazy media can replace an empty placeholder on scroll. A painted
+    // parent still needs to guard its new child's inheritance.
+    function replacesEmptyPlaceholder({ target, addedNodes, removedNodes }) {
+        if (addedNodes.length !== 1 || removedNodes.length !== 1) return false;
+        const media = addedNodes[0];
+        const placeholder = removedNodes[0];
+        return media.matches?.('iframe,img,video') && !media.hasChildNodes() &&
+            placeholder.matches?.('div,span') && !placeholder.hasChildNodes() &&
+            !painted.has(placeholder) && !sources.has(placeholder) &&
+            !painted.has(target) && !hasPaintedAncestor(target);
+    }
+
     // X animates feed controls every frame. Compare parsed declarations so
     // simultaneous changes (including removal of our !important) still count.
     let scratchStyle;
@@ -191,16 +203,17 @@
                 }
             }
             const paragraph = el?.closest('p');
-            // Scrolling can resize a reading progress indicator and toggle a
-            // fixed reaction bar. Restoring the article's original fonts can
-            // trigger another scroll event and keep the bar flashing.
-            if (!paragraph && !highlightFamily && !isChatGpt &&
-                ((record.attributeName === 'class' && el.matches('.fixed.bottom-0')) ||
-                 (record.attributeName === 'style' && el.closest('[role="progressbar"]'))) &&
-                document.body?.contains(el)) {
+            // Scroll-driven animations and reading controls often change
+            // class or style. Recheck local typography without unpainting the
+            // rest of the article. Keep global containers on the full path.
+            if (!paragraph && !highlightFamily && !isChatGpt && !isX &&
+                (record.attributeName === 'class' || record.attributeName === 'style') &&
+                (el.matches('img,video,.fixed.bottom-0') ||
+                 el.closest('article,section,li,figure,[role="progressbar"]')) && document.body?.contains(el)) {
                 schedule(inheritanceRoot(el));
                 continue;
             }
+            if (record.type === 'childList' && !isChatGpt && !isX && replacesEmptyPlaceholder(record)) continue;
             if (isX && !highlightFamily) {
                 if (record.attributeName === 'style' &&
                     withoutAnimation(record.oldValue) === withoutAnimation(el.getAttribute('style'))) continue;
@@ -458,7 +471,7 @@
             }
         } while (!step.done && performance.now() < deadline);
         if (step.done) pendingScan = null;
-        else observePage();
+        observePage();
         // Reading the rest of a long article needs no intermediate paint.
         // Yield to the event loop without waiting a full refresh interval.
         if (pendingScan && step.value === 'read') {
@@ -598,9 +611,9 @@
             : document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     }
 
-    function visibleTextOwner(el, css, reveal = false) {
+    function visibleTextOwner(el, css, avoidLayout = false) {
         if (css.visibility !== 'visible') return false;
-        if (reveal ? el.checkVisibility() : el.getClientRects().length) return true;
+        if (avoidLayout ? el.checkVisibility() : el.getClientRects().length) return true;
         if (css.display !== 'contents') return false;
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -681,7 +694,28 @@
         cancelAnimationFrame(pendingFrame);
         pendingFrame = 0;
         observer.disconnect();
-        return scanSteps({ list, roots }).next().value;
+        // During a synchronous rescan the browser can anchor to temporary
+        // line boxes and emit another scroll event. Suspend anchoring until
+        // the final layout, without holding it across a frame or user input.
+        const top = painted.size && rules.length ? window.scrollY : 0;
+        let guard;
+        try {
+            if (top > 0) {
+                guard = document.createElement('style');
+                guard.textContent = ':root { overflow-anchor: none !important }';
+                (document.head || document.documentElement).append(guard);
+            }
+            // Avoid requesting client rectangles while the page is shorter.
+            const result = scanSteps({ list, roots, avoidLayout: !!guard }).next().value;
+            // A shorter document can still clamp the offset near the end.
+            if (guard && Math.abs(window.scrollY - top) > 0.5) {
+                window.scrollTo({ top, behavior: 'instant' });
+            }
+            return result;
+        } finally {
+            guard?.remove();
+            if (rules.length || highlightFamily) observePage();
+        }
     }
 
     // Give visible paragraphs priority on Android startup and when a long
@@ -707,7 +741,7 @@
             const lead = branch?.querySelector('p');
             if (reveal && lead && independent(lead)) {
                 firstParagraphs.add(lead);
-                yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true, reveal: true });
+                yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true, avoidLayout: true });
                 // Hit testing needs layout. Let the browser render the lead first.
                 yield 'frame';
             }
@@ -773,7 +807,7 @@
     }
 
     function* scanSteps({ list = false, roots = null, chunked = false,
-        alreadyScanned = null, firstBatch = false, restartable = false, reveal = false }) {
+        alreadyScanned = null, firstBatch = false, restartable = false, avoidLayout = false }) {
         sourcesReady = false;
         sourceSummary = null;
         if (!alreadyScanned && !firstBatch) restoreStyles(roots);
@@ -823,7 +857,7 @@
                         owners.set(el, null);
                         if (alreadyScanned?.size && alreadyScanned.has(el.closest('p'))) continue;
                         const css = getComputedStyle(el);
-                        if (isExcluded(el, ancestorCache, css) || !visibleTextOwner(el, css, reveal)) continue;
+                        if (isExcluded(el, ancestorCache, css) || !visibleTextOwner(el, css, avoidLayout)) continue;
                         const match = matchFamily(css.fontFamily);
                         if (!match) continue;
                         const source = { name: match.name, key: match.key, characters: 0 };
@@ -924,7 +958,6 @@
             markVisible = false;
         }
         updateClearControl();
-        if (active) observePage();
         sourcesReady = active;
         const result = list ? sourceState() : undefined;
         if (!active) {
