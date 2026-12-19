@@ -639,6 +639,7 @@
   var SUBSTACK_ROULETTE_TARGET_TEXT_BRIGHTNESS = 54.8; // #363737
   var SUBSTACK_ROULETTE_BEIGE_STYLE_ID = 'a-font-face-off-style-substack-roulette-beige';
   var SUBSTACK_ROULETTE_DIMMING_STYLE_ID = 'a-font-face-off-style-substack-roulette-dimming';
+  var SUBSTACK_ROULETTE_LAYOUT_STYLE_ID = 'a-font-face-off-style-substack-roulette-layout';
 
   function getSubstackRouletteDimmingCss() {
     return [
@@ -696,6 +697,34 @@
       var styleEl = document.createElement('style');
       styleEl.id = SUBSTACK_ROULETTE_BEIGE_STYLE_ID;
       styleEl.textContent = getSubstackRouletteBeigeCss();
+      document.head.appendChild(styleEl);
+      ensureStyleOrderChaser();
+    } catch (_) { }
+  }
+
+  function getSubstackRouletteLayoutCss() {
+    return [
+      '.post-ufi, .post-ufi > * { flex-wrap: wrap !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }',
+      '.post-ufi:not(.style-compressed) { gap: 8px !important; }'
+    ].join('\n');
+  }
+
+  function removeSubstackRouletteLayout() {
+    try {
+      var existing = document.getElementById(SUBSTACK_ROULETTE_LAYOUT_STYLE_ID);
+      if (existing) existing.remove();
+    } catch (_) { }
+    maybeStopStyleOrderChaser();
+  }
+
+  function applySubstackRouletteLayout() {
+    if (!document.head) return;
+    try {
+      var existing = document.getElementById(SUBSTACK_ROULETTE_LAYOUT_STYLE_ID);
+      if (existing) existing.remove();
+      var styleEl = document.createElement('style');
+      styleEl.id = SUBSTACK_ROULETTE_LAYOUT_STYLE_ID;
+      styleEl.textContent = getSubstackRouletteLayoutCss();
       document.head.appendChild(styleEl);
       ensureStyleOrderChaser();
     } catch (_) { }
@@ -1132,6 +1161,7 @@
     dimmingGeneration++;
     removeSubstackRouletteDimming();
     removeSubstackRouletteBeige();
+    removeSubstackRouletteLayout();
   }
 
   function applySubstackRouletteDimming() {
@@ -2361,7 +2391,8 @@
         document.getElementById('a-font-face-off-style-sans') ||
         document.getElementById('a-font-face-off-style-mono') ||
         document.getElementById(SUBSTACK_ROULETTE_BEIGE_STYLE_ID) ||
-        document.getElementById(SUBSTACK_ROULETTE_DIMMING_STYLE_ID)
+        document.getElementById(SUBSTACK_ROULETTE_DIMMING_STYLE_ID) ||
+        document.getElementById(SUBSTACK_ROULETTE_LAYOUT_STYLE_ID)
       ));
     } catch (_) {
       return false;
@@ -2391,7 +2422,8 @@
         document.getElementById('a-font-face-off-style-sans'),
         document.getElementById('a-font-face-off-style-mono'),
         document.getElementById(SUBSTACK_ROULETTE_BEIGE_STYLE_ID),
-        document.getElementById(SUBSTACK_ROULETTE_DIMMING_STYLE_ID)
+        document.getElementById(SUBSTACK_ROULETTE_DIMMING_STYLE_ID),
+        document.getElementById(SUBSTACK_ROULETTE_LAYOUT_STYLE_ID)
       ].filter(function (node) { return !!(node && node.tagName === 'STYLE' && node.parentNode === head); });
     } catch (_) { }
 
@@ -5418,6 +5450,7 @@
 
         if (getIsSubstack() && substackRouletteEnabled && substackRouletteLineChangeEnabled) {
           applySubstackRouletteBeige();
+          applySubstackRouletteLayout();
           return;
         }
 
@@ -5449,6 +5482,7 @@
             resolveCss2UrlsForEntry({ serif: serifConfig, sans: sansConfig }).then(function () {
               substackRouletteActive = true;
               syncSubstackRouletteBeige();
+              applySubstackRouletteLayout();
               // Apply via existing TMI path
               reapplyStoredFontsFromEntry({ serif: serifConfig, sans: sansConfig });
               scheduleSubstackRouletteDimming();
@@ -5716,6 +5750,7 @@
                 substackRouletteActive = false;
                 removeSubstackRouletteDimming();
                 applySubstackRouletteBeige();
+                applySubstackRouletteLayout();
                 return;
               }
               substackRouletteBeigeDisabledDomains = Array.isArray(data.affoSubstackRouletteBeigeDisabledDomains) ? data.affoSubstackRouletteBeigeDisabledDomains : [];
@@ -5737,6 +5772,7 @@
               }
               substackRouletteActive = true;
               syncSubstackRouletteBeige();
+              applySubstackRouletteLayout();
               reapplyStoredFontsFromEntry({ serif: serifConfig, sans: sansConfig });
               scheduleSubstackRouletteDimming();
             } catch (_) { }
