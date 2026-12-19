@@ -44,9 +44,7 @@
     const NON_TOUCH_TOOLBAR_BUTTON_COUNT = 3;
     const TOOLBAR_VERTICAL_PADDING_PX = 40;
     const SROULETTE_POOLS = AFFOSroulette.POOL_LIST;
-    const SROULETTE_BODY_TARGETS = AFFOSroulette.BODY_TARGET_LIST;
     const SROULETTE_TARGETS = AFFOSroulette.TARGET_LIST;
-    const SROULETTE_TMI_TARGETS = AFFOSroulette.TMI_TARGET_LIST;
     const touchToolbarEligible = /Mobile|Tablet|Android/i.test(navigator.userAgent) ||
                         'ontouchstart' in window ||
                         navigator.maxTouchPoints > 0;
@@ -1115,15 +1113,13 @@
             // Fetch favorites and domain lists
             const origin = location.hostname;
             const data = await browserAPI.storage.local.get([
-                'affoFavorites', 'affoFavoritesOrder', 'affoApplyMap',
+                'affoFavorites', 'affoFavoritesOrder',
                 'affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
                 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans',
                 'affoSyncBackend'
             ]);
             const favorites = data.affoFavorites || {};
             const order = data.affoFavoritesOrder || [];
-            const applyMap = data.affoApplyMap || {};
-            const domainData = globalThis.AFFOScopeUtils.getEntry(applyMap, location) || {};
 
             const domainLists = {
                 ffonly: data.affoFontFaceOnlyDomains || ['x.com'],
@@ -1141,10 +1137,6 @@
                     ...favorites[id]  // Spread config (fontName, fontSize, etc.)
                 }));
 
-            const srouletteData = domainData && domainData.sroulette;
-            const hasBodySroulette = hasSrouletteIntentForTargets(srouletteData, SROULETTE_BODY_TARGETS);
-            const hasTmiSroulette = hasSrouletteIntentForTargets(srouletteData, SROULETTE_TMI_TARGETS);
-            const hasBodyOnly = domainData && (domainData.body || hasBodySroulette) && !domainData.serif && !domainData.sans && !domainData.mono && !hasTmiSroulette;
             const sroulettePools = {};
             SROULETTE_POOLS.forEach(pool => {
                 sroulettePools[pool] = getValidSroulettePoolInfo(data, pool);
@@ -1153,7 +1145,6 @@
             populateQuickPickMenuInPage({
                 favorites: top5,
                 noFavorites: top5.length === 0,
-                showBodyModeMessage: hasBodyOnly,
                 origin,
                 domainLists,
                 sroulettePools,
@@ -1232,7 +1223,7 @@
     }
 
     // Populate menu with favorites (in page context)
-    function populateQuickPickMenuInPage({ favorites, noFavorites, showBodyModeMessage, origin, domainLists, sroulettePools, syncBackend }) {
+    function populateQuickPickMenuInPage({ favorites, noFavorites, origin, domainLists, sroulettePools, syncBackend }) {
         const browserAPI = typeof browser !== 'undefined' ? browser : chrome;
         createQuickPickMenuIfNeeded();
 
@@ -1386,87 +1377,80 @@
             if (btn) btn.style.setProperty('display', 'none', 'important');
         }
 
-        if (showBodyModeMessage) {
-            setQuickPickMessage(message, 'Domain has already been set in Body Mode. Use popup.');
-            return;
-        }
-
         let visibleSrouletteCount = 0;
-        if (!currentIsSubstack) {
-            SROULETTE_POOLS.forEach(pool => {
-                const poolInfo = sroulettePools && sroulettePools[pool];
-                if (!poolInfo || !poolInfo.available) return;
-                const btn = getQuickPickSrouletteButton(pool);
-                if (!btn) return;
+        SROULETTE_POOLS.forEach(pool => {
+            const poolInfo = sroulettePools && sroulettePools[pool];
+            if (!poolInfo || !poolInfo.available) return;
+            const btn = getQuickPickSrouletteButton(pool);
+            if (!btn) return;
 
-                visibleSrouletteCount += 1;
-                btn.disabled = false;
-                btn.style.setProperty('opacity', '1', 'important');
-                btn.innerHTML = '';
-                btn.style.setProperty('display', 'flex', 'important');
-                btn.style.setProperty('position', 'relative', 'important');
-                btn.style.setProperty('overflow', 'hidden', 'important');
+            visibleSrouletteCount += 1;
+            btn.disabled = false;
+            btn.style.setProperty('opacity', '1', 'important');
+            btn.innerHTML = '';
+            btn.style.setProperty('display', 'flex', 'important');
+            btn.style.setProperty('position', 'relative', 'important');
+            btn.style.setProperty('overflow', 'hidden', 'important');
 
-                [33.333, 66.666].forEach(left => {
-                    const divider = document.createElement('div');
-                    divider.style.cssText = `position: absolute !important; left: ${left}% !important; top: 0 !important; bottom: 0 !important; width: 0 !important; pointer-events: none !important; border-right: 1px dashed #dee2e6 !important; margin: 0 !important; padding: 0 !important;`;
-                    btn.appendChild(divider);
-                });
-
-                const contentWrapper = document.createElement('div');
-                contentWrapper.style.cssText = 'flex: 1 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; padding: 4px 16px !important; pointer-events: none !important; gap: 2px !important;';
-
-                const nameEl = document.createElement('div');
-                nameEl.style.cssText = 'font-weight: 600 !important; font-family: inherit !important; color: #495057 !important; font-size: inherit !important; line-height: 1.4 !important; letter-spacing: normal !important; text-transform: none !important;';
-                nameEl.textContent = getSrouletteLabel(pool);
-
-                const previewEl = document.createElement('div');
-                previewEl.style.cssText = 'font-size: 11px !important; font-family: inherit !important; color: #6c757d !important; line-height: 1.2 !important; letter-spacing: normal !important; text-transform: none !important;';
-                previewEl.textContent = `${poolInfo.count} font${poolInfo.count === 1 ? '' : 's'}`;
-
-                contentWrapper.appendChild(nameEl);
-                contentWrapper.appendChild(previewEl);
-                btn.appendChild(contentWrapper);
-
-                btn.onclick = (event) => {
-                    const buttonRect = btn.getBoundingClientRect();
-                    const clickX = event.clientX - buttonRect.left;
-                    const relativeX = clickX / buttonRect.width;
-                    const position = relativeX < 1 / 3 ? 'serif' : relativeX < 2 / 3 ? 'line' : 'sans';
-                    const label = getSrouletteLabel(pool);
-
-                    setQuickPickButtonsDisabled(true);
-                    setQuickPickMessage(message, position === 'line'
-                        ? `Adding ${label} as a Line Change substitution...`
-                        : `Applying ${label} to ${position}...`);
-
-                    sendRuntimeMessageWithRetry({
-                        type: position === 'line' ? 'quickApplyLineChangeFavorite' : 'quickApplySroulette',
-                        origin: currentOrigin,
-                        pool,
-                        position,
-                        fontConfig: null
-                    }).then(response => {
-                        if (response && response.success) {
-                            showQuickPickSuccessThenClose(message, position === 'line'
-                                ? `Added ${response.source} → ${label} in Line Change.`
-                                : `Applied ${label} to ${position}.`);
-                        } else {
-                            console.error('[Left Toolbar] Sroulette application failed:', response?.error);
-                            setQuickPickMessage(message, response?.error || 'Failed to apply Sroulette. Try again.', { color: QUICK_PICK_ERROR_COLOR });
-                            setQuickPickButtonsDisabled(false);
-                        }
-                    }).catch(err => {
-                        console.error('[Left Toolbar] Error applying Sroulette:', err);
-                        setQuickPickMessage(message, 'Error applying Sroulette.', { color: QUICK_PICK_ERROR_COLOR });
-                        setQuickPickButtonsDisabled(false);
-                    });
-                };
-
-                btn.title = 'Click left third for Serif, middle third for Line Change, right third for Sans';
-                btn.style.setProperty('cursor', 'pointer', 'important');
+            [33.333, 66.666].forEach(left => {
+                const divider = document.createElement('div');
+                divider.style.cssText = `position: absolute !important; left: ${left}% !important; top: 0 !important; bottom: 0 !important; width: 0 !important; pointer-events: none !important; border-right: 1px dashed #dee2e6 !important; margin: 0 !important; padding: 0 !important;`;
+                btn.appendChild(divider);
             });
-        }
+
+            const contentWrapper = document.createElement('div');
+            contentWrapper.style.cssText = 'flex: 1 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; padding: 4px 16px !important; pointer-events: none !important; gap: 2px !important;';
+
+            const nameEl = document.createElement('div');
+            nameEl.style.cssText = 'font-weight: 600 !important; font-family: inherit !important; color: #495057 !important; font-size: inherit !important; line-height: 1.4 !important; letter-spacing: normal !important; text-transform: none !important;';
+            nameEl.textContent = getSrouletteLabel(pool);
+
+            const previewEl = document.createElement('div');
+            previewEl.style.cssText = 'font-size: 11px !important; font-family: inherit !important; color: #6c757d !important; line-height: 1.2 !important; letter-spacing: normal !important; text-transform: none !important;';
+            previewEl.textContent = `${poolInfo.count} font${poolInfo.count === 1 ? '' : 's'}`;
+
+            contentWrapper.appendChild(nameEl);
+            contentWrapper.appendChild(previewEl);
+            btn.appendChild(contentWrapper);
+
+            btn.onclick = (event) => {
+                const buttonRect = btn.getBoundingClientRect();
+                const clickX = event.clientX - buttonRect.left;
+                const relativeX = clickX / buttonRect.width;
+                const position = relativeX < 1 / 3 ? 'serif' : relativeX < 2 / 3 ? 'line' : 'sans';
+                const label = getSrouletteLabel(pool);
+
+                setQuickPickButtonsDisabled(true);
+                setQuickPickMessage(message, position === 'line'
+                    ? `Adding ${label} as a Line Change substitution...`
+                    : `Applying ${label} to ${position}...`);
+
+                sendRuntimeMessageWithRetry({
+                    type: position === 'line' ? 'quickApplyLineChangeFavorite' : 'quickApplySroulette',
+                    origin: currentOrigin,
+                    pool,
+                    position,
+                    fontConfig: null
+                }).then(response => {
+                    if (response && response.success) {
+                        showQuickPickSuccessThenClose(message, position === 'line'
+                            ? `Added ${response.source} → ${label} in Line Change.`
+                            : `Applied ${label} to ${position}.`);
+                    } else {
+                        console.error('[Left Toolbar] Sroulette application failed:', response?.error);
+                        setQuickPickMessage(message, response?.error || 'Failed to apply Sroulette. Try again.', { color: QUICK_PICK_ERROR_COLOR });
+                        setQuickPickButtonsDisabled(false);
+                    }
+                }).catch(err => {
+                    console.error('[Left Toolbar] Error applying Sroulette:', err);
+                    setQuickPickMessage(message, 'Error applying Sroulette.', { color: QUICK_PICK_ERROR_COLOR });
+                    setQuickPickButtonsDisabled(false);
+                });
+            };
+
+            btn.title = 'Click left third for Serif, middle third for Line Change, right third for Sans';
+            btn.style.setProperty('cursor', 'pointer', 'important');
+        });
 
         if (noFavorites && visibleSrouletteCount === 0) {
             setQuickPickMessage(message, 'No favorites saved. Add favorites in the popup.');

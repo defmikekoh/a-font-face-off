@@ -413,32 +413,15 @@ function create(popup) {
         return position === 'body' || position === 'serif' || position === 'sans' || position === 'mono';
     }
 
-    function canOfferSrouletteFavoriteForPage(position, isSubstack) {
-        // Native Substack Roulette covers serif/sans; mono must be selected explicitly.
-        return positionSupportsSrouletteFavorite(position) && (!isSubstack || position === 'mono');
-    }
-
-    async function isActivePageSubstackForFavorites(origin) {
-        if (!origin) return false;
-        if (String(origin).endsWith('.substack.com')) return true;
-        try {
-            if (typeof popup.getTargetTabForPopup !== 'function' || typeof AFFOMessaging === 'undefined') return false;
-            const tab = await popup.getTargetTabForPopup();
-            if (!tab || tab.id == null) return false;
-            const response = await AFFOMessaging.sendTabMessage(browser, tab.id, { type: 'affoGetPageInfo' }, {
-                ignoreNoReceiver: true
-            });
-            return !!(response && response.isSubstack);
-        } catch (_) {
-            return false;
-        }
+    function canOfferSrouletteFavoriteForPage(position) {
+        return positionSupportsSrouletteFavorite(position);
     }
 
     async function loadSrouletteFavoritesForPopup(position) {
         if (!positionSupportsSrouletteFavorite(position)) return [];
 
         const origin = typeof popup.getActiveOrigin === 'function' ? await popup.getActiveOrigin() : null;
-        if (!origin || !canOfferSrouletteFavoriteForPage(position, await isActivePageSubstackForFavorites(origin))) return [];
+        if (!origin || !canOfferSrouletteFavoriteForPage(position)) return [];
 
         const data = await browser.storage.local.get([
             'affoSubstackRoulette',

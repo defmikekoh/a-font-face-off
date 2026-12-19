@@ -97,7 +97,7 @@ test('Sroulette pseudo-favorites are selectable for the mono TMI panel', () => {
     assert.equal(positionSupportsSrouletteFavorite('mono'), true);
     assert.equal(positionSupportsSrouletteFavorite('top'), false);
     assert.equal(canOfferSrouletteFavoriteForPage('mono', true), true);
-    assert.equal(canOfferSrouletteFavoriteForPage('serif', true), false);
+    assert.equal(canOfferSrouletteFavoriteForPage('serif', true), true);
     assert.equal(canOfferSrouletteFavoriteForPage('serif', false), true);
 });
 

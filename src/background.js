@@ -3740,6 +3740,13 @@ async function handleAffoRuntimeMessage(msg, sender) {
       }
     }
 
+    // Quick Pick targets a TMI panel when switching away from Body Contact.
+    function clearQuickPickBodyMode(entry, position) {
+      if (!globalThis.AFFOSroulette.TMI_TARGET_LIST.includes(position)) return;
+      delete entry.body;
+      clearSrouletteIntentForTarget(entry, 'body');
+    }
+
     // Handle quick-apply favorite from toolbar
     if (msg.type === 'quickApplyFavorite') {
       try {
@@ -3774,6 +3781,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
           return { success: false, error: 'Switch modes in the popup to clear Line Change substitutions.' };
         }
         if (!applyMap[origin]) applyMap[origin] = {};
+        clearQuickPickBodyMode(applyMap[origin], position);
         applyMap[origin][position] = payload;
         clearSrouletteIntentForTarget(applyMap[origin], position);
 
@@ -3874,6 +3882,7 @@ async function handleAffoRuntimeMessage(msg, sender) {
         }
         if (!applyMap[origin]) applyMap[origin] = {};
 
+        clearQuickPickBodyMode(applyMap[origin], position);
         if (!setSrouletteIntentForTarget(applyMap[origin], position, pool)) {
           return { success: false, error: 'Invalid Sroulette target' };
         }
