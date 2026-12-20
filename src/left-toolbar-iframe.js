@@ -240,27 +240,27 @@
                 isLongPress = false;
             });
             
-            // Handle longpress if callback provided
-            if (longPressCallback) {
-                button.addEventListener('mousedown', function(_e) {
-                    isLongPress = false;
-                    clearPressTimer();
-                    pressTimer = setTimeout(() => {
-                        pressTimer = null;
-                        isLongPress = true;
-                        runButtonAction(longPressCallback);
-                    }, 500); // 500ms for longpress
-                });
-
-                button.addEventListener('mouseup', function(_e) {
-                    clearPressTimer();
-                });
-
-                button.addEventListener('mouseleave', function(_e) {
-                    clearPressTimer();
-                    isLongPress = false;
-                });
+            // A hold consumes the tap even on Hide and Close, which have no hold action.
+            function startPressTimer() {
+                clearPressTimer();
+                pressTimer = setTimeout(() => {
+                    pressTimer = null;
+                    isLongPress = true;
+                    if (longPressCallback) runButtonAction(longPressCallback);
+                }, 500);
             }
+
+            button.addEventListener('mousedown', function() {
+                isLongPress = false;
+                startPressTimer();
+            });
+
+            button.addEventListener('mouseup', clearPressTimer);
+
+            button.addEventListener('mouseleave', function() {
+                clearPressTimer();
+                isLongPress = false;
+            });
 
             // Handle short taps on touch directly and swallow the synthetic click.
             button.addEventListener('touchstart', function(e) {
@@ -274,13 +274,7 @@
                     const touch = e.touches[0];
                     start = { x: touch.clientX, y: touch.clientY };
                 }
-                if (longPressCallback) {
-                    pressTimer = setTimeout(() => {
-                        pressTimer = null;
-                        isLongPress = true;
-                        runButtonAction(longPressCallback);
-                    }, 500);
-                }
+                startPressTimer();
             }, { passive: true });
 
             button.addEventListener('touchend', function(e) {

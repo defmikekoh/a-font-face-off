@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const { Event, EventTarget } = globalThis;
 const fs = require('node:fs');
 
-function toolbar() {
+function toolbar(id = 'faceoff-button') {
     const buttons = new Map();
     const actions = [];
     const timers = new Set();
@@ -28,10 +28,10 @@ function toolbar() {
         clearTimeout: fn => timers.delete(fn)
     });
     document.dispatchEvent(new Event('DOMContentLoaded'));
-    const mask = document.getElementById('faceoff-button');
+    const button = document.getElementById(id);
     function touch(type, x = 0, y = 0) {
         const point = { clientX: x, clientY: y };
-        mask.dispatchEvent(Object.assign(new Event('touch' + type), {
+        button.dispatchEvent(Object.assign(new Event('touch' + type), {
             touches: ['start', 'move'].includes(type) ? [point] : [], changedTouches: [point]
         }));
     }
@@ -41,7 +41,7 @@ function toolbar() {
             fn();
         }
     }
-    return { actions, touch, hold };
+    return { actions, touch, hold, button };
 }
 
 test('mask tap, hold and slow swipe each perform one action', () => {
@@ -75,3 +75,30 @@ test('mask ignores short drags, vertical scrolling, reversed swipes and cancella
     hold();
     assert.deepEqual(actions, []);
 });
+
+for (const [id, action] of [['hide-toolbar-button', 'hideToolbar'], ['close-tab-button', 'closeTab']]) {
+    test(id + ' ignores holds and accepts subsequent taps and clicks', () => {
+        const { actions, touch, hold, button } = toolbar(id);
+        touch('start');
+        hold();
+        touch('end');
+        button.dispatchEvent(new Event('click'));
+        assert.deepEqual(actions, []);
+
+        touch('start');
+        touch('end');
+        button.dispatchEvent(new Event('click'));
+        assert.deepEqual(actions, [action]);
+
+        button.dispatchEvent(new Event('mousedown'));
+        hold();
+        button.dispatchEvent(new Event('mouseup'));
+        button.dispatchEvent(new Event('click'));
+        assert.deepEqual(actions, [action]);
+
+        button.dispatchEvent(new Event('mousedown'));
+        button.dispatchEvent(new Event('mouseup'));
+        button.dispatchEvent(new Event('click'));
+        assert.deepEqual(actions, [action, action]);
+    });
+}

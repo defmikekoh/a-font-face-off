@@ -101,3 +101,19 @@ test('LC keeps inline ownership for domain policy, blocked sheets, important pro
         assert.equal(styles.update(entries), false);
     }
 });
+
+test('LC edits distinct skipped prefixes and line boxes without changing ordinary stacks', () => {
+    const { styles, entries, rules, element } = fixture();
+    const stack = { tokens: ['"Emoji, One"', 'Arial', 'serif'], index: 1 };
+    const variant = styles.forStack('arial', stack);
+    assert.equal(styles.forStack('arial', stack), variant);
+    const other = styles.forStack('arial', { tokens: ['Flags', 'Arial'], index: 1 });
+    for (const target of [variant, other, styles.targets.get('arial')]) {
+        styles.paint(element(), { target, props: target.props });
+        styles.paint(element(), { target, props: target.box, box: true });
+    }
+    assert.equal(variant.props['font-family'], '"Emoji, One", Charis, serif');
+    assert.ok(styles.update([{ source: 'Arial', target: { fontName: 'Tahoma' } }, entries[1]]));
+    assert.deepEqual(rules.map(rule => rule.values.get('font-family')),
+        ['"Emoji, One", Tahoma, serif', 'Flags, Tahoma', 'Tahoma'].flatMap(value => [value, value]));
+});

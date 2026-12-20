@@ -31,6 +31,33 @@ globalThis.AFFOLineStyles = (() => {
                 index, config: target, ...declarations(target, runtime)
             });
         }
+        // A single source may appear with different emoji prefixes and tails.
+        // Share a declaration per distinct stack and update it with its source.
+        function withStack(base, stack) {
+            const tokens = stack.tokens.slice();
+            tokens[stack.index] = base.props['font-family'];
+            const family = tokens.join(', ');
+            return {
+                props: { ...base.props, 'font-family': family },
+                box: { ...base.box, 'font-family': family }
+            };
+        }
+
+        function forStack(key, stack) {
+            const base = targets.get(key);
+            if (!base || !stack.index) return base;
+            const id = stack.tokens.join(', ');
+            const variants = base.variants ??= new Map();
+            if (!variants.has(id)) {
+                variants.set(id, {
+                    base, stack, index: base.index + '-' + variants.size,
+                    get config() { return base.config; },
+                    ...withStack(base, stack)
+                });
+            }
+            return variants.get(id);
+        }
+
         const guards = new Map();
         const declarationsByToken = new Map();
         let node;
@@ -116,12 +143,20 @@ globalThis.AFFOLineStyles = (() => {
             for (const [entry, values] of edits) {
                 if (Object.keys(entry.props).every(key => entry.props[key] === values.props[key])) continue;
                 Object.assign(entry, values);
-                for (const [token, props] of [['r' + entry.index, entry.props], ['b' + entry.index, entry.box]]) {
-                    const style = declarationsByToken.get(token);
-                    if (style) setValues(style, props);
-                }
+                updateRules(entry);
+                entry.variants?.forEach(variant => {
+                    Object.assign(variant, withStack(entry, variant.stack));
+                    updateRules(variant);
+                });
             }
             return true;
+        }
+
+        function updateRules(entry) {
+            for (const [token, props] of [['r' + entry.index, entry.props], ['b' + entry.index, entry.box]]) {
+                const style = declarationsByToken.get(token);
+                if (style) setValues(style, props);
+            }
         }
 
         function clear(owners) {
@@ -134,7 +169,7 @@ globalThis.AFFOLineStyles = (() => {
             }
             node?.remove();
         }
-        return { targets, paint, update, clear };
+        return { targets, forStack, paint, update, clear };
     }
 
     return { create, marker };

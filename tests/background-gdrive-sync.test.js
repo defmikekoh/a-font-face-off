@@ -1810,6 +1810,7 @@ describe('WebDAV sync conflict recovery and concurrent local edits', () => {
         ['affoCustomFontsCss', 'custom-fonts.css', 'old css', 'remote css', 'edited css'],
         ['affoKnownSerif', 'known-serif.json', ['Old'], ['Remote'], ['Edited']],
         ['affoKnownSans', 'known-sans.json', ['Old'], ['Remote'], ['Edited']],
+        ['affoDetectionSkipFonts', 'detection-skip-fonts.json', ['Old'], ['Remote'], ['Edited']],
         ['affoPreservedFonts', 'preserved-fonts.json', ['Old'], ['Remote'], ['Edited']],
         ['affoCustomFontAxes', 'custom-font-axes.json', { Old: [] }, { Remote: [] }, { Edited: [] }],
     ]) {

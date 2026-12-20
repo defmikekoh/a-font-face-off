@@ -132,7 +132,7 @@
   {
     "title": "X — NASA",
     "url": "https://x.com/NASA",
-    "note": "Recycled timeline posts and XEmojiOverridesFirefox complicate classification. Scroll after Apply and check newly loaded text."
+    "note": "Line Change should list TwitterChirp behind XEmojiOverridesFirefox or XEmojiOverrides. Apply a replacement and check that newly loaded posts keep their emoji prefix when scrolling."
   },
   {
     "title": "X — NHK News",

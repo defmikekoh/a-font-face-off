@@ -6,7 +6,7 @@
     const keys = [
         ...toolbarKeys,
         'affoCurrentMode', 'affoLocalFonts',
-        'affoApplyAfterParsingDomains', 'affoIgnoreCommentsDomains', 'affoPreservedFonts'
+        'affoApplyAfterParsingDomains', 'affoIgnoreCommentsDomains', 'affoPreservedFonts', 'affoDetectionSkipFonts'
     ];
     const fontKeys = [
         'affoFontFaceOnlyDomains', 'affoInlineApplyDomains',

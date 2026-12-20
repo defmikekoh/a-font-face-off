@@ -36,6 +36,7 @@
     const scrollQuietMs = 150;
     let lastScroll = -Infinity;
     let resumeTimer;
+    const detection = globalThis.AFFOFontDetection;
     let preservedFonts = new Set();
     let ignoreCommentsDomains = [];
     const isChatGpt = AFFOSiteDetection.isChatGptHost(location.hostname);
@@ -88,6 +89,7 @@
     // A link can finish loading after the mutation that inserted it.
     document.addEventListener('load', event => {
         if (event.target.matches?.('link[rel~="stylesheet"]')) {
+            detection.invalidate();
             invalidateList();
             if (rules.length || highlightFamily) schedule();
         }
@@ -576,12 +578,6 @@
         return { ...sourceSummary, highlightFamily, rules, scope, ruleSource };
     }
 
-    function firstFamily(family) {
-        const first = family.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^,]+))/);
-        if (!first) return '';
-        return (first[1] || first[2] || first[3]).trim().replace(/\\(["'\\])/g, '$1');
-    }
-
     function summarize(coverage) {
         const ranked = [...coverage.values()]
             .sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name));
@@ -621,6 +617,7 @@
     }
 
     async function listUnstyled(retry = true) {
+        detection.invalidate();
         const revision = idleRevision;
         idleObserver.observe(document, { subtree: true, attributes: true, childList: true, characterData: true });
         const coverage = new Map();
@@ -650,7 +647,7 @@
                         if (visibleTextOwner(el, css)) {
                             const stack = css.fontFamily;
                             if (!stacks.has(stack)) {
-                                const name = firstFamily(stack);
+                                const { name } = detection.resolve(stack);
                                 const key = normalize(name);
                                 if (name && !coverage.has(key)) coverage.set(key, { name, characters: 0 });
                                 stacks.set(stack, coverage.get(key));
@@ -815,15 +812,19 @@
         chatGptScanRoots = [];
         if ((active || list) && document.body) {
             if (!styles && runtime && resolvedRules.length) styles = globalThis.AFFOLineStyles.create(resolvedRules, runtime);
+            if (!roots) detection.invalidate();
             const stacks = new Map();
             function matchFamily(family) {
                 if (stacks.has(family)) return stacks.get(family);
-                const name = firstFamily(family);
-                if (!name) return null;
+                const stack = detection.resolve(family);
+                const { name } = stack;
+                if (!name) {
+                    stacks.set(family, null);
+                    return null;
+                }
                 const key = normalize(name);
-                const stack = family.split(',').map(part => part.trim().replace(/["']/g, '').toLowerCase());
-                const preserved = stack.some(part => preservedFonts.has(part));
-                const target = preserved ? undefined : styles?.targets.get(key);
+                const preserved = stack.keys.some(part => preservedFonts.has(part));
+                const target = preserved ? undefined : styles?.forStack(key, stack);
                 const match = { name, key, preserved, target };
                 stacks.set(family, match);
                 return match;
@@ -939,7 +940,7 @@
                     original.applied = el.style.getPropertyValue(prop);
                     if (prop === 'font-size' && change.baseSize != null) {
                         original.baseSize = change.baseSize;
-                        original.target = change.target;
+                        original.target = change.target.base || change.target;
                     }
                     originals.set(prop, original);
                 }
@@ -1089,6 +1090,7 @@
         clearHighlight,
         connect(helpers, settings) {
             runtime = helpers;
+            detection.setIgnored(settings.affoDetectionSkipFonts);
             preservedFonts = new Set((settings.affoPreservedFonts || []).map(value => String(value || '').toLowerCase().trim()));
             ignoreCommentsDomains = settings.affoIgnoreCommentsDomains || [];
         },
@@ -1109,6 +1111,11 @@
     });
     browser.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
+        if (changes.affoDetectionSkipFonts) {
+            detection.setIgnored(changes.affoDetectionSkipFonts.newValue);
+            invalidateList();
+            if (rules.length || highlightFamily) schedule();
+        }
         if (changes.affoPreservedFonts) {
             preservedFonts = new Set((changes.affoPreservedFonts.newValue || []).map(value => String(value || '').toLowerCase().trim()));
             schedule();

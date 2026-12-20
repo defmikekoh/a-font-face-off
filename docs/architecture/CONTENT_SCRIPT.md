@@ -223,7 +223,7 @@ resets early scrolling. The guard skips only `(0, -0)` while scrolled down on
 the initial path. It expires at load or after 10 seconds, whichever comes first.
 
 With no active Line Change rules, highlights or painted elements, source
-listing counts visible text by first family and yields between batches.
+listing counts visible text by first eligible family and yields between batches.
 Concurrent requests share a scan. Only the sorted names and preferred family
 remain for up to 15 seconds. DOM mutations, stylesheet loads, resizing and
 settings changes invalidate the result. A change during a scan allows one
@@ -235,10 +235,23 @@ Pool intents are sampled from the corresponding favorite pool at runtime and are
 not replaced with the sampled config in storage.
 
 `content-line-change.js` groups visible, nonblank text nodes by their immediate
-owner and reads each owner's first computed font family. For example, selecting
+owner and reads each owner's first eligible computed font family. For example, selecting
 Arial matches `Arial, sans-serif` and skips `Georgia, Arial, serif`. Each scan
 restores previous Line Change styles before measuring, so replacing Arial with
 Georgia does not make that text eligible for a Georgia rule.
+
+`font-detection.js` indexes declared faces from `document.fonts`, including
+unloaded subsets. It skips a leading family only if every range on every face
+falls within recognized emoji or private-use blocks, or the family is in
+`affoDetectionSkipFonts`. Unknown coverage remains eligible. An entirely skipped
+stack has no Line Change source. WhatFont retains the full stack for display
+and canvas comparison and starts candidate selection at the first eligible
+family. When none qualify it displays the original first family.
+
+For `XEmojiOverrides, TwitterChirp, Arial`, a TwitterChirp → Lora rule produces
+`XEmojiOverrides, Lora, Arial`. Only stacks with a skipped prefix retain the
+original tail. CSS rules for each stack variant share the source's edits.
+A preserved family anywhere in the stack still blocks replacement.
 
 The scan visits each visible text owner once and counts additional text runs
 as it encounters them. It caches subtree exclusions separately from owner-only

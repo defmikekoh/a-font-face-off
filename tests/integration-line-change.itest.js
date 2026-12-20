@@ -599,3 +599,25 @@ test('LC scale edits use each original size and preserve independent rules, guar
         await teardown(driver, profileDir);
     }
 });
+
+test('Line Change skips flag and emoji overrides and preserves them in inline replacements', async () => {
+    const { driver, profileDir } = await setup();
+    const popup = script => popupExec(driver, script);
+    const family = () => driver.executeScript("return getComputedStyle(document.querySelector('#sample')).fontFamily");
+    try {
+        await driver.executeScript(`
+            document.fonts.add(new FontFace('XEmojiOverridesFirefox', 'local(Arial)', {unicodeRange:'U+1F52B, U+1F1E6-1F1FF'}));
+            document.body.innerHTML = '<p id="sample" style="font-family:XEmojiOverridesFirefox,TwitterChirp,serif!important">NASA</p>';
+        `);
+        await openPopup(driver);
+        await driver.wait(() => popup("return !!document.querySelector('#line-source button') && !document.querySelector('#line-apply').disabled"), 15000);
+        assert.deepEqual(await popup("return Array.from(document.querySelectorAll('#line-source button'), b => b.textContent)"), ['TwitterChirp']);
+        await popup("return AFFOLineChangePopup.selectFont({fontName:'Arial',fontSource:'local'})");
+        await popup("document.querySelector('#line-apply').click()");
+        await driver.wait(async () => (await family()).replace(/\s/g, '') === 'XEmojiOverridesFirefox,Arial,serif', 10000);
+        await popup("return browser.storage.local.set({affoDetectionSkipFonts:['twitterchirp']})");
+        await driver.wait(async () => (await family()).includes('TwitterChirp'), 10000);
+    } finally {
+        await teardown(driver, profileDir);
+    }
+});

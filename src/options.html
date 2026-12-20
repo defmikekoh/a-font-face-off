@@ -890,6 +890,17 @@
     </div>
 
     <div class="section">
+      <label class="section-title" for="detection-skip-fonts">Skip During Font Detection</label>
+      <textarea id="detection-skip-fonts" placeholder="One family per line, case-insensitive. Empty by default."></textarea>
+      <div class="row">
+        <button id="reset-detection-skip">Reset to Default</button>
+        <button id="save-detection-skip">Save Skip List</button>
+        <span id="status-detection-skip" class="status" role="status"></span>
+      </div>
+      <div class="hint">Line Change and WhatFont look past these leading families when identifying text. Line Change keeps them ahead of the replacement font. Families limited to recognized emoji or private-use ranges are skipped automatically.</div>
+    </div>
+
+    <div class="section">
       <div class="section-title">Path-specific Font Settings</div>
       <label for="font-path-scopes">Domains with separate directory settings</label>
       <textarea id="font-path-scopes" placeholder="foodomain.com/wiki/&#10;foodomain.com/jira/"></textarea>
@@ -1069,6 +1080,7 @@
   <script src="page-font-utils.js"></script>
   <script src="options.js"></script>
   <script src="jquery.js"></script>
+  <script src="font-detection.js"></script>
   <script src="whatfont_core.js"></script>
   <script src="sroulette-utils.js"></script>
   <script src="left-toolbar.js"></script>

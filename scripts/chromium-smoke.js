@@ -88,6 +88,11 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
         record('MV3 installation and content script', { tabId });
 
         await page.evaluate(`document.body.insertAdjacentHTML('beforeend', '<p id="affo-test-a" style="font-family:Arial,sans-serif">First</p><p id="affo-test-g" style="font-family:Georgia,Arial,serif">Second</p>')`);
+        if (desktop) {
+            await page.evaluate(`document.fonts.add(new FontFace('EmojiOnly', 'local(Arial)', {unicodeRange:'U+1F52B,U+1F1EE,U+1F1F7'}));
+                document.body.insertAdjacentHTML('beforeend', '<p id="affo-emoji" style="font-family:EmojiOnly,ManualOverride,Arial,serif">Text</p>')`);
+            await popup.evaluate("browser.storage.local.set({affoDetectionSkipFonts:['manualoverride']})");
+        }
         await popup.evaluate("switchMode('line-change', true)");
         const sourceOption = family => `Array.from(document.querySelectorAll('#line-source button[role="option"]:not(:disabled)')).find(button => button.textContent === ${JSON.stringify(family)})`;
         const sourceReady = family => until(() => popup.evaluate(`!!(${sourceOption(family)})`), `Line Change source ${family}`);
@@ -109,10 +114,17 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
             const marked = () => page.evaluate("Array.from(CSS.highlights.get('affo-line-change') || [], r => r.startContainer.parentElement.id)");
             await until(async () => (await marked()).includes('affo-test-a'), 'original Arial highlighted');
             assert.ok(!(await marked()).includes('affo-test-g'));
+            assert.ok((await marked()).includes('affo-emoji'));
             await sourceReady('Arial');
             await popup.evaluate("AFFOLineChangePopup.selectFont({fontName:'Georgia', fontSource:'local', fontSize:27,letterSpacing:0}).then(()=>document.querySelector('#line-apply').click())");
             await until(() => page.evaluate("getComputedStyle(document.querySelector('#affo-test-a')).fontFamily === 'Georgia'"), 'Arial substitution');
             assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#affo-test-a')).fontSize"), '27px');
+            const emojiStack = () => page.evaluate("getComputedStyle(document.querySelector('#affo-emoji')).fontFamily");
+            assert.equal(await emojiStack(), 'EmojiOnly, ManualOverride, Georgia, serif');
+            await popup.evaluate("browser.storage.local.set({affoDetectionSkipFonts:[]})");
+            await page.send('Page.bringToFront');
+            await until(async () => await emojiStack() === 'EmojiOnly, ManualOverride, Arial, serif', 'skip list reset');
+            await page.evaluate("document.querySelector('#affo-emoji').remove()");
             await ruleCount(1);
             // The observer schedules its work with requestAnimationFrame.
             await page.send('Page.bringToFront');
@@ -245,10 +257,33 @@ async function runChromiumSmoke({endpoint, extensionId, output, desktop = false,
             assert.deepEqual(family.metadata.ranges.opsz, [9, 100]);
             record('Custom WOFF2 scan and saved axes in the MV3 service worker');
         }
+        if (desktop) {
+            // Replay X's stack without relying on X access or remote font downloads.
+            await page.evaluate(`(async () => {
+                const chirp = new FontFace('TwitterChirp', 'local(Arial), local(\"Liberation Sans\")', {unicodeRange:'U+0-FF'});
+                document.fonts.add(chirp);
+                await chirp.load();
+                document.fonts.add(new FontFace('XEmojiOverrides', 'local(Arial)', {unicodeRange:'U+1F52B,U+1F1EE,U+1F1F7'}));
+                const sample = document.createElement('p');
+                sample.id = 'affo-x-stack';
+                sample.textContent = 'NASA';
+                sample.className = 'no-affo';
+                sample.style.fontFamily = 'XEmojiOverrides, TwitterChirp, -apple-system, "system-ui", "Segoe UI", Roboto, "Geeza Pro", "Arial Hebrew", Helvetica, Arial, "Apple Color Emoji", "Noto Color Emoji", XEmojiFlags, "Segoe UI Emoji", "Twemoji Mozilla", sans-serif';
+                document.body.append(sample);
+            })()`);
+        }
         const whatfont = await worker.evaluate(`handleAffoRuntimeMessage({type:'affoEnsureWhatFontScripts'},{tab:{id:${tabId}},frameId:0})`);
         assert.equal(whatfont.success, true);
         assert.equal(await page.evaluate(`!!document.getElementById('__whatfont_shadow_host')?.shadowRoot?.querySelector('.__whatfont_control')`), true);
         record('WhatFont activation', whatfont);
+        if (desktop) {
+            const tooltip = await page.evaluate(`(() => {
+                document.getElementById('affo-x-stack').dispatchEvent(new MouseEvent('mousemove', {bubbles:true}));
+                return document.getElementById('__whatfont_shadow_host').shadowRoot.querySelector('.__whatfont_tip').textContent;
+            })()`);
+            assert.equal(tooltip, 'TwitterChirp');
+            record('WhatFont identifies TwitterChirp behind XEmojiOverrides');
+        }
 
         const origins = await popup.evaluate(`(async()=>{
             const details={target:{tabId:${tabId}},css:'p { color: rgb(12, 34, 56) !important; }',origin:'USER'};

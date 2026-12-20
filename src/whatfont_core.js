@@ -165,7 +165,10 @@ function _whatFont() {
         detect: function() {
             this.detectBasicCSS();
 
-            this.stack = this.fonts.split(/,\s*/);
+            var resolved = globalThis.AFFOFontDetection.resolve(this.fonts);
+            this.stack = resolved.tokens;
+            this.textStart = resolved.index;
+            this.detectionRevision = globalThis.AFFOFontDetection.revision;
 
             this.testCanvas = new TestCanvas(this);
             this.current = this.getCurrentFont();
@@ -286,7 +289,9 @@ function _whatFont() {
             var stack = this.stack.slice(0),
                 f, typeInfoSerif, typeInfoSansSerif, canvasSerif, canvasSansSerif, typeInfoDefault, canvasDefault;
 
-            for (f = 0; f < this.stack.length; f++) {
+            // Keep the full stack for display and the reference canvas.
+            if (this.textStart < 0) return stack[0];
+            for (f = this.textStart; f < this.stack.length; f++) {
                 typeInfoSerif = $.extend({}, this, {
                     fonts: stack[f] + ' ,serif',
                     stack: [stack[f], 'serif']
@@ -317,7 +322,7 @@ function _whatFont() {
             // 2. We can't find the font due to subsetting
             // (eg H&FJ webfont). In this case, we compare the
             // default font to the original result, if it doesn't
-            // match, we blindly guess it is the first font in
+            // match, we guess the first eligible font in
             // the font stack is being used.
             //
             if (defaultFont) {
@@ -334,7 +339,7 @@ function _whatFont() {
                 }
             }
 
-            return stack[0]; // Can't detected, guess
+            return stack[this.textStart];
         },
 
         saveDesignToServer: function(cb) {
@@ -588,7 +593,8 @@ function _whatFont() {
 
             this.updatePosition(event.pageY, event.pageX);
 
-            if (this.element === newElement) {
+            var revision = globalThis.AFFOFontDetection.revision;
+            if (this.element === newElement && this.typeInfo.detectionRevision === revision) {
                 return;
             }
 
@@ -600,7 +606,10 @@ function _whatFont() {
             this.element = newElement;
             this.element.data('wfCacheId', cacheId);
 
-            typeInfoCache[cacheId] = this.typeInfo = typeInfoCache[cacheId] || new TypeInfo(newElement);
+            if (typeInfoCache[cacheId]?.detectionRevision !== revision) {
+                typeInfoCache[cacheId] = new TypeInfo(newElement);
+            }
+            this.typeInfo = typeInfoCache[cacheId];
 
             this.updateText(this.typeInfo.current);
         },
@@ -726,7 +735,7 @@ function _whatFont() {
 
         fontFam: function(typeInfo, newPanel) {
             // Font Family section
-            var fontStack = typeInfo.fonts.replace(/;/, '').split(/,\s*/),
+            var fontStack = typeInfo.stack.slice(),
                 fontInUse = typeInfo.current,
                 fontInUseFound = false,
                 font, fHTML;

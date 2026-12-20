@@ -1585,6 +1585,7 @@
         'affoKnownSerif',
         'affoKnownSans',
         'affoPreservedFonts',
+        'affoDetectionSkipFonts',
         'affoFontFaceOnlyDomains',
         'affoInlineApplyDomains',
         'affoWaitForItDomains',
@@ -1615,6 +1616,7 @@
       const sans = Array.isArray(data.affoKnownSans) ? data.affoKnownSans : DEFAULT_SANS.slice();
       document.getElementById('known-serif').value = toTextarea(serif);
       document.getElementById('known-sans').value = toTextarea(sans);
+      document.getElementById('detection-skip-fonts').value = toTextarea(data.affoDetectionSkipFonts);
       const preserved = Array.isArray(data.affoPreservedFonts) ? data.affoPreservedFonts : DEFAULT_PRESERVED.slice();
       document.getElementById('preserved-fonts').value = toTextarea(preserved);
       const ffonly = Array.isArray(data.affoFontFaceOnlyDomains) ? data.affoFontFaceOnlyDomains : DEFAULT_FFONLY.slice();
@@ -1729,6 +1731,20 @@
       document.getElementById('known-sans').value = toTextarea(DEFAULT_SANS);
       const s = document.getElementById('status-sans'); s.textContent = 'Reset'; setTimeout(() => { s.textContent = ''; }, 1500);
     } catch (e) {}
+  }
+
+  async function saveDetectionSkip(reset) {
+    const field = document.getElementById('detection-skip-fonts');
+    const status = document.getElementById('status-detection-skip');
+    const list = reset ? [] : fromTextarea(field.value);
+    try {
+      await browser.storage.local.set({ affoDetectionSkipFonts: list });
+      field.value = toTextarea(list);
+      status.textContent = reset ? 'Reset' : 'Saved';
+      setTimeout(() => { status.textContent = ''; }, 1500);
+    } catch (error) {
+      status.textContent = 'Save failed. ' + error.message;
+    }
   }
 
   async function savePreserved(){
@@ -2036,6 +2052,7 @@
       document.getElementById('known-serif').value = toTextarea(DEFAULT_SERIF);
       document.getElementById('known-sans').value = toTextarea(DEFAULT_SANS);
       document.getElementById('local-fonts-editor').value = '';
+      document.getElementById('detection-skip-fonts').value = '';
       document.getElementById('preserved-fonts').value = toTextarea(DEFAULT_PRESERVED);
       document.getElementById('ff-only-domains').value = toTextarea(DEFAULT_FFONLY);
       document.getElementById('inline-domains').value = toTextarea(DEFAULT_INLINE);
@@ -2132,6 +2149,8 @@
     document.getElementById('save-sans').addEventListener('click', saveSans);
     document.getElementById('reset-serif').addEventListener('click', resetSerif);
     document.getElementById('reset-sans').addEventListener('click', resetSans);
+    document.getElementById('save-detection-skip').addEventListener('click', () => saveDetectionSkip(false));
+    document.getElementById('reset-detection-skip').addEventListener('click', () => saveDetectionSkip(true));
     document.getElementById('save-preserved').addEventListener('click', savePreserved);
     document.getElementById('reset-preserved').addEventListener('click', resetPreserved);
     document.getElementById('save-ffonly').addEventListener('click', saveFFOnly);

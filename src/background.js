@@ -44,6 +44,8 @@ const SYNC_BLOCK_JAVASCRIPT_DOMAINS_NAME = 'block-javascript-domains.json';
 const SYNC_BLOCK_JAVASCRIPT_DOMAINS_META_NAME = 'block-javascript-domains-meta.json';
 const SYNC_SUBSTACK_BEIGE_DISABLED_DOMAINS_NAME = 'substack-beige-disabled-domains.json';
 const SYNC_SUBSTACK_BEIGE_DISABLED_DOMAINS_META_NAME = 'substack-beige-disabled-domains-meta.json';
+const SYNC_DETECTION_SKIP_NAME = 'detection-skip-fonts.json';
+const DETECTION_SKIP_KEY = 'affoDetectionSkipFonts';
 const SYNC_PRESERVED_FONTS_NAME = 'preserved-fonts.json';
 const SYNC_SUBSTACK_ROULETTE_NAME = 'substack-roulette.json';
 const SYNC_CUSTOM_FONT_AXES_NAME = 'custom-font-axes.json';
@@ -2449,6 +2451,7 @@ async function runSyncAttempt(options = {}) {
     ...[
       [KNOWN_SERIF_KEY, SYNC_KNOWN_SERIF_NAME],
       [KNOWN_SANS_KEY, SYNC_KNOWN_SANS_NAME],
+      [DETECTION_SKIP_KEY, SYNC_DETECTION_SKIP_NAME],
       [PRESERVED_FONTS_KEY, SYNC_PRESERVED_FONTS_NAME],
       [CUSTOM_FONT_AXES_KEY, SYNC_CUSTOM_FONT_AXES_NAME]
     ].map(([key, filename]) => {
@@ -4100,6 +4103,9 @@ browser.storage.onChanged.addListener(async (changes, area) => {
       affoDebugWarn('[AFFO Background] Failed to update Substack Roulette beige disabled domains metadata:', e);
       markLocalItemModified(SYNC_SUBSTACK_BEIGE_DISABLED_DOMAINS_NAME).then(() => scheduleAutoSync());
     });
+  }
+  if (changes[DETECTION_SKIP_KEY] && isUserChange(DETECTION_SKIP_KEY) && storageValueChanged(changes[DETECTION_SKIP_KEY])) {
+    markLocalItemModified(SYNC_DETECTION_SKIP_NAME).then(() => scheduleAutoSync());
   }
   if (changes[PRESERVED_FONTS_KEY] && isUserChange(PRESERVED_FONTS_KEY) && storageValueChanged(changes[PRESERVED_FONTS_KEY])) {
     markLocalItemModified(SYNC_PRESERVED_FONTS_NAME).then(() => scheduleAutoSync());

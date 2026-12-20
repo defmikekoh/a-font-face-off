@@ -163,6 +163,7 @@ Restoring a comparison or switching tabs does not publish a new pair.
 | `affoIgnoreCommentsDomainsMeta` | Per-origin sync metadata for Ignore Comments domains | `{ version: 1, byOrigin: { "example.com": { modified: 1700000000000 } } }` |
 | `affoBlockJavaScriptDomains` | Domains and subdomains whose top-level HTML responses receive `Content-Security-Policy: script-src 'none'`; absent-setting default is `example.com` | `["example.com"]` |
 | `affoBlockJavaScriptDomainsMeta` | Per-origin sync metadata for Block JavaScript domains | `{ version: 1, byOrigin: { "example.com": { modified: 1700000000000 } } }` |
+| `affoDetectionSkipFonts` | Leading family names ignored by Line Change and WhatFont, one per line in Options, case-insensitive | `[]` |
 | `affoPreservedFonts` | Font families never replaced (icon fonts) | `["Font Awesome 5 Free", "Material Icons", "bootstrap-icons"]` |
 | `affoSubstackRoulette` | Substack roulette master toggle | `true` (default) |
 | `affoSubstackRouletteSerif` | Favorite names checked for roulette serif pool | `["Spectral", "Lora"]` |
@@ -256,6 +257,7 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 | `block-javascript-domains-meta.json` | `affoBlockJavaScriptDomainsMeta` | Per-origin merge metadata for Block JavaScript domain list |
 | `substack-beige-disabled-domains.json` | `affoSubstackRouletteBeigeDisabledDomains` | Substack Roulette beige disabled domain list |
 | `substack-beige-disabled-domains-meta.json` | `affoSubstackRouletteBeigeDisabledDomainsMeta` | Per-origin merge metadata for Substack Roulette beige disabled domain list |
+| `detection-skip-fonts.json` | `affoDetectionSkipFonts` | Manual font detection exclusions |
 | `preserved-fonts.json` | `affoPreservedFonts` | Icon font families never replaced |
 | `substack-roulette.json` | `affoSubstackRoulette` + `affoSubstackRouletteSerif` + `affoSubstackRouletteSans` + `affoSubstackRouletteLineChangeEnabled` + `affoSubstackRouletteLineChangeRules` | Roulette toggle and pools, optional font-specific Line Change rules, beige preference, and legacy brightness behavior. |
 
@@ -534,7 +536,9 @@ The page's Line Change state includes `scope`, `rules` and `ruleSource`
 Automatic Substack rules and sampled fonts live in memory for the document.
 
 A scope entry can contain `lineChange: [{ source: "Arial", target: { fontName: "Lora", letterSpacing: 0 } }]`. A target can also be a pool intent: `{ kind: "sroulette", pool: "serif" }` or `{ kind: "sroulette", pool: "sans" }`. Pool targets keep only the intent in storage; the page resolves a favorite from that pool at runtime.
-Each source is the first family of the page's computed font stack, compared
+Each source is the first eligible family of the page's computed font stack after
+skipping specialized and manually excluded leading families. Prefixes and
+fallbacks stay document-local. Source names are compared
 case-insensitively before substitutions. Each target uses the existing domain font payload, including optional size or size scale,
 weight, style, line height, spacing, color, local source, and variable axes.
 Line Change uses the same hostname and longest-directory resolution as Body
