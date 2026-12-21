@@ -8,7 +8,7 @@ const uiSelectors = source.slice(source.indexOf('    const staticUI ='), source.
 const startup = source.slice(source.indexOf('    function* scanFreshContent('), source.indexOf('    function* scanSteps('));
 
 function harness(hostname = 'en.wikipedia.org') {
-    const paragraph = { closest: () => paragraph };
+    const paragraph = { closest: selector => selector === 'p' ? paragraph : null };
     const passes = [];
     const context = vm.createContext({
         isWikipedia: hostname.endsWith('.wikipedia.org'),
@@ -63,6 +63,47 @@ test('other pages and already collapsed articles proceed immediately', () => {
     const ready = harness();
     ready.context.collapsed = true;
     assert.equal(ready.scan().next().done, true);
+});
+
+test('Android prioritizes one short article body hit between paragraphs on any host', () => {
+    const { context, scan } = harness('example.com');
+    let count = 17;
+    const body = {
+        childNodes: [],
+        getElementsByTagName: () => ({ item: index => index < count ? {} : null }),
+        contains: p => p.parentElement === body
+    };
+    let paragraph = null;
+    let otherBody;
+    context.document.elementFromPoint = x => ({
+        closest: selector => selector === 'p' ? paragraph : (x > 180 && otherBody) || body
+    });
+    const batches = [];
+    context.scanSteps = function* (options) {
+        batches.push(Array.from(options.firstBatch ? options.roots : options.alreadyScanned));
+    };
+    function run() {
+        scan().next();
+        return batches.splice(0);
+    }
+    assert.deepEqual(run(), [[body], [body]]);
+    paragraph = { parentElement: body };
+    count = 40;
+    assert.deepEqual(run(), [[body], [body]]);
+    count = 41;
+    assert.deepEqual(run(), [[paragraph], [paragraph]]);
+    count = 17;
+    context.window.scrollY = 600;
+    assert.deepEqual(run(), [[paragraph], [paragraph]]);
+    context.window.scrollY = 0;
+    otherBody = {};
+    assert.deepEqual(run(), [[paragraph], [paragraph]]);
+    otherBody = null;
+    paragraph = {};
+    assert.deepEqual(run(), [[paragraph], [paragraph]]);
+    paragraph = null;
+    body.parentElement = { childNodes: [{ nodeType: 3, data: 'Parent text' }] };
+    assert.deepEqual(run(), [[]]);
 });
 
 test('a fresh section prioritizes its lead and skips it in later passes', () => {
@@ -123,6 +164,32 @@ test('only an isolated Android reveal starts immediately after the mutation batc
     assert.deepEqual(dispatch({ busy: true }), []);
     assert.deepEqual(dispatch({ tracked: true }), []);
     assert.deepEqual(dispatch({ lastScroll: 450 }), []);
+});
+
+test('HTML fragments with whitespace and comments keep new articles on the fresh scan path', () => {
+    let deliver;
+    const calls = [];
+    const context = vm.createContext({
+        MutationObserver: class { constructor(callback) { deliver = callback; } },
+        document: { documentElement: {}, body: { contains: () => true } },
+        isX: false, isWikipedia: false, isChatGpt: false, highlightFamily: '', toolbarSelector: '',
+        painted: new Map(), hasPaintedAncestor: () => false, replacesEmptyPlaceholder: () => false,
+        affectsStyles: node => node.stylesheet, isTextEdit: () => false,
+        schedule: (root, fresh) => calls.push([root, fresh])
+    });
+    vm.runInContext(uiSelectors + source.slice(source.indexOf('    const observer ='),
+        source.indexOf('    function untrackedBranch(')), context);
+    const target = { nodeType: 1, closest: () => null };
+    const article = { nodeType: 1 };
+    const append = extra => {
+        deliver([{ type: 'childList', target, removedNodes: [],
+            addedNodes: [{ nodeType: 3, data: '\n  ' }, article, { nodeType: 8 }, extra] }]);
+        return calls.splice(0);
+    };
+    const second = { nodeType: 1 };
+    assert.deepEqual(append(second), [[article, true], [second, true]]);
+    assert.deepEqual(append({ nodeType: 3, data: 'text' }), [[undefined, undefined]]);
+    assert.deepEqual(append({ nodeType: 1, stylesheet: true }), [[undefined, undefined]]);
 });
 
 test('X isolates feed animations and detached articles without masking typography edits', () => {

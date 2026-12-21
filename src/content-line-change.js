@@ -46,7 +46,7 @@
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
     let chatGptScanRoots = [];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
-    const staticUI = 'header,nav,button,select,textarea';
+    const staticUI = 'h1,h2,h3,h4,h5,h6,header,nav,button,select,textarea';
     const excludedUI = 'h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
     const excludedOwners = 'script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,' +
         excludedUI + ',.post-header,.main-menu,[class*="topBar"]';
@@ -264,7 +264,11 @@
             if (!paragraph && !highlightFamily && !isChatGpt && record.type === 'childList' &&
                 !record.removedNodes.length && document.body?.contains(el) &&
                 !painted.has(el) && !hasPaintedAncestor(el)) {
-                const added = Array.from(record.addedNodes);
+                // HTML fragments (e.g. Marginal Revolution comment threads)
+                // interleave elements with comments and blank text. Neither
+                // owns typography. Keep meaningful parent text on the full path.
+                const added = Array.from(record.addedNodes).filter(node =>
+                    node.nodeType !== 8 && !(node.nodeType === 3 && !node.data.trim()));
                 if (added.every(node => node.nodeType === 1 && !affectsStyles(node))) {
                     for (const node of added) schedule(node, true);
                     continue;
@@ -724,10 +728,10 @@
         // Rapid collapse/reopen can leave existing replacements in the branch.
         // Keep their restoration and repaint in the same frame.
         const chunked = painted.size === previousCount;
-        const firstParagraphs = new Set();
-        function independent(paragraph) {
+        const firstRoots = new Set();
+        function independent(root) {
             // Measure text-owning ancestors and their children together.
-            for (let el = paragraph.parentElement; el; el = el.parentElement) {
+            for (let el = root.parentElement; el; el = el.parentElement) {
                 if (el.tagName === 'P' || Array.from(el.childNodes).some(node =>
                     node.nodeType === 3 && node.data.trim())) return false;
             }
@@ -737,25 +741,42 @@
             // Start the section lead before hit testing the whole viewport.
             const lead = branch?.querySelector('p');
             if (reveal && lead && independent(lead)) {
-                firstParagraphs.add(lead);
-                yield* scanSteps({ roots: firstParagraphs, chunked: true, firstBatch: true, avoidLayout: true });
+                firstRoots.add(lead);
+                yield* scanSteps({ roots: firstRoots, chunked: true, firstBatch: true, avoidLayout: true });
                 // Hit testing needs layout. Let the browser render the lead first.
                 yield 'frame';
             }
             const visible = new Set();
+            // A quoted list can fill the viewport between paragraphs. Use
+            // the same hit tests to find a short, visible article body.
+            const preferBody = !roots && !window.scrollY;
+            const bodies = new Set();
             if (!roots || lead) {
                 for (const x of [0.3, 0.7]) {
                     for (const y of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-                        const paragraph = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)?.closest('p');
-                        if (!paragraph || firstParagraphs.has(paragraph) || (branch && !branch.contains(paragraph))) continue;
+                        const hit = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y);
+                        if (preferBody && hit) {
+                            const body = hit.closest('[itemprop~="articleBody"],.entry-content,.wp-block-post-content,.post-content,.article-body');
+                            if (body) bodies.add(body);
+                        }
+                        const paragraph = hit?.closest('p');
+                        if (!paragraph || firstRoots.has(paragraph) || (branch && !branch.contains(paragraph))) continue;
                         if (independent(paragraph)) {
-                            firstParagraphs.add(paragraph);
+                            firstRoots.add(paragraph);
                             visible.add(paragraph);
                         }
                     }
                 }
             }
-            if (visible.size) yield* scanSteps({ roots: visible, chunked: true, firstBatch: true });
+            // Keep paragraph priority on feeds, long articles and layouts
+            // with other visible prose. Stop counting at the 41st descendant.
+            const body = bodies.size === 1 && bodies.values().next().value;
+            if (body && !body.getElementsByTagName('*').item(40) &&
+                [...visible].every(p => body.contains(p)) && independent(body)) {
+                firstRoots.clear();
+                firstRoots.add(body);
+                yield* scanSteps({ roots: firstRoots, chunked: true, firstBatch: true, avoidLayout: true });
+            } else if (visible.size) yield* scanSteps({ roots: visible, chunked: true, firstBatch: true });
         }
         // Mobile Wikipedia moves article text into collapsible sections after
         // parsing. Keep the viewport styled while the page builds those wrappers.
@@ -775,13 +796,13 @@
                 pendingRoots = new Set();
                 canYield = true;
                 restoreStyles(null);
-                if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, firstBatch: true });
+                if (firstRoots.size) yield* scanSteps({ roots: firstRoots, firstBatch: true });
             }
         }
         // Layout during the viewport pass can span several frames. Give the
         // main traversal its own quiet window before consuming the retry.
         if (!roots) lastGlobalChange = performance.now();
-        const stale = yield* scanSteps({ roots, chunked, alreadyScanned: firstParagraphs, restartable: !roots });
+        const stale = yield* scanSteps({ roots, chunked, alreadyScanned: firstRoots, restartable: !roots });
         if (stale) {
             // A global change during startup invalidated the read phase. Only
             // the viewport has been painted. Refresh it atomically, then do
@@ -790,8 +811,8 @@
             pendingRoots = new Set();
             canYield = true;
             restoreStyles(null);
-            if (firstParagraphs.size) yield* scanSteps({ roots: firstParagraphs, firstBatch: true });
-            yield* scanSteps({ chunked: true, alreadyScanned: firstParagraphs });
+            if (firstRoots.size) yield* scanSteps({ roots: firstRoots, firstBatch: true });
+            yield* scanSteps({ chunked: true, alreadyScanned: firstRoots });
         }
     }
 
@@ -833,6 +854,9 @@
             // Only the main read pass can resume between paints. Keep
             // viewport work, reveals and scoped insertions frame-aligned.
             const readPhase = alreadyScanned && !roots ? 'read' : undefined;
+            // Only the single-root lead can be a whole post. Multiple
+            // viewport roots are always independent paragraphs.
+            const lead = alreadyScanned?.size === 1 ? alreadyScanned.values().next().value : null;
             const owners = new WeakMap();
             const ranges = [];
             const changes = new Map();
@@ -856,7 +880,7 @@
                     // writes still wait until after the inheritance checks.
                     if (!owners.has(el)) {
                         owners.set(el, null);
-                        if (alreadyScanned?.size && alreadyScanned.has(el.closest('p'))) continue;
+                        if (lead ? lead.contains(el) : alreadyScanned?.size && alreadyScanned.has(el.closest('p'))) continue;
                         const css = getComputedStyle(el);
                         if (isExcluded(el, ancestorCache, css) || !visibleTextOwner(el, css, avoidLayout)) continue;
                         const match = matchFamily(css.fontFamily);

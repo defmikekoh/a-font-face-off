@@ -330,8 +330,10 @@ Text-only edits outside paragraphs rescan the text owner and its painted
 ancestor chain. Class and style changes within articles, sections, figures
 and list items use the same local approach. Empty placeholders replaced by
 text-free media can skip a scan when no inheritance guards need updating.
-Changes inside excluded headers, navigation, buttons, selects and textareas
-skip scans unless they affect a stylesheet. These optimizations assume
+Changes inside excluded headings, headers, navigation, buttons, selects and
+textareas skip scans unless they affect a stylesheet. When a fragment appends
+new elements, interleaved HTML comments and blank text do not expand the scan
+to the whole document. These optimizations assume
 local changes do not restyle unrelated text through sibling selectors or `:has()`.
 ChatGPT keeps its main-root checks. Highlight updates rebuild the complete
 range set. Queued roots are deduplicated by walking their ancestors once per
@@ -346,6 +348,15 @@ waiting for another animation frame. The viewport pass and subsequent write
 batches continue on animation frames. Fresh insertions and newly revealed hidden sections
 use the same budget when they can be styled independently. A single newly
 revealed branch with paragraphs also prioritizes visible paragraphs inside it.
+
+At the top of a page, the same viewport samples also look for an article
+body via `[itemprop~="articleBody"]`, `.entry-content`, `.wp-block-post-content`,
+`.post-content` or `.article-body`. Android prioritizes the whole body if the
+samples hit exactly one such container, it contains all priority paragraphs,
+it has at most 40 descendant elements and it can be measured independently.
+This includes short posts where all samples hit a list between paragraphs.
+Long articles, multiple sampled bodies and scrolled pages keep paragraph
+priority. The main pass skips the subtree already processed.
 
 For an isolated Android reveal, Line Change starts the first chunk at the end
 of mutation delivery when scrolling is quiet and no scan is active. It checks
