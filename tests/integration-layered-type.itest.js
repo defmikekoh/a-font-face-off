@@ -18,6 +18,9 @@ test('LC, TMI and Body Contact override layered prose, update in place and resto
             <div class="standalone">Standalone text</div><nav><p>Navigation</p></nav><div data-affo-guard><p>Guarded</p></div><figure><figcaption><a>Photo</a></figcaption></figure>
             <p class="wp-caption-text">Credit <em>photographer</em></p>
             <div class="caption"><span>Caption</span></div>
+            <div class="pencraft"><div><div id="gift-label">Send the gift of Monday Morning Economist</div></div>
+                <a id="gift-action" href="/subscribe?gift=true&amp;utm_source=holiday-gifting-header">Send a gift</a></div>
+            <p class="button-wrapper" data-attrs='{"text":"Leave a comment"}'><a class="button primary" href="/p/story/comments"><span>Leave a comment</span></a></p>
             <p>Math <math><mtext>formula</mtext><msup><mi>x</mi><mn>2</mn></msup></math> <span class="katex"><span>Equation</span></span></p>
             <div class="content-body">Direct prose<h2>Inherited heading <a>link</a></h2><div role="heading">Section</div>More prose</div>
             <section class="related-stories"><h4><a>Another story</a></h4></section></article>`);
@@ -35,7 +38,8 @@ test('LC, TMI and Body Contact override layered prose, update in place and resto
         }
         const read = () => driver.executeScript(`
             return ['p','a','u','span','h2','nav p','[data-affo-guard] p','.run','.standalone','a.direct',
-                'figcaption a','.wp-caption-text em','.caption span','mtext','math mn','.katex span','h4 a','.content-body h2','.content-body h2 a','[role=heading]'].map(selector => {
+                'figcaption a','.wp-caption-text em','.caption span','mtext','math mn','.katex span','h4 a','.content-body h2','.content-body h2 a','[role=heading]',
+                '#gift-label','#gift-action','.button-wrapper','.button-wrapper a','.button-wrapper span'].map(selector => {
                 const css = getComputedStyle(document.querySelector(selector));
                 return [css.fontFamily.split(',')[0].replace(/"/g, ''), css.fontSize, css.lineHeight];
             });

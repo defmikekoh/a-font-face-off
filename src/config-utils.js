@@ -11,9 +11,12 @@
 // Shared by generated CSS, the page walkers and Line Change. Match headings, caption
 // components and math renderers without excluding the surrounding article.
 const AFFO_MATH_SELECTOR = ':is(math,[role="math"],mjx-container,.MathJax,.katex,.ltx_Math,.ltx_equation)';
+// Custom publication domains may have no Substack signals at document_start.
+const AFFO_SUBSTACK_CONTROLS = 'div.pencraft:has(> a[href*="utm_source=holiday-gifting-header"]),' +
+    'p.button-wrapper[data-attrs*="Leave a comment" i]';
 const AFFO_SPECIAL_TEXT = ':is(figcaption,caption,[role="caption"],.caption,.wp-caption-text,' +
     '[class$="-caption" i],[class*="-caption-" i],[class*="__caption" i],' +
-    AFFO_MATH_SELECTOR + ',' +
+    AFFO_MATH_SELECTOR + ',' + AFFO_SUBSTACK_CONTROLS + ',' +
     'h1,h2,h3,h4,h5,h6,[role="heading"])';
 const AFFO_SPECIAL_EXCLUDE = `:not(${AFFO_SPECIAL_TEXT}):not(${AFFO_SPECIAL_TEXT} *)`;
 const REGISTERED_AXES = new Set(['wght', 'wdth', 'slnt', 'ital', 'opsz']);
