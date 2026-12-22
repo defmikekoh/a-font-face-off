@@ -15,7 +15,6 @@ function harness() {
         pageFonts: new Map(), fontsCurrentlyLoading: Object.create(null),
         getRequestedCssWeight, getEffectiveItalic,
         shouldTreatFontConfigAsLocal: config => config.fontSource === 'local',
-        shouldUseFontFaceOnly: () => true,
         scheduleFontCleanup() {}, debugLog() {},
         browser: { runtime: { async sendMessage(message) { requests.push(message.fontName); } } },
         AFFOLineChange: { hasTarget: config => config === context.current },

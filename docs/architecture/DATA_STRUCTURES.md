@@ -18,7 +18,7 @@ These performance structures live only in their owning document and are never st
 
 ## Storage Systems
 
-The extension uses `browser.storage.local` for configuration, sync metadata, favorites, and UI state. WOFF2 font binaries for FontFace-only domains are cached separately in IndexedDB to avoid serializing large byte arrays through extension storage.
+The extension uses `browser.storage.local` for configuration, sync metadata, favorites, and UI state. WOFF2 font binaries are cached separately in IndexedDB to avoid serializing large byte arrays through extension storage.
 
 ### Binary font messages
 
@@ -140,8 +140,6 @@ Restoring a comparison or switching tabs does not publish a new pair.
 | `affoFaceoffPageFontDraft` | One-shot page-font config waiting to open in Face-off top; removed by popup startup and never synced | `{ createdAt, sourceTabId, sourceUrl, config: { fontName, variableAxes, fontFaceRule }, fontDefinition: { axes, defaults, ranges, instances? } }` |
 | `affoKnownSerif` | User-defined serif font families | `["PT Serif", "Times New Roman"]` |
 | `affoKnownSans` | User-defined sans-serif font families | `["Inter", "Arial"]` |
-| `affoFontFaceOnlyDomains` | Domains requiring FontFace-only loading; absent-setting default shown | `["x.com"]` |
-| `affoFontFaceOnlyDomainsMeta` | Per-origin sync metadata for FontFace-only domains | `{ version: 1, byOrigin: { "x.com": { modified: 1700000000000 } } }` |
 | `affoInlineApplyDomains` | Domains opting into inline style application; absent-setting default shown | `[]` |
 | `affoInlineApplyDomainsMeta` | Per-origin sync metadata for inline-apply domains | `{ version: 1, byOrigin: { "x.com": { modified: 1700000000000 } } }` |
 | `affoFavorites` | User's favorite font configurations | `[{fontName: "Inter", fontSize: 16}]` |
@@ -182,7 +180,7 @@ Restoring a comparison or switching tabs does not publish a new pair.
 
 ### Font Binary Cache
 
-Google/custom WOFF2 files fetched by `background-font-runtime.js` for FontFace-only domains are stored in IndexedDB database `affo-font-cache`, object store `fonts`, keyed by URL:
+Google/custom WOFF2 files fetched by `background-font-runtime.js` are stored in IndexedDB database `affo-font-cache`, object store `fonts`, keyed by URL:
 
 ```javascript
 {
@@ -243,8 +241,6 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 | `custom-fonts.css` | `affoCustomFontsCss` | Custom @font-face rules |
 | `known-serif.json` | `affoKnownSerif` | User serif classification |
 | `known-sans.json` | `affoKnownSans` | User sans classification |
-| `fontface-only-domains.json` | `affoFontFaceOnlyDomains` | FontFace-only domain list |
-| `fontface-only-domains-meta.json` | `affoFontFaceOnlyDomainsMeta` | Per-origin merge metadata for FontFace-only domain list |
 | `inline-apply-domains.json` | `affoInlineApplyDomains` | Inline apply domain list |
 | `inline-apply-domains-meta.json` | `affoInlineApplyDomainsMeta` | Per-origin merge metadata for inline apply domain list |
 | `apply-after-parsing-domains.json` | `affoApplyAfterParsingDomains` | Apply After Parsing domain list |
@@ -548,7 +544,7 @@ Change. Highlight state belongs to the live document and is never stored.
 
 Each document-local `pageFonts` family resource can hold a `lineKey` for its
 latest pending or successful LC load. The key combines requested weight,
-normal or italic style, local source status and FontFace-only mode.
+normal or italic style and local source status.
 For Body Contact and TMI readiness, the same resource can hold a transient
 `variableFace` with `style`, original `weight` and shared `min` and `max`
 weights. Its `readyKeys` set tracks readiness promises across panels for cleanup.

@@ -923,17 +923,6 @@
     </div>
 
     <div class="section">
-      <div class="section-title">FontFace-only Domains</div>
-      <textarea id="ff-only-domains" placeholder="One domain per line (e.g., x.com)"></textarea>
-      <div class="row">
-        <button id="reset-ffonly">Reset to Default</button>
-        <button id="save-ffonly">Save Domains</button>
-        <span id="status-ffonly" class="status"></span>
-      </div>
-      <div class="hint">On these domains, the extension loads fonts via FontFace only (no css2 @import or &lt;link&gt;), to avoid strict CSP blocks. Default: x.com.</div>
-    </div>
-
-    <div class="section">
       <div class="section-title">Apply After Parsing Domains</div>
       <textarea id="apply-after-parsing-domains" placeholder="One domain per line (e.g., www.tomsguide.com)"></textarea>
       <div class="row">
@@ -1035,7 +1024,7 @@
         <button id="view-cache-info">View Cache Info</button>
         <span id="status-cache" class="status"></span>
       </div>
-      <div class="hint">Font cache stores downloaded fonts for faster loading on x.com and other FontFace-only domains. Cache expires after 1 year.</div>
+      <div class="hint">Font cache stores downloaded fonts for faster loading across sites. Cache expires after 1 year.</div>
     </div>
 
     <div class="section">

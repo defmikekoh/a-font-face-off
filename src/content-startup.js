@@ -9,7 +9,7 @@
         'affoApplyAfterParsingDomains', 'affoIgnoreCommentsDomains', 'affoPreservedFonts', 'affoDetectionSkipFonts'
     ];
     const fontKeys = [
-        'affoFontFaceOnlyDomains', 'affoInlineApplyDomains',
+        'affoInlineApplyDomains',
         'affoKnownSerif', 'affoKnownSans',
         'affoSubstackRouletteLineChangeEnabled',
         'affoSubstackRouletteLineChangeRules', 'affoSubstackRouletteBeigeDisabledDomains'

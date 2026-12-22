@@ -1,10 +1,10 @@
 # x.com Special Handling
 
-X defaults to normal stylesheet application with FontFace-only loading. Body Contact uses the standard body selectors. Third Man In uses the element walker for both font assignment and percentage scaling. Inline Apply is opt-in. An existing saved list containing `x.com` keeps it enabled.
+X defaults to normal stylesheet application with the shared FontFace loader. Body Contact uses the standard body selectors. Third Man In uses the element walker for both font assignment and percentage scaling. Inline Apply is opt-in. An existing saved list containing `x.com` keeps it enabled.
 
-## FontFace-only Loading
+## Font loading
 
-Background script fetches WOFF2 with unicode-range filtering. Domain lists are configurable via `affoFontFaceOnlyDomains` and `affoInlineApplyDomains` storage keys. At `document_start`, the toolbar avoids page-level Google Fonts `<link>` injection and instead asks the background runtime to resolve the configured family and warm its current-weight Latin WOFF2 in IndexedDB. This overlaps network/cache work with page parsing without exposing a stylesheet to x.com. Google Fonts only load the configured weight plus 700 for bold descendants, prioritize the configured weight within each subset group, and register `FontFace` instances with CSS-derived `font-weight`, `font-style`, `unicode-range`, and `font-stretch` descriptors. Custom non-Google families only load `@font-face` blocks matching the active weight or 700, and preserve variable `font-weight` ranges when registering `FontFace` instances.
+Background script fetches WOFF2 with unicode-range filtering. At `document_start`, the toolbar avoids page-level Google Fonts `<link>` injection and instead asks the background runtime to resolve the configured family and warm its current-weight Latin WOFF2 in IndexedDB. This overlaps network/cache work with page parsing without exposing a stylesheet to x.com. Google Fonts only load the configured weight plus 700 for bold descendants, prioritize the configured weight within each subset group, and register `FontFace` instances with CSS-derived `font-weight`, `font-style`, `unicode-range`, and `font-stretch` descriptors. Custom families use the [shared variant and subset selection](FONT_LOADING.md#custom-font-architecture).
 
 ## Optional Inline Style Application
 

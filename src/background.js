@@ -27,8 +27,6 @@ const SYNC_FAVORITES_NAME = 'favorites.json';
 const SYNC_CUSTOM_FONTS_NAME = 'custom-fonts.css';
 const SYNC_KNOWN_SERIF_NAME = 'known-serif.json';
 const SYNC_KNOWN_SANS_NAME = 'known-sans.json';
-const SYNC_FFONLY_DOMAINS_NAME = 'fontface-only-domains.json';
-const SYNC_FFONLY_DOMAINS_META_NAME = 'fontface-only-domains-meta.json';
 const SYNC_INLINE_DOMAINS_NAME = 'inline-apply-domains.json';
 const SYNC_INLINE_DOMAINS_META_NAME = 'inline-apply-domains-meta.json';
 const SYNC_APPLY_AFTER_PARSING_DOMAINS_NAME = 'apply-after-parsing-domains.json';
@@ -54,8 +52,6 @@ const SYNC_MODE_PUSH = 'push';
 const SYNC_MODE_PULL = 'pull';
 const KNOWN_SERIF_KEY = 'affoKnownSerif';
 const KNOWN_SANS_KEY = 'affoKnownSans';
-const FFONLY_DOMAINS_KEY = 'affoFontFaceOnlyDomains';
-const FFONLY_DOMAINS_META_KEY = 'affoFontFaceOnlyDomainsMeta';
 const INLINE_DOMAINS_KEY = 'affoInlineApplyDomains';
 const INLINE_DOMAINS_META_KEY = 'affoInlineApplyDomainsMeta';
 const WAITFORIT_DOMAINS_KEY = 'affoWaitForItDomains';
@@ -2486,14 +2482,6 @@ async function runSyncAttempt(options = {}) {
   // ── Per-origin domain array settings ──
   const domainArrayItems = [
     {
-      key: FFONLY_DOMAINS_KEY,
-      localMetaStorageKey: FFONLY_DOMAINS_META_KEY,
-      filename: SYNC_FFONLY_DOMAINS_NAME,
-      metaFilename: SYNC_FFONLY_DOMAINS_META_NAME,
-      label: 'FontFace-only domains',
-      defaultOrigins: ['x.com']
-    },
-    {
       key: INLINE_DOMAINS_KEY,
       localMetaStorageKey: INLINE_DOMAINS_META_KEY,
       filename: SYNC_INLINE_DOMAINS_NAME,
@@ -3998,18 +3986,6 @@ browser.storage.onChanged.addListener(async (changes, area) => {
   }
   if (changes[KNOWN_SANS_KEY] && isUserChange(KNOWN_SANS_KEY) && storageValueChanged(changes[KNOWN_SANS_KEY])) {
     markLocalItemModified(SYNC_KNOWN_SANS_NAME).then(() => scheduleAutoSync());
-  }
-  if (changes[FFONLY_DOMAINS_KEY] && isUserChange(FFONLY_DOMAINS_KEY) && storageValueChanged(changes[FFONLY_DOMAINS_KEY])) {
-    markDomainOriginArrayModified(changes[FFONLY_DOMAINS_KEY], {
-      localMetaStorageKey: FFONLY_DOMAINS_META_KEY,
-      syncArrayFilename: SYNC_FFONLY_DOMAINS_NAME,
-      syncMetaFilename: SYNC_FFONLY_DOMAINS_META_NAME
-    }).then((changed) => {
-      if (changed) scheduleAutoSync();
-    }).catch((e) => {
-      affoDebugWarn('[AFFO Background] Failed to update FontFace-only domains metadata:', e);
-      markLocalItemModified(SYNC_FFONLY_DOMAINS_NAME).then(() => scheduleAutoSync());
-    });
   }
   if (changes[INLINE_DOMAINS_KEY] && isUserChange(INLINE_DOMAINS_KEY) && storageValueChanged(changes[INLINE_DOMAINS_KEY])) {
     markDomainOriginArrayModified(changes[INLINE_DOMAINS_KEY], {

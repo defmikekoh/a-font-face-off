@@ -22,7 +22,7 @@ function harness(entries) {
         AFFOFontSwapUtils, getRequestedCssWeight, getEffectiveItalic,
         configuredFontReadyPromises: {}, fontsCurrentlyLoading: {},
         pageFonts: new Map([['Test', resource]]),
-        shouldUseFontFaceOnly: () => true, shouldTreatFontConfigAsLocal: config => config.fontSource === 'local',
+        shouldTreatFontConfigAsLocal: config => config.fontSource === 'local',
         debugLog() {},
         loadFont(config) {
             loads.push(config);

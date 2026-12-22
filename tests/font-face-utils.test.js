@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
     extractFontFaceSources,
+    selectCustomFaces, customRangeMatches,
     extractFontFaceSrcUrl,
     extractFontFaceEntries,
     getFontFormat,
@@ -224,5 +225,35 @@ describe('Google font Unicode subsets', () => {
     it('keeps matching non-Latin subsets without a Latin face and respects the cap', () => {
         assert.deepEqual(selectUrlsByUnicodeRange([cyr, greek], entries, points('🔥')), [cyr]);
         assert.deepEqual(select('Ж Αθήνα', { maxUrls: 1 }), [greek]);
+    });
+});
+
+describe('custom page face selection', () => {
+    const face = (min, style = 'normal', max = min) => ({
+        weightInfo: { min, max }, descriptors: { style }
+    });
+
+    it('keeps the selected style and all its variable subsets without adjacent static cuts', () => {
+        const slices = [face(100, 'italic', 900), face(100, 'italic', 900)];
+        const jobs = [face(400), ...slices, face(700)];
+        assert.deepEqual(selectCustomFaces(jobs, 430, 'italic'), slices);
+        assert.deepEqual(selectCustomFaces(jobs, 400, 'normal'), [jobs[0]]);
+    });
+
+    it('prefers 500 over 300 for missing regular, and heavier cuts for missing bold', () => {
+        const jobs = [face(300), face(500), face(600), face(900)];
+        assert.deepEqual(selectCustomFaces(jobs, 400, 'normal'), [jobs[1]]);
+        assert.deepEqual(selectCustomFaces(jobs, 700, 'normal'), [jobs[3]]);
+    });
+
+    it('filters sampled code points and later text with the same Unicode ranges', () => {
+        const [entry] = extractFontFaceEntries(`@font-face {
+            src: url(a.woff2), url(b.ttf); unicode-range: U+0400-04FF, U+1F6??;
+        }`, { includeSources: true });
+        assert.deepEqual(entry.sources.map(source => source.url), ['a.woff2', 'b.ttf']);
+        assert.equal(customRangeMatches(entry.ranges, new Set([65])), false);
+        assert.equal(customRangeMatches(entry.ranges, new Set([0x410])), true);
+        assert.equal(customRangeMatches(entry.ranges, 'A🚀'), true);
+        assert.equal(customRangeMatches([], null), true);
     });
 });

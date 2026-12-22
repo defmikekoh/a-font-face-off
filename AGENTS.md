@@ -105,4 +105,4 @@ For detailed documentation on specific subsystems, see `docs/architecture/`:
 | `SYNC.md` | Google Drive + WebDAV sync (OAuth, bidirectional merge, auto-sync, file list) |
 | `FONT_LOADING.md` | Async architecture, 4-stage preload pipeline, css2Url caching |
 | `VARIABLE_AXES.md` | Registered vs custom axes, dual CSS strategy, WhatFont detection |
-| `XCOM.md` | x.com FontFace-only, inline styles, hybrid selectors, SPA resilience |
+| `XCOM.md` | x.com font loading, inline styles, hybrid selectors, SPA resilience |

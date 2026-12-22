@@ -1027,7 +1027,6 @@
 
         const checkboxDefs = [
             { id: 'affo-quick-pick-inline', label: 'Inline Apply Domain' },
-            { id: 'affo-quick-pick-ffonly', label: 'FontFace-only Domain' },
             { id: 'affo-quick-pick-apply-after-parsing', label: 'Apply After Parsing' },
             { id: 'affo-quick-pick-ignore-comments', label: 'Ignore Comments Domain' },
             { id: 'affo-quick-pick-substack-beige-disabled', label: 'Disable Substack Beige', substackOnly: true },
@@ -1114,7 +1113,7 @@
             const origin = location.hostname;
             const data = await browserAPI.storage.local.get([
                 'affoFavorites', 'affoFavoritesOrder',
-                'affoFontFaceOnlyDomains', 'affoInlineApplyDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
+                'affoInlineApplyDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
                 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans',
                 'affoSyncBackend'
             ]);
@@ -1122,7 +1121,6 @@
             const order = data.affoFavoritesOrder || [];
 
             const domainLists = {
-                ffonly: data.affoFontFaceOnlyDomains || ['x.com'],
                 inline: data.affoInlineApplyDomains || [],
                 applyafterparsing: data.affoApplyAfterParsingDomains || [],
                 ignorecomments: data.affoIgnoreCommentsDomains || [],
@@ -1238,7 +1236,6 @@
 
         // Domain setting checkboxes (always wired, independent of favorites/mode state)
         const checkboxConfig = [
-            { id: 'affo-quick-pick-ffonly', key: 'affoFontFaceOnlyDomains', listKey: 'ffonly' },
             { id: 'affo-quick-pick-inline', key: 'affoInlineApplyDomains', listKey: 'inline' },
             { id: 'affo-quick-pick-apply-after-parsing', key: 'affoApplyAfterParsingDomains', listKey: 'applyafterparsing' },
             { id: 'affo-quick-pick-ignore-comments', key: 'affoIgnoreCommentsDomains', listKey: 'ignorecomments' },

@@ -160,7 +160,7 @@ test('inline Body Contact preserves bold axes, repairs damage and handles scalin
     }
 });
 
-test('X defaults to FontFace-only and can opt into Inline Apply independently', async () => {
+test('X can opt into Inline Apply', async () => {
     const { driver, profileDir } = await setup();
     try {
         await openPopup(driver);
@@ -168,7 +168,7 @@ test('X defaults to FontFace-only and can opt into Inline Apply independently', 
         const options = await popupExec(driver, "return browser.runtime.getURL('options.html');");
         await closePopup(driver);
         await driver.get(options);
-        await driver.wait(() => driver.executeScript("return document.getElementById('ff-only-domains').value === 'x.com'"), 5000);
+        await driver.wait(() => driver.executeScript("return !document.getElementById('ff-only-domains') && !!document.getElementById('inline-domains')"), 5000);
         assert.equal(await driver.executeScript("return document.getElementById('inline-domains').value"), '');
         await driver.executeScript("document.getElementById('inline-domains').value = 'x.com'; document.getElementById('save-inline').click();");
         const saved = () => driver.executeAsyncScript(`
@@ -180,7 +180,6 @@ test('X defaults to FontFace-only and can opt into Inline Apply independently', 
         await driver.wait(() => driver.executeScript("return document.getElementById('inline-domains').value === 'x.com'"), 5000);
         await driver.executeScript("document.getElementById('reset-inline').click();");
         await driver.wait(async () => (await saved())?.length === 0, 5000);
-        assert.equal(await driver.executeScript("return document.getElementById('ff-only-domains').value"), 'x.com');
     } finally {
         await teardown(driver, profileDir);
     }

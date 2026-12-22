@@ -43,7 +43,6 @@
   globalThis.affoContentStarted = true;
 
   // Helper functions for font loading
-  var fontFaceOnlyDomains = ['x.com']; // Will be loaded from storage
   var inlineApplyDomains = []; // Will be loaded from storage
   var currentOrigin = location.hostname;
   var activePathScope = currentOrigin;
@@ -383,7 +382,7 @@
     preservedFonts = new Set(startupSettings.affoPreservedFonts.map(function (s) { return String(s || '').toLowerCase().trim(); }));
   }
 
-  // Load FontFace-only domains, inline apply domains, wait-for-it
+  // Load inline apply domains, wait-for-it
   // domains, and ignore-comments domains from storage.
   var waitForItDomains = [];
   var ignoreCommentsDomains = [];
@@ -400,9 +399,6 @@
   ];
   var pendingDimmingTimer = null;
   var dimmingGeneration = 0;
-  if (Array.isArray(startupSettings.affoFontFaceOnlyDomains)) {
-    fontFaceOnlyDomains = startupSettings.affoFontFaceOnlyDomains;
-  }
   if (Array.isArray(startupSettings.affoInlineApplyDomains)) {
     inlineApplyDomains = startupSettings.affoInlineApplyDomains;
   }
@@ -416,10 +412,6 @@
     substackRouletteBeigeDisabledDomains = startupSettings.affoSubstackRouletteBeigeDisabledDomains;
   }
   var localFontNames = normalizeLocalFontsValue(startupSettings.affoLocalFonts || []);
-
-  function shouldUseFontFaceOnly() {
-    return fontFaceOnlyDomains.includes(currentOrigin);
-  }
 
   function shouldUseInlineApply() {
     return inlineApplyDomains.includes(currentOrigin);
@@ -3183,7 +3175,7 @@
       for (const [name, resource] of pageFonts) {
         if (active.has(name) || fontsCurrentlyLoading[name]) continue;
         stopLazyGoogleSubsetObserver(name, 'unused family');
-        resource.style?.remove();
+        stopCustomUsage(name);
         for (const { face, loaded, key } of resource.faces) {
           document.fonts.delete(face);
           delete loaded[key];
@@ -3231,8 +3223,7 @@
     return [
       getRequestedCssWeight(config) ?? 400,
       getWantedGoogleFontStyle(config),
-      shouldTreatFontConfigAsLocal(config),
-      shouldUseFontFaceOnly()
+      shouldTreatFontConfigAsLocal(config)
     ].join('|');
   }
 
@@ -3267,7 +3258,6 @@
 
     // Create the loading promise and track it
     var loadingPromise = browser.runtime.sendMessage({ type: 'affoCatalogFamily', fontName }).then(function (entry) {
-      debugLog(`[AFFO Content] Loading font ${fontName} for ${fontType}, FontFace-only:`, shouldUseFontFaceOnly());
       var fontFaceRule = entry && entry.rule;
 
       debugLog(`[AFFO Content] Font config for ${fontName}:`, {
@@ -3279,25 +3269,7 @@
 
       // If font has custom @font-face rule (non-Google font), handle it
       if (fontFaceRule) {
-        debugLog(`[AFFO Content] Handling custom font ${fontName}`);
-
-        if (shouldUseFontFaceOnly()) {
-          // On FontFace-only domains, download and load custom fonts via FontFace API
-          debugLog(`[AFFO Content] Loading custom font ${fontName} via FontFace API for CSP bypass`);
-          return tryCustomFontFaceAPI(fontName, fontFaceRule, fontConfig);
-        } else {
-          // On standard domains, inject @font-face CSS
-          debugLog(`[AFFO Content] Injecting custom @font-face for ${fontName}`);
-          var fontFaceStyleId = 'affo-fontface-' + fontName.replace(/\s+/g, '-').toLowerCase();
-          if (!document.getElementById(fontFaceStyleId)) {
-            var fontFaceStyle = document.createElement('style');
-            fontFaceStyle.id = fontFaceStyleId;
-            fontFaceStyle.textContent = fontFaceRule;
-            document.head.appendChild(fontFaceStyle);
-            pageFonts.get(fontName).style = fontFaceStyle;
-          }
-          return true;
-        }
+        return tryCustomFontFaceAPI(fontName, fontFaceRule, fontConfig);
       }
       // User-managed local desktop fonts are already available to the browser.
       // Do not resolve/fetch Google CSS for these names.
@@ -3404,7 +3376,6 @@
       fontConfig.fontName,
       getWantedGoogleFontStyle(fontConfig),
       descriptors.join('|'),
-      shouldUseFontFaceOnly() ? 'fontface' : 'stylesheet',
       shouldTreatFontConfigAsLocal(fontConfig) ? 'local' : 'remote'
     ].join('::');
   }
@@ -3478,54 +3449,7 @@
     return AFFOFontSwapUtils.restoreViewportAnchorAfterLayout(snapshot, window);
   }
 
-  function parseFontFaceWeightDescriptor(block) {
-    var weightMatch = String(block || '').match(/font-weight:\s*([^;]+);/i);
-    var rawWeight = weightMatch ? weightMatch[1].trim() : '400';
-    var normalized = rawWeight.toLowerCase();
-
-    if (normalized === 'normal') {
-      return { descriptor: '400', min: 400, max: 400 };
-    }
-    if (normalized === 'bold') {
-      return { descriptor: '700', min: 700, max: 700 };
-    }
-
-    var numericWeights = rawWeight.match(/\d+/g);
-    if (!numericWeights || numericWeights.length === 0) {
-      return { descriptor: '400', min: 400, max: 400 };
-    }
-
-    var minWeight = Number(numericWeights[0]);
-    var maxWeight = Number(numericWeights[numericWeights.length > 1 ? 1 : 0]);
-    if (!isFinite(minWeight) || !isFinite(maxWeight)) {
-      return { descriptor: '400', min: 400, max: 400 };
-    }
-
-    if (maxWeight < minWeight) {
-      var tmp = minWeight;
-      minWeight = maxWeight;
-      maxWeight = tmp;
-    }
-
-    return {
-      descriptor: numericWeights.length > 1 ? (minWeight + ' ' + maxWeight) : String(minWeight),
-      min: minWeight,
-      max: maxWeight
-    };
-  }
-
-  function parseFontFaceSimpleDescriptor(block, propertyName) {
-    var re = new RegExp(propertyName + '\\s*:\\s*([^;]+);', 'i');
-    var match = String(block || '').match(re);
-    return match ? match[1].trim() : '';
-  }
-
-  function parseFontFaceStyleDescriptor(block) {
-    var style = parseFontFaceSimpleDescriptor(block, 'font-style').toLowerCase();
-    return style || 'normal';
-  }
-
-  function shouldLoadCustomFontFaceBlock(weightInfo, fontConfig) {
+  function matchesGoogleWeight(weightInfo, fontConfig) {
     if (!weightInfo || !fontConfig) return true;
 
     var wantedWeights = [];
@@ -3545,7 +3469,7 @@
 
   function shouldLoadGoogleFontFaceEntry(entry, fontConfig) {
     if (!entry) return false;
-    if (!shouldLoadCustomFontFaceBlock(entry.weightInfo, fontConfig)) return false;
+    if (!matchesGoogleWeight(entry.weightInfo, fontConfig)) return false;
 
     var wantedStyle = getWantedGoogleFontStyle(fontConfig);
     var entryStyle = entry.style || 'normal';
@@ -3565,7 +3489,7 @@
     if (matchingStyleAndWeight.length > 0) return matchingStyleAndWeight;
 
     var matchingWeight = entries.filter(function (entry) {
-      return shouldLoadCustomFontFaceBlock(entry.weightInfo, fontConfig);
+      return matchesGoogleWeight(entry.weightInfo, fontConfig);
     });
     return matchingWeight.length > 0 ? matchingWeight : entries;
   }
@@ -3681,16 +3605,6 @@
     return getGoogleFontFaceLoadKey(fontName, descriptors) + '|' + index;
   }
 
-  function buildCustomFontFaceDescriptors(block) {
-    var unicodeRange = parseFontFaceSimpleDescriptor(block, 'unicode-range');
-    return buildFontFaceDescriptors({
-      weightInfo: parseFontFaceWeightDescriptor(block),
-      style: parseFontFaceStyleDescriptor(block),
-      unicodeRange: unicodeRange,
-      stretch: parseFontFaceSimpleDescriptor(block, 'font-stretch')
-    });
-  }
-
   function getDataUrlFontFormat(fontUrl) {
     var format = AFFOFontFaceUtils.getFontFormat(fontUrl);
     return format ? format.toUpperCase() : 'font';
@@ -3708,6 +3622,94 @@
     return AFFOMessaging.decodeBinaryResponseData(base64Data);
   }
 
+  // Inspect text after AFFO styles have landed. Share the walk across families
+  // and yield between small batches on long articles and scrolling feeds.
+  const customUsage = new Map();
+  const customRoots = new Set();
+  let customObserver, customTimerId, customWalker;
+
+  function stopCustomUsage(name) {
+    customUsage.delete(name.toLowerCase());
+    if (customUsage.size) return;
+    customObserver?.disconnect();
+    clearTimeout(customTimerId);
+    customObserver = customTimerId = customWalker = null;
+    customRoots.clear();
+  }
+
+  function queueCustomRoot(root) {
+    if (!root || !customUsage.size) return;
+    if (root === document.body) customRoots.clear();
+    else if (customRoots.has(document.body)) return;
+    customRoots.add(root);
+    if (!customTimerId) customTimerId = setTimeout(scanCustomUsage, 100);
+  }
+
+  function scanCustomUsage() {
+    customTimerId = null;
+    const deadline = performance.now() + 4;
+    const styles = new WeakMap();
+    while (customUsage.size && performance.now() < deadline) {
+      if (!customWalker) {
+        const root = customRoots.values().next().value;
+        if (!root) return;
+        customRoots.delete(root);
+        if (!root.isConnected || !document.body?.contains(root)) continue;
+        let parent = root.parentElement;
+        while (parent && !customRoots.has(parent)) parent = parent.parentElement;
+        if (parent) continue;
+        customWalker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      }
+      const text = customWalker.nextNode();
+      if (!text) {
+        customWalker = null;
+        continue;
+      }
+      const el = text.parentElement;
+      if (!el || INLINE_MEANINGFUL_IGNORE_TAGS[el.tagName] || !/\S/.test(text.data)) continue;
+      if (!styles.has(el)) styles.set(el, getComputedStyle(el));
+      const css = styles.get(el);
+      if (css.display === 'none' || css.visibility === 'hidden') continue;
+      const family = css.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase();
+      customUsage.get(family)?.(Number(css.fontWeight), css.fontStyle, text.data);
+    }
+    if (customUsage.size) customTimerId = setTimeout(scanCustomUsage, 16);
+  }
+
+  function watchCustomUsage(name, jobs, schedule) {
+    const pending = new Set(jobs.filter(job => !loadedCustomFontFaceKeys[job.loadKey]));
+    if (!pending.size) return stopCustomUsage(name);
+    const variants = new Map();
+    customUsage.set(name.toLowerCase(), (weight, style, text) => {
+      const key = weight + style;
+      if (!variants.has(key)) {
+        variants.set(key, AFFOFontFaceUtils.selectCustomFaces(jobs, weight, style));
+      }
+      const needed = variants.get(key).filter(job => pending.has(job) &&
+        (!job.ranges.length || AFFOFontFaceUtils.customRangeMatches(job.ranges, text)));
+      if (!needed.length) return;
+      for (const job of needed) pending.delete(job);
+      schedule(needed);
+      if (!pending.size) stopCustomUsage(name);
+    });
+    if (!customObserver) {
+      customObserver = new MutationObserver(records => {
+        for (const record of records) {
+          if (record.type === 'attributes') queueCustomRoot(record.target);
+          else if (record.type === 'characterData') queueCustomRoot(record.target.parentElement);
+          else for (const node of record.addedNodes) {
+            queueCustomRoot(node.nodeType === 3 ? node.parentElement : node);
+          }
+        }
+      });
+      customObserver.observe(document.documentElement, {
+        subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ['style', 'class', globalThis.AFFOLineStyles.marker]
+      });
+    }
+    queueCustomRoot(document.body);
+  }
+
   function tryCustomFontFaceAPI(fontName, fontFaceRule, fontConfig) {
     if (!window.FontFace || !document.fonts) {
       debugLog(`[AFFO Content] FontFace API not supported for custom font ${fontName}`);
@@ -3718,42 +3720,15 @@
       var customTimer = createAffoTimer('Custom FontFace ' + fontName);
       debugLog(`[AFFO Content] Parsing custom @font-face rule for ${fontName}`);
 
-      // Parse @font-face rule to extract WOFF2 URLs and font descriptors
-      var fontFaceBlocks = fontFaceRule.split('@font-face')
-        .filter(function (block) { return block.trim().length > 0; })
-        .map(function (block) { return '@font-face' + block; });
-      var selectedFontFaceBlocks = fontFaceBlocks.filter(function (block) {
-        return shouldLoadCustomFontFaceBlock(parseFontFaceWeightDescriptor(block), fontConfig);
-      });
-      if (selectedFontFaceBlocks.length === 0) {
-        selectedFontFaceBlocks = fontFaceBlocks;
-      }
-
-      debugLog(`[AFFO Content] Found ${fontFaceBlocks.length} @font-face blocks for ${fontName}, loading ${selectedFontFaceBlocks.length}`);
-      customTimer.mark('parse', selectedFontFaceBlocks.length + '/' + fontFaceBlocks.length + ' blocks selected');
-
-      var customFontFaceJobs = selectedFontFaceBlocks.map(function (block, index) {
-        var sources = AFFOFontFaceUtils.extractFontFaceSources(block).filter(function (candidate) {
-          return candidate.supported;
-        });
-        var source = sources[0];
-        if (!source) {
-          debugLog(`[AFFO Content] No URL found in @font-face block ${index + 1} for ${fontName}`);
-          return null;
-        }
-
-        var descriptors = buildCustomFontFaceDescriptors(block);
-        var loadKey = getCustomFontFaceLoadKey(fontName, descriptors, index);
+      const entries = AFFOFontFaceUtils.extractFontFaceEntries(fontFaceRule, { includeSources: true });
+      const customFontFaceJobs = entries.map((entry, index) => {
+        const descriptors = buildFontFaceDescriptors(entry);
         return {
-          index: index,
-          fontUrl: source.url,
-          fontFormat: source.format,
-          fontSources: sources,
-          sourceIndex: 0,
-          descriptors: descriptors,
-          loadKey: loadKey
+          index, descriptors, fontSources: entry.sources,
+          weightInfo: entry.weightInfo, ranges: entry.ranges,
+          loadKey: getCustomFontFaceLoadKey(fontName, descriptors, index)
         };
-      }).filter(Boolean);
+      });
 
       if (customFontFaceJobs.length === 0) {
         customTimer.end('(no font URLs)');
@@ -3814,11 +3789,8 @@
       function loadCustomFontFaceJob(job) {
         var index = job.index;
         var sourceIndex = Number(job.sourceIndex) || 0;
-        var fontSources = Array.isArray(job.fontSources) ? job.fontSources : [];
-        var source = fontSources[sourceIndex] || {
-          url: job.fontUrl,
-          format: job.fontFormat
-        };
+        var fontSources = job.fontSources;
+        var source = fontSources[sourceIndex];
         var fontUrl = source.url;
         var declaredFontFormat = source.format;
         var descriptors = job.descriptors;
@@ -3849,8 +3821,6 @@
           var nextSource = fontSources[sourceIndex + 1];
           debugLog(`[AFFO Content] Trying fallback ${nextSource.format || 'font'} source for ${fontName} variant ${index + 1}: ${nextSource.url}`);
           return loadCustomFontFaceJob(Object.assign({}, job, {
-            fontUrl: nextSource.url,
-            fontFormat: nextSource.format,
             sourceIndex: sourceIndex + 1
           }));
         }
@@ -3970,7 +3940,8 @@
         });
       }
 
-      function scheduleDeferredCustomFontFaceLoads(deferredJobs) {
+      let customQueue = Promise.resolve();
+      function scheduleDeferredCustomFontFaceLoads(deferredJobs, idle = false) {
         var queuedDeferredJobs = (deferredJobs || []).filter(function (job) {
           if (!job || !job.loadKey) return false;
           if (loadedCustomFontFaceKeys[job.loadKey] || loadingCustomFontFaceKeys[job.loadKey] || queuedCustomFontFaceKeys[job.loadKey]) {
@@ -3981,9 +3952,8 @@
         });
         if (queuedDeferredJobs.length === 0) return;
 
-        debugLog(`[AFFO Content] Deferring ${queuedDeferredJobs.length} custom font variants for ${fontName} (idle, serial)`);
-        scheduleFontFaceDeferredWork(function () {
-          runWithConcurrency(queuedDeferredJobs, 1, loadCustomFontFaceJob).then(function (results) {
+        function enqueue() {
+          customQueue = customQueue.then(() => runWithConcurrency(queuedDeferredJobs, 1, loadCustomFontFaceJob)).then(function (results) {
             var successCount = countFontLoadSuccesses(results);
             if (successCount !== results.length) invalidateFontReuse(fontName);
             debugLog(`[AFFO Content] Deferred custom font load completed ${successCount}/${results.length} variants for ${fontName}`);
@@ -3992,16 +3962,23 @@
             invalidateFontReuse(fontName);
             debugLog(`[AFFO Content] Deferred custom font load failed for ${fontName}:`, e);
           });
-        });
+        }
+        if (idle) scheduleFontFaceDeferredWork(enqueue);
+        else enqueue();
       }
 
-      return loadInitialCustomFontFaceJobs(customFontFaceJobs).then(function (initialResult) {
+      const selected = AFFOFontFaceUtils.selectCustomFaces(customFontFaceJobs,
+        getRequestedCssWeight(fontConfig) ?? 400, getWantedGoogleFontStyle(fontConfig));
+      const points = selected.some(job => job.ranges.length) ? collectNeededCodePoints() : null;
+      const initial = selected.filter(job => AFFOFontFaceUtils.customRangeMatches(job.ranges, points));
+      return loadInitialCustomFontFaceJobs(initial).then(function (initialResult) {
         var results = initialResult.results;
         var successCount = countFontLoadSuccesses(results);
         elementLog(`Loaded initial ${successCount}/${results.length} custom font variants for ${fontName} (${(initialResult.loadedBytes / (1024 * 1024)).toFixed(2)}MB)`);
         customTimer.end('(initial variants loaded)');
         notifyCustomFontLoaded(successCount);
-        scheduleDeferredCustomFontFaceLoads(initialResult.deferredByBudget);
+        scheduleDeferredCustomFontFaceLoads(initialResult.deferredByBudget, true);
+        watchCustomUsage(fontName, customFontFaceJobs, scheduleDeferredCustomFontFaceLoads);
         return results;
       });
 
@@ -4388,7 +4365,7 @@
             debugLog(`[AFFO Content] Prioritizing font loading after unicode filtering: ${latinUrls.length} Latin, ${latinExtUrls.length} Latin-ext, ${otherUrls.length} other subsets for ${fontName}`);
 
             // Load core Latin first, then defer broader coverage serially to
-            // reduce first-apply memory spikes on FontFace-only domains.
+            // reduce first-apply memory spikes during page startup.
             var prioritizedUrls = latinUrls.concat(latinExtUrls).concat(otherUrls);
 
             if (prioritizedUrls.length === 0) {
@@ -5327,6 +5304,7 @@
 
       if (lastReappliedEntry?.[fontType]?.fontName === fontConfig.fontName) {
         appliedFamilies.set(fontType, fontConfig.fontName);
+        if (customUsage.has(fontConfig.fontName?.toLowerCase())) queueCustomRoot(document.body);
         scheduleFontCleanup();
       }
       return AFFOFontSwapUtils.restoreViewportAnchorAfterLayout(viewportAnchor, window);

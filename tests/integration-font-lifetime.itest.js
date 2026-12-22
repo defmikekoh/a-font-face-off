@@ -5,17 +5,20 @@ const { setup, teardown, openPopup, closePopup, popupExec } = require('./seleniu
 // A two-glyph test WOFF2 made with FontBuilder. Its only drawing is a triangle for A.
 const source = 'data:font/woff2;base64,d09GMgABAAAAAAFAAAoAAAAAAtwAAAD3AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAoYNgE2AiQDBgsGAAQgBYFPByYbPgIArgrsBv1XkMdpQYuPsMt8iId/x373bcMluiTxEMWsSenUyCEVCIX8y4Q3S6XzE4CouhB2C/jflscPCUcPHqfYXZLzhjiw3Q2nOw90usNzIyOmnt6kH+V0FF+qFNQANtpgy1buqyyS+3wDAPpAQkanLNCp6ENRBLYq9SoBIIGCQEY1oAAiN1yeLzzugUDwsy5bVv/l/Ae/Ne5pb4E0kiJLIJihYzqyYCERAIBIR1gQSLIACQAAtR4ECAWeSY3ColEDqtc9sih1Qq1Bz6TZJIteS6iu7Uu2/C8VSy0r02f23Hv3Yce9R5/eXKuM6IM3PZGk6KkhAAA=';
 const css = ['One', 'Two', 'Three', 'Four', 'Five'].map(name =>
-    `@font-face { font-family: "Probe${name}"; src: url("${source}"); }`).join('\n');
+    `@font-face { font-family: "Probe${name}"; src: url("${source}"); }`).concat([
+        'font-weight: 400; unicode-range: U+0000-00FF;',
+        'font-weight: 400; unicode-range: U+0400-04FF;',
+        'font-weight: 700;',
+        'font-weight: 700; font-style: italic;'
+    ].map(descriptors => `@font-face { font-family: "ProbeUsage"; src: url("${source}"); ${descriptors} }`)).join('\n');
 
 test('evicts old popup blobs, keeps shared page faces, and reloads retired families', async () => {
     const { driver, profileDir } = await setup();
     const popup = script => popupExec(driver, script);
     try {
-        const host = await driver.executeScript('return location.hostname');
         await openPopup(driver);
         await popup(`return browser.storage.local.set({
             affoCustomFontsCss: ${JSON.stringify(css)},
-            affoFontFaceOnlyDomains: [${JSON.stringify(host)}],
             affoSubstackRoulette: false
         }).then(() => true)`);
         await closePopup(driver);
@@ -58,6 +61,20 @@ test('evicts old popup blobs, keeps shared page faces, and reloads retired famil
         assert.equal(await driver.executeScript('return document.fonts.has(window.siteFace)'), true);
         await apply(['ProbeOne']);
         await driver.wait(async () => await count('ProbeOne') === 1, 8000);
+
+        await apply(['ProbeUsage']);
+        await driver.wait(async () => await count('ProbeUsage') === 1, 8000);
+        await driver.sleep(700);
+        assert.equal(await count('ProbeUsage'), 1);
+        await driver.executeScript("document.querySelector('p').firstChild.appendData(' Ж')");
+        await driver.wait(async () => await count('ProbeUsage') === 2, 8000);
+        await driver.executeScript("document.querySelector('p').style.cssText += ';font-weight:700;font-style:italic'");
+        await driver.wait(async () => await count('ProbeUsage') === 3, 8000);
+        assert.deepEqual(await driver.executeScript(`
+            return [...document.fonts].filter(face => face.family === 'ProbeUsage')
+                .map(face => face.weight + face.style).sort()`), ['400normal', '400normal', '700italic']);
+        await apply(['ProbeOne']);
+        await driver.wait(async () => await count('ProbeUsage') === 0, 8000);
     } finally {
         await teardown(driver, profileDir);
     }

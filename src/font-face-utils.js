@@ -217,16 +217,18 @@ function parseUnicodeRanges(rangeText) {
     });
 }
 
-function extractFontFaceEntries(cssText) {
+function extractFontFaceEntries(cssText, { includeSources = false } = {}) {
     var entries = [];
     var faceRegex = /@font-face\s*{[^}]*}/gi;
     var match;
     while ((match = faceRegex.exec(String(cssText || ''))) !== null) {
         var block = match[0];
-        var source = getFontFaceSource(block);
+        const sources = extractFontFaceSources(block).filter(candidate => candidate.supported);
+        const source = sources[0];
         if (!source) continue;
         var unicodeRange = getDescriptorValue(block, 'unicode-range');
         entries.push({
+            ...(includeSources ? { sources } : {}),
             url: source.url,
             format: source.format,
             mimeType: source.mimeType,
@@ -399,7 +401,40 @@ function selectFontFaceWarmUrl(cssText, fontConfig) {
     };
 }
 
+// Rank styles first, then follow CSS weight matching (including the 400–500
+// special case). Keep every matching unicode slice of the winning face.
+function selectCustomFaces(jobs, weight, style) {
+    function rank(job) {
+        const actual = job.descriptors.style || 'normal';
+        const styleRank = actual === style ? 0 : actual.startsWith('oblique') ? 1 : 2;
+        const { min, max } = job.weightInfo;
+        let distance = 0;
+        if (min > weight) {
+            distance = min - weight;
+            if (weight < 400) distance += 1000;
+            else if (weight <= 500 && min > 500) distance += 2000;
+        } else if (max < weight) {
+            distance = weight - max + (weight >= 400 ? 1000 : 0);
+        }
+        return styleRank * 4000 + distance;
+    }
+    const scores = jobs.map(rank);
+    const best = Math.min(...scores);
+    return jobs.filter((job, index) => scores[index] === best);
+}
+
+function customRangeMatches(ranges, text) {
+    if (!ranges.length) return true;
+    for (const value of text) {
+        const cp = typeof value === 'number' ? value : value.codePointAt(0);
+        if (ranges.some(([start, end]) => cp >= start && cp <= end)) return true;
+    }
+    return false;
+}
+
 var AFFOFontFaceUtils = {
+    selectCustomFaces,
+    customRangeMatches,
     extractFontFaceEntries: extractFontFaceEntries,
     extractFontFaceSources: extractFontFaceSources,
     getDescriptorValue: getDescriptorValue,

@@ -211,7 +211,6 @@
   const DEFAULT_SERIF = ['PT Serif', 'mencken-std'];
   const DEFAULT_SANS = ['Apercu Pro'];
   const DEFAULT_PRESERVED = ['Font Awesome 5 Free', 'Font Awesome 5 Brands', 'Font Awesome 6 Free', 'Font Awesome 6 Brands', 'FontAwesome', 'Material Icons', 'Material Icons Outlined', 'Material Icons Round', 'Material Icons Sharp', 'Material Symbols Outlined', 'Material Symbols Rounded', 'Material Symbols Sharp', 'bootstrap-icons', 'remixicon', 'icomoon'];
-  const DEFAULT_FFONLY = ['x.com'];
   const DEFAULT_INLINE = [];
   const DEFAULT_WAITFORIT = [];
   const DEFAULT_APPLY_AFTER_PARSING = [];
@@ -1586,7 +1585,6 @@
         'affoKnownSans',
         'affoPreservedFonts',
         'affoDetectionSkipFonts',
-        'affoFontFaceOnlyDomains',
         'affoInlineApplyDomains',
         'affoWaitForItDomains',
         'affoApplyAfterParsingDomains',
@@ -1619,8 +1617,6 @@
       document.getElementById('detection-skip-fonts').value = toTextarea(data.affoDetectionSkipFonts);
       const preserved = Array.isArray(data.affoPreservedFonts) ? data.affoPreservedFonts : DEFAULT_PRESERVED.slice();
       document.getElementById('preserved-fonts').value = toTextarea(preserved);
-      const ffonly = Array.isArray(data.affoFontFaceOnlyDomains) ? data.affoFontFaceOnlyDomains : DEFAULT_FFONLY.slice();
-      document.getElementById('ff-only-domains').value = toTextarea(ffonly);
       const inline = Array.isArray(data.affoInlineApplyDomains) ? data.affoInlineApplyDomains : DEFAULT_INLINE.slice();
       document.getElementById('inline-domains').value = toTextarea(inline);
       document.getElementById('font-path-scopes').value = Object.keys(data.affoApplyMap || {}).filter(key => key.includes('/')).sort().join('\n');
@@ -1761,23 +1757,6 @@
       await browser.storage.local.set({ affoPreservedFonts: DEFAULT_PRESERVED.slice() });
       document.getElementById('preserved-fonts').value = toTextarea(DEFAULT_PRESERVED);
       const s = document.getElementById('status-preserved'); s.textContent = 'Reset'; setTimeout(() => { s.textContent = ''; }, 1500);
-    } catch (e) {}
-  }
-
-  async function saveFFOnly(){
-    try {
-      const raw = document.getElementById('ff-only-domains').value;
-      const list = fromTextarea(raw);
-      await browser.storage.local.set({ affoFontFaceOnlyDomains: list });
-      const s = document.getElementById('status-ffonly'); s.textContent = 'Saved'; setTimeout(() => { s.textContent = ''; }, 1500);
-    } catch (e) {}
-  }
-
-  async function resetFFOnly(){
-    try {
-      await browser.storage.local.set({ affoFontFaceOnlyDomains: DEFAULT_FFONLY.slice() });
-      document.getElementById('ff-only-domains').value = toTextarea(DEFAULT_FFONLY);
-      const s = document.getElementById('status-ffonly'); s.textContent = 'Reset'; setTimeout(() => { s.textContent = ''; }, 1500);
     } catch (e) {}
   }
 
@@ -2054,7 +2033,6 @@
       document.getElementById('local-fonts-editor').value = '';
       document.getElementById('detection-skip-fonts').value = '';
       document.getElementById('preserved-fonts').value = toTextarea(DEFAULT_PRESERVED);
-      document.getElementById('ff-only-domains').value = toTextarea(DEFAULT_FFONLY);
       document.getElementById('inline-domains').value = toTextarea(DEFAULT_INLINE);
       document.getElementById('apply-after-parsing-domains').value = toTextarea(DEFAULT_APPLY_AFTER_PARSING);
       document.getElementById('waitforit-domains').value = toTextarea(DEFAULT_WAITFORIT);
@@ -2153,8 +2131,6 @@
     document.getElementById('reset-detection-skip').addEventListener('click', () => saveDetectionSkip(true));
     document.getElementById('save-preserved').addEventListener('click', savePreserved);
     document.getElementById('reset-preserved').addEventListener('click', resetPreserved);
-    document.getElementById('save-ffonly').addEventListener('click', saveFFOnly);
-    document.getElementById('reset-ffonly').addEventListener('click', resetFFOnly);
     document.getElementById('save-inline').addEventListener('click', saveInline);
     document.getElementById('reset-inline').addEventListener('click', resetInline);
     document.getElementById('save-font-path-scopes').addEventListener('click', saveFontPathScopes);

@@ -31,7 +31,7 @@ Google Fonts CSS2 API URLs are derived at runtime from `fontName` + Google Fonts
 - **popup.js**: Computes css2 URLs directly for popup previews and immediate tab injection, but does not include them in `buildPayload()`
 - **background.js**: Routes `resolveCss2Url` runtime messages from popup/content/toolbar to `background-font-runtime.js`
 - **background-font-runtime.js**: Loads `gfMetadataCache` or bundled `data/gf-axis-registry.json`, memoizes resolved URLs in memory only, and owns CORS-safe font fetch/WOFF2 cache handling
-- **content.js**: Requests css2 URLs from background.js when loading standard Google Fonts or FontFace-only Google Fonts
+- **content.js**: Requests css2 URLs from background.js when loading Google Fonts
 - **popup.js / content.js / left-toolbar.js**: Request css2 URLs from background.js; each keeps only short-lived in-memory promise/memo maps for duplicate calls in the same context
 - **Domain storage (affoApplyMap)**: Does NOT store css2Url
 
@@ -63,14 +63,14 @@ The shared selector in `font-face-utils.js` ignores U+200C and U+200D as subset 
 
 Expired-cache maintenance is deferred five seconds after a background wake, runs at most once per 24 hours (tracked by `affoFontCacheLastMaintenance`), and uses the IndexedDB `timestamp` index to visit only expired rows. Cache statistics use the running byte count, indexed record count and endpoint timestamps.
 
-Custom font `@font-face` blocks support WOFF2, WOFF, TrueType (TTF), and OpenType (OTF) sources over HTTP(S) or base64 `data:` URLs. Source parsing follows the effective final `src` descriptor, skips obsolete EOT/SVG sources, recognizes both `format()` hints and URL/data-MIME formats, and tries the remaining supported sources in declaration order when decoding or fetching one fails. They use the same initial byte-budget and idle serial-defer model on FontFace-only domains, preventing multi-variant custom families from decoding every selected variant in parallel during first apply.
+Custom font `@font-face` blocks support WOFF2, WOFF, TrueType (TTF), and OpenType (OTF) sources over HTTP(S) or base64 `data:` URLs. Source parsing follows the effective final `src` descriptor, skips obsolete EOT/SVG sources, recognizes both `format()` hints and URL/data-MIME formats, and tries the remaining supported sources in declaration order when decoding or fetching one fails. They use the same initial byte-budget and idle serial-defer model on every site, preventing multi-variant custom families from decoding every selected variant in parallel during first apply.
 
 Variable-axis metadata is read from WOFF2, WOFF, TTF, and OTF binaries when an `fvar` table is present.
 
 ## Page font lifetime
 
-Body Contact and TMI share a readiness promise for the same family, loading
-mode, style and weight descriptors. Each panel keeps its own viewport anchor.
+Body Contact and TMI share a readiness promise for the same family,
+style and weight descriptors. Each panel keeps its own viewport anchor.
 If another face of that family is loading, the requesting panel rechecks the
 available weights when the load finishes. A failed readiness promise is evicted.
 
@@ -89,7 +89,7 @@ changes and forced refreshes bypass completed loads. Failed loads and lazy
 subset observer timeouts clear the reuse key so the next edit can retry or
 sample newly added scripts.
 
-The content script tracks its own stylesheet nodes and loaded FontFace
+The content script tracks its own loaded FontFace
 objects by family. A cleanup pass one second after changes preserves active
 panels, pending swaps and resolved Line Change targets, including Sroulette
 selections. A popup preparation expires after 30 seconds if abandoned.
@@ -102,8 +102,9 @@ retired family can register it again.
 - The popup requests the family index from the background. It retrieves and registers CSS on first selection of each custom family. The popup keeps displayed families and two recent previews. Eviction removes owned Google stylesheets or custom styles, revokes their blob URLs and discards any catalog-backed rule text. One-shot WhatFont drafts keep their source text so they can be previewed again.
 - The content script requests a single family via `affoCatalogFamily`. See [Derived family catalog](DATA_STRUCTURES.md#derived-family-catalog).
 - Live popup configs can include `fontFaceRule`. Saving UI state, domain settings or favorites strips the rule.
-- Embedded custom fonts may use WOFF2, WOFF, TTF, or OTF base64 data URLs. On FontFace-only domains (x.com), `tryCustomFontFaceAPI` detects the data MIME, decodes base64 → ArrayBuffer → FontFace.
-- On FontFace-only domains, custom families only load `@font-face` blocks whose `font-weight` range overlaps the current config weight or 700 (for bold descendants). Variable custom fonts preserve range descriptors like `font-weight: 100 900` when creating `FontFace` objects.
+- Embedded custom fonts may use WOFF2, WOFF, TTF, or OTF base64 data URLs. `tryCustomFontFaceAPI` detects the data MIME, decodes base64 → ArrayBuffer → FontFace.
+- Every site uses the binary FontFace loader. Initial selection matches the configured style and weight, including variable ranges, and filters Unicode slices against the sampled page text. The initial byte budget and serial idle queue still apply.
+- While a family has unused faces, one shared observer checks the computed first family, weight and style of text owners after application and on DOM, class, inline style and Line Change marker changes. It batches changed subtrees and yields during long walks. Matching additional variants and character ranges load serially. Observation ends when all variants have been requested or the family retires.
 
 ## Firefox Popup Embedded Font Handling
 
@@ -115,4 +116,4 @@ older engines. In the popup, `ensureCustomFontInjected()` creates a typed
 `Blob` and registers its object URL. [First-scan memory use](VARIABLE_AXES.md#first-scan-memory-use)
 describes the separate metadata inspection path.
 
-FontFace-only page path: avoids CSS font URLs entirely. `tryCustomFontFaceAPI()` decodes the same base64 payload to an ArrayBuffer and passes it to `new FontFace(...)`.
+`tryCustomFontFaceAPI()` decodes the same base64 payload to an ArrayBuffer and passes it to `new FontFace(...)`.
