@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseArgs } = require('../scripts/android-firefox-inspect');
-const { restoreNormalProfile } = require('../scripts/android-firefox-normal-profile');
+const { mobilePreferences, restoreNormalProfile } = require('../scripts/android-firefox-normal-profile');
 
 const target = ['--serial', 'test-phone', '--package', 'org.mozilla.fenix'];
 
@@ -44,4 +44,16 @@ test('existing GeckoView config is rejected before device mutations', async () =
         return 'org.mozilla.fenix-geckoview-config.yaml';
     }), /Refusing to replace existing/);
     assert.deepEqual(calls, [['shell', 'ls', '/data/local/tmp']]);
+});
+
+test('Nightly mobile default preserves other DataStore entries and is idempotent', () => {
+    const other = Buffer.from('0a090a0361626312020801', 'hex');
+    const seeded = mobilePreferences(other);
+    assert.deepEqual(seeded.subarray(0, other.length), other);
+    assert.equal(seeded.subarray(other.length).toString('hex'),
+        '0a1c0a16' + Buffer.from('desktop_browsing_key_2').toString('hex') + '12020800');
+    assert.deepEqual(mobilePreferences(seeded), seeded);
+    assert.deepEqual(mobilePreferences([]), seeded.subarray(other.length));
+    seeded[seeded.length - 1] = 1;
+    assert.throws(() => mobilePreferences(seeded), /existing desktop browsing preference/);
 });

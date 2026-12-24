@@ -41,6 +41,7 @@
     let ignoreCommentsDomains = [];
     const isChatGpt = AFFOSiteDetection.isChatGptHost(location.hostname);
     const isX = /(^|\.)x\.com$/i.test(location.hostname);
+    const geckoX = isX && /Firefox\//.test(navigator.userAgent);
     const isWikipedia = location.hostname.endsWith('.wikipedia.org');
     const isSubstack = AFFOSiteDetection.isSubstackDocument(document, location, window);
     const chatGptRootSelector = AFFOSiteDetection.CHATGPT_CONTENT_ROOT_SELECTOR;
@@ -160,9 +161,9 @@
         return scratchStyle.cssText;
     }
 
-    function detachedXBranch(node) {
+    function detachedXBranch(node, videoControls) {
         return node.nodeType === 1 && !node.isConnected &&
-            (node.matches(excludedUI) || node.matches('article') || node.querySelector('article')) &&
+            (videoControls || node.matches(excludedUI) || node.matches('article') || node.querySelector('article')) &&
             !affectsStyles(node);
     }
 
@@ -233,7 +234,8 @@
                 if (!paragraph && record.type === 'childList' && record.removedNodes.length &&
                     !pendingScan && !closedSections.size && document.body?.contains(el) &&
                     !painted.has(el) && !hasPaintedAncestor(el) &&
-                    Array.from(record.removedNodes).every(detachedXBranch) &&
+                    Array.from(record.removedNodes).every(node =>
+                        detachedXBranch(node, el.closest('[role="group"]')?.querySelector('video'))) &&
                     Array.from(record.addedNodes).every(node => node.nodeType === 1 && !affectsStyles(node))) {
                     restoreStyles(record.removedNodes);
                     sourceSummary = null;
@@ -906,9 +908,19 @@
             // line boxes even when only a descendant owns text (p > a > u).
             // Match each wrapper independently before building inheritance guards.
             const boxes = new Set();
+            const wrappedText = [];
+
             for (const el of changes.keys()) {
-                const block = el.closest('p,li');
-                if (!block || el === block) continue;
+                // X wraps whole posts in list items. The article separates
+                // their line boxes, so player edits must not repaint the post.
+                // Firefox can keep the original glyphs on interior lines
+                // of a pre-wrapped span unless its line box also matches.
+                const block = el.closest(isX ? 'p,li,article,div[lang].whitespace-pre-wrap,[data-testid="tweetText"]' : 'p,li');
+                if (!block || el === block || block.tagName === 'ARTICLE') continue;
+                if (geckoX && block.tagName === 'DIV' && el.tagName === 'SPAN' &&
+                    !el.childElementCount && el.textContent.includes('\n') && getComputedStyle(el).display === 'inline') {
+                    wrappedText.push([el, block]);
+                }
                 boxes.add(block);
                 for (let parent = el.parentElement; parent !== block && parent?.matches('a,span,u,em,i,b,strong'); parent = parent.parentElement) {
                     if (boxes.has(parent)) break;
@@ -949,6 +961,15 @@
                 }
             }
             if (restartable && pendingRoots === null) return true;
+            // Gecko may retain stale text frames between explicit newlines
+            // despite correct computed styles. Flatten only text-only spans
+            // whose containing line box supplies the replacement metrics.
+            for (const [el, block] of wrappedText) {
+                const change = changes.get(el);
+                if (changes.get(block)?.target !== change.target) continue;
+                change.guard = { ...change.guard, display: 'contents' };
+                change.props = { ...change.props, display: 'contents' };
+            }
             for (const [el, change] of changes) {
                 if (chunked) yield;
                 if (!el.isConnected) continue;
@@ -1102,9 +1123,12 @@
         }).catch(error => console.error('[AFFO] Could not resolve Line Change pools', error));
     }
 
+    // Firefox Android can report a desktop UA on tablets. Its toolbar
+    // changes the viewport height during a swipe without reflowing X text.
+    const ignoreHeightResize = android || (isX && navigator.maxTouchPoints > 0);
     let viewportWidth = window.innerWidth;
     window.addEventListener('resize', () => {
-        if (android && viewportWidth === window.innerWidth) return;
+        if (ignoreHeightResize && viewportWidth === window.innerWidth) return;
         viewportWidth = window.innerWidth;
         invalidateList();
         if (rules.length || highlightFamily) schedule();

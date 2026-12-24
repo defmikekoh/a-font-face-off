@@ -58,6 +58,19 @@ the affected subtree, including the enclosing paragraph and any painted
 ancestors that supply inherited replacements. The document, body, direct
 body children, main containers and stylesheet nodes keep the broader scan.
 
+On touch screens, height-only resizes from browser toolbar movement skip
+the scan even with a desktop user agent. Width changes still trigger a scan.
+Line-box matching stops at the article boundary so a timeline list item
+does not couple post text to video controls. Detached controls within a
+video group follow the same cleanup rules as detached articles.
+
+Line Change matches the post text container and intermediate inline wrappers
+as line boxes. In Firefox a single inline span can report the replacement
+while interior lines between newlines still use the original glyphs.
+For multiline text-only inline spans with the same target as their post
+container, a tracked `display: contents` declaration lets the surrounding
+line box supply the metrics. Measure individual text ranges on retest.
+
 When X removes an independent article, article wrapper or excluded UI element,
 Line Change restores the detached subtree's original styles, drops its source counts and
 queues any replacement elements. This leaves unrelated tweets untouched and

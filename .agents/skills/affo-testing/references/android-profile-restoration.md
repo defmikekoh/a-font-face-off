@@ -2,6 +2,16 @@
 
 Check [Android authorization](../SKILL.md#android-authorization) before any reset. Replace `my-android-device` with the configured target alias.
 
+## Mobile browsing after a Nightly reset
+
+The user prefers **Site settings → Always request desktop site** off. On an authorized reset of `org.mozilla.fenix`, keep normal-profile seeding enabled. The existing Marionette restoration writes the absent `desktop_browsing_key_2` boolean as false in Fenix's AndroidX `files/datastore/fenix_preferences.preferences_pb` before its verification restart. It preserves other entries. This is a Fenix preference for new tabs. Gecko preferences, UA overrides and the per-tab Desktop site switch do not set that default.
+
+Check `normalProfileSeed.success`, `alwaysRequestDesktopSite === false` and an Android `afterRestartUserAgent` under that same result. Use the existing restart and avoid navigating Settings. This was verified on Nightly 164 with tablet-sized Android 16 emulation. The storage key is version-dependent. If verification fails, check [Mozilla's repository implementation](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/desktopmode/DesktopModeRepository.kt) before changing the harness.
+
+This runs after temporary WebDriver checks and bookmark restoration. It does not change existing tabs, `--restore-normal-profile-only`, `--skip-normal-profile-seed` or `--skip-addon` runs. Do not edit a live user's DataStore.
+
+## Extension storage and bookmarks
+
 WebDriver inspections are unseeded by default. Only when a test explicitly passes `--seed-substack-roulette`, the temporary profile is seeded with favorite **Charis** (font family Charis SIL) in the Sroulette Serif pool and **Andika** in the Sroulette Sans pool. It also seeds Substack Roulette Line Change enabled with the default `Spectral -> Sroulette Serif` rule. Use `--skip-substack-roulette-seed` when a clean extension-storage state is specifically needed; `--seed-serif` and `--seed-sans` still allow one-run overrides.
 
 These extension-storage seeds belong to geckodriver's temporary profile, not the normal Fenix profile subsequently used by `web-ext`. A successful `storageSeed.confirmedValues` report verifies only the WebDriver session; it does not establish persistent post-reset favorites. After quitting the temporary session, the harness restores bookmarks and separately restores favorites/pools in normal Fenix through `scripts/android-firefox-normal-profile.js`. The helper starts normal Fenix with a temporary GeckoView Marionette configuration and attaches geckodriver using `--connect-existing`, with no Android capabilities and no package-data reset. It checks the actual `/files/mozilla/` profile path, installs AFFO temporarily, merges the favorites, then restarts and reinstalls AFFO to verify persistence without writing again. It removes its configuration and forward, restores the prior Android debug-app and Note10 power settings, and leaves Nightly stopped. Run `web-ext` again to install the temporary extension for normal use; its stored choices persist. This does not enable Remote debugging via USB through the UI. Existing GeckoView configuration is a conflict to resolve, not a file to overwrite. Do not run another data-clearing WebDriver session to inspect that installation.

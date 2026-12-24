@@ -50,6 +50,8 @@ For direct ADB commands, substitute the verified literal serial and run one oper
 - Review [profile restoration](references/android-profile-restoration.md) before resets or when testing storage. Temporary WebDriver seeds and persistent Fenix favorites have separate verification.
 - For visibility or reload issues read [page verification](references/android-page-verification.md). For native timing and sampling read [profiling](references/android-native-profiling.md).
 
+For ordinary Nightly resets, leave **Site settings → Always request desktop site** off. The [normal-profile restoration](references/android-profile-restoration.md) sets this directly. Check the reported Android user agent after restart, especially on tablets. Do not reset an existing session to change its layout.
+
 ## Chromium Android MV3
 
 Use `npm run build:chromium` for shared MV3 source. Follow [Vivaldi Snapshot](references/vivaldi-snapshot.md) for unpacked installs or [Edge Canary](references/edge-canary.md) for CRX installation and WebDAV. Preserve existing sessions for iteration. Never use the Firefox harness with Chromium packages.

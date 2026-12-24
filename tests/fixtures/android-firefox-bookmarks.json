@@ -140,6 +140,11 @@
     "note": "Mobile and desktop use different first families. Inspect the mobile stack before creating a Line Change rule."
   },
   {
+    "title": "X — multiline video post and reply",
+    "url": "https://x.com/andreysuperior/status/2133696486382649505",
+    "note": "Use Line Change to replace TwitterChirp with Andika at 20px and 1.45 line height. Scroll between “grainy broadcast footage” and “analyze these sequential video frames” in mobile and desktop modes and verify the interior lines visually at 29px spacing, even when computed styles look correct."
+  },
+  {
     "title": "X — NASA",
     "url": "https://x.com/NASA",
     "note": "Line Change should list TwitterChirp behind XEmojiOverridesFirefox or XEmojiOverrides. Apply a replacement and check that newly loaded posts keep their emoji prefix when scrolling."

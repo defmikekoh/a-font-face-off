@@ -31,6 +31,10 @@ JSON.stringify({ active, packaged, match: JSON.stringify(active) === JSON.string
 
 If they differ, save the evidence, then press **R** in the running Android `web-ext` terminal and wait for the reload to finish (or reload the temporary AFFO descriptor via RDP). Reopen the extension view, compare again, and refresh the source tab to verify injection and computed styles. Preserve the profile.
 
+## Verify multiline text on X
+
+Check the foreground package, document visibility and user agent. On tablets an existing tab may retain desktop mode after the default changes. Firefox can report the requested style for an entire span while interior lines still render in the old face. Compare a screenshot and individual `Range.getClientRects()` widths with canvas text measurements after scrolling in both directions. For `display: contents`, measure the text node's ranges because the span has no box.
+
 ## Identify the popup and source page
 
 Android has both a native full-viewport browser-action surface (`popup.html`) and the toolbar-created popup tab (`popup.html?domain=…&sourceTabId=…`). A visible native popup can be absent from RDP `listTabs`, while `browser.extension.getViews()` reveals it from another real AFFO context. A native surface and a popup tab can coexist. Reproduce the user's entry path; label a different surface as a comparison.

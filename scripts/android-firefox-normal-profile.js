@@ -18,7 +18,44 @@ function buildNormalProfileSeed(serif = 'Charis', sans = 'Andika') {
     };
 }
 
+// Fenix stores this default in AndroidX Preferences DataStore, outside Gecko.
+// Add only a missing map entry on a freshly reset profile. Keep the original
+// serialized entries byte-for-byte and never replace an explicit preference.
+function mobilePreferences(bytes) {
+    const key = Buffer.from('desktop_browsing_key_2');
+    // PreferenceMap.preferences (1): key (1), Value (2) containing boolean (1).
+    const entry = Buffer.concat([Buffer.from([10, key.length + 6, 10, key.length]), key, Buffer.from([18, 2, 8, 0])]);
+    const data = Buffer.from(bytes);
+    if (data.includes(entry)) return data;
+    if (data.includes(key)) throw new Error('Unexpected existing desktop browsing preference');
+    return Buffer.concat([data, entry]);
+}
+
+async function setMobileDefault(driver, profile, write) {
+    const file = path.posix.join(path.posix.dirname(path.posix.dirname(profile)), 'datastore', 'fenix_preferences.preferences_pb');
+    const read = await driver.executeAsyncScript(`
+        const [file, done] = arguments;
+        (async () => await IOUtils.exists(file) ? Array.from(await IOUtils.read(file)) : [])()
+            .then(bytes => done({bytes}), error => done({error: String(error)}));
+    `, file);
+    if (read.error) throw new Error(read.error);
+    const updated = mobilePreferences(read.bytes);
+    if (updated.length === read.bytes.length) return;
+    if (!write) throw new Error('Mobile default did not persist across Nightly restart');
+    const error = await driver.executeAsyncScript(`
+        const [file, original, updated, done] = arguments;
+        (async () => {
+            await IOUtils.makeDirectory(PathUtils.parent(file));
+            const current = await IOUtils.exists(file) ? Array.from(await IOUtils.read(file)) : [];
+            if (JSON.stringify(current) !== JSON.stringify(original)) throw new Error('Fenix preferences changed');
+            await IOUtils.write(file, Uint8Array.from(updated), {tmpPath: file + '.affo-tmp'});
+        })().then(() => done(null), e => done(String(e)));
+    `, file, read.bytes, Array.from(updated));
+    if (error) throw new Error(error);
+}
+
 async function restoreNormalProfile(args, report, runAdb) {
+    const seedMobile = !args.restoreNormalProfileOnly && args.packageName === 'org.mozilla.fenix';
     const result = report.normalProfileSeed = { success: false };
     if (!args.seedNormalProfile || args.skipAddon) {
         Object.assign(result, { skipped: true, reason: args.skipAddon ? 'no addon' : 'disabled' });
@@ -82,6 +119,10 @@ async function restoreNormalProfile(args, report, runAdb) {
                 await driver.setContext(firefox.Context.CHROME);
                 const url = await driver.executeScript('return WebExtensionPolicy.getByID("a-font-face-off@example.com").getURL("left-toolbar-iframe.html")');
                 await driver.setContext(firefox.Context.CONTENT);
+                if (!write && seedMobile) {
+                    result.afterRestartUserAgent = await driver.executeScript('return navigator.userAgent');
+                    assert.match(result.afterRestartUserAgent, /Android/, 'Expected mobile Nightly after restart');
+                }
                 const original = await driver.getWindowHandle();
                 await driver.switchTo().newWindow('tab');
                 try {
@@ -105,6 +146,15 @@ async function restoreNormalProfile(args, report, runAdb) {
                                 assert.deepEqual(values.values[key][name], seed.affoFavorites[name]);
                             }
                         } else assert.deepEqual(values.values[key], seed[key]);
+                    }
+                    if (seedMobile) {
+                        await driver.setContext(firefox.Context.CHROME);
+                        try {
+                            await setMobileDefault(driver, profile, write);
+                            if (!write) result.alwaysRequestDesktopSite = false;
+                        } finally {
+                            await driver.setContext(firefox.Context.CONTENT);
+                        }
                     }
                     return values.values;
                 } finally {
@@ -139,4 +189,4 @@ async function restoreNormalProfile(args, report, runAdb) {
     }
 }
 
-module.exports = { buildNormalProfileSeed, restoreNormalProfile };
+module.exports = { mobilePreferences, buildNormalProfileSeed, restoreNormalProfile };

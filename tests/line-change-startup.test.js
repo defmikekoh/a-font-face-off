@@ -255,6 +255,15 @@ test('X isolates feed animations and detached articles without masking typograph
     const button = { nodeType: 1, matches: selector => selector.includes('button'), isConnected: false };
     deliver([{ type: 'childList', target, removedNodes: [button], addedNodes: [] }]);
     assert.deepEqual(calls.splice(0), [button]);
+    const player = { ...target, closest: selector => selector === '[role="group"]'
+        ? { querySelector: name => name === 'video' } : null };
+    const controls = { ...target, isConnected: false };
+    const swapControls = () => deliver([{ type: 'childList', target: player, removedNodes: [controls], addedNodes: [next] }]);
+    swapControls();
+    assert.deepEqual(calls.splice(0), [controls, next]);
+    controls.stylesheet = true;
+    swapControls();
+    assert.deepEqual(calls.splice(0), ['global']);
     tweet.isConnected = true;
     replace();
     tweet.isConnected = false;
@@ -332,4 +341,45 @@ test('LC rejects stale percentage snapshots before writing any owner', () => {
     context.observer.takeRecords = () => [{}];
     assert.equal(edit({ fontSizeScale: 150 }), false);
     assert.equal(entry.config.fontSizeScale, 125);
+});
+
+test('X ignores toolbar height changes with a desktop UA on touch screens but rescans on width changes', () => {
+    for (const [isX, maxTouchPoints, expected] of [[true, 5, 0], [true, 0, 1], [false, 5, 1]]) {
+        let resize;
+        let scans = 0;
+        const window = { innerWidth: 813, addEventListener(type, fn) { resize = fn; } };
+        vm.runInNewContext(source.slice(source.indexOf('    const ignoreHeightResize'), source.indexOf('    globalThis.AFFOLineChange =')), {
+            window, navigator: { maxTouchPoints }, isX, android: false, rules: [{}],
+            invalidateList() {}, schedule() { scans++; }
+        });
+        resize();
+        assert.equal(scans, expected);
+        window.innerWidth = 908;
+        resize();
+        assert.equal(scans, expected + 1);
+    }
+});
+
+test('Firefox X flattens only multiline text spans sharing their post line box target', () => {
+    const boxes = source.slice(source.indexOf('            const boxes = new Set();'),
+        source.indexOf('            for (const box of boxes)'));
+    const flatten = source.slice(source.indexOf('            for (const [el, block] of wrappedText)'),
+        source.indexOf('            for (const [el, change] of changes)'));
+    const target = {};
+    const block = { tagName: 'DIV', closest: () => block };
+    const span = {
+        tagName: 'SPAN', parentElement: block, closest: () => block,
+        textContent: 'intro\ninterior\nend', childElementCount: 0
+    };
+    function render({ geckoX = true, boxTarget = target, ...props } = {}) {
+        const change = { props: { 'font-size': '20px' }, target };
+        const changes = new Map([[{ ...span, ...props }, change], [block, { target: boxTarget }]]);
+        vm.runInNewContext(boxes + flatten, { changes, geckoX, isX: true, getComputedStyle: () => ({ display: 'inline' }) });
+        return change;
+    }
+    assert.equal(render().props.display, 'contents');
+    assert.equal(render().guard.display, 'contents');
+    for (const option of [{ childElementCount: 1 }, { textContent: 'one line' }, { boxTarget: {} }, { geckoX: false }]) {
+        assert.equal(render(option).props.display, undefined);
+    }
 });
