@@ -408,7 +408,9 @@ WhatFont overlays, metadata/widget patterns, configured comment views, and
 preserved font families. Its text-owner scan and first-family source matching
 remain Line Change-specific; it does not use TMI's serif/sans/mono classification
 or marker attributes. On ChatGPT, Line Change starts its text scans at the same
-visible main roots as TMI and skips unrelated document mutations. It still
+visible main roots as TMI and skips unrelated document mutations. It excludes
+`.thread-composer-column` and ignores composer-only mutations so resizing the
+recap card cannot repeatedly trigger full scans. It still
 rescans when content roots are mounted, removed, or revealed.
 
 Highlight builds CSS Highlight ranges from those text nodes. Apply uses the same

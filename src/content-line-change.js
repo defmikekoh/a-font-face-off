@@ -48,9 +48,10 @@
     let chatGptScanRoots = [];
     const toolbarSelector = '#affo-left-toolbar-iframe,#affo-quick-pick-overlay,#affo-unhide-icon';
     const staticUI = 'h1,h2,h3,h4,h5,h6,header,nav,button,select,textarea';
+    const chatGptComposer = '.thread-composer-column';
     const excludedUI = 'h1,h2,h3,h4,h5,h6,nav,header,footer:not(article footer),aside,form,button,input,select,textarea,label,figcaption,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="dialog"],[aria-modal="true"],[role="toolbar"],[role="button"],[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
     const excludedOwners = 'script,style,noscript,template,[data-affo-guard],.no-affo,#affo-quick-pick-overlay,' +
-        excludedUI + ',.post-header,.main-menu,[class*="topBar"]';
+        excludedUI + ',.post-header,.main-menu,[class*="topBar"]' + (isChatGpt ? ',' + chatGptComposer : '');
     const xExclusionAttributes = ['role', 'aria-modal', 'contenteditable'];
     let pendingRoots = new Set();
     let canYield = true;
@@ -384,7 +385,17 @@
         return node.nodeType === 1 && (node.matches(chatGptRootSelector) || !!node.querySelector(chatGptRootSelector));
     }
 
+    // The recap card lives inside main. Restyling it changes its height,
+    // which toggles its visibility and can trigger another full scan.
+    function composerMutation(record) {
+        const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        if (target?.closest(chatGptComposer)) return true;
+        return record.type === 'childList' && [...record.addedNodes, ...record.removedNodes]
+            .every(node => node.nodeType === 1 && node.matches(chatGptComposer));
+    }
+
     function affectsChatGptContent(record) {
+        if (composerMutation(record)) return false;
         if (chatGptScanRoots.some(root => root.contains(record.target))) return true;
         // Ancestor visibility changes can reveal an already mounted main.
         if (record.type === 'attributes') return containsChatGptRoot(record.target);
@@ -599,7 +610,9 @@
     let idleRequest;
     let idleExpiry;
     let idleRevision = 0;
-    const idleObserver = new MutationObserver(invalidateList);
+    const idleObserver = new MutationObserver(records => {
+        if (!isChatGpt || !records.every(composerMutation)) invalidateList();
+    });
     function invalidateList() {
         idleRevision++;
         clearTimeout(idleExpiry);

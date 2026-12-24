@@ -383,3 +383,22 @@ test('Firefox X flattens only multiline text spans sharing their post line box t
         assert.equal(render(option).props.display, undefined);
     }
 });
+
+test('ChatGPT Line Change ignores the composer inside main but still tracks messages', () => {
+    const main = { contains: () => true };
+    const composer = { nodeType: 1, matches: selector => selector === '.thread-composer-column' };
+    const card = { nodeType: 1, closest: selector => composer.matches(selector) ? composer : null };
+    const message = { nodeType: 1, closest: () => null, matches: () => false };
+    const context = vm.createContext({ isChatGpt: true, chatGptScanRoots: [main] });
+    vm.runInContext(uiSelectors + source.slice(source.indexOf('    function composerMutation('),
+        source.indexOf('    function schedule(')), context);
+    assert.ok(vm.runInContext('excludedOwners', context).split(',').includes('.thread-composer-column'));
+    assert.ok(!vm.runInNewContext(uiSelectors + 'excludedOwners', { isChatGpt: false }).includes('thread-composer-column'));
+    const affects = context.affectsChatGptContent;
+    assert.equal(affects({ type: 'attributes', target: card, attributeName: 'class' }), false);
+    assert.equal(affects({ type: 'characterData', target: { nodeType: 3, parentElement: card } }), false);
+    const removal = { type: 'childList', target: message, removedNodes: [composer], addedNodes: [] };
+    assert.equal(affects(removal), false);
+    assert.equal(affects({ ...removal, addedNodes: [message] }), true);
+    assert.equal(affects({ type: 'characterData', target: { nodeType: 3, parentElement: message } }), true);
+});
