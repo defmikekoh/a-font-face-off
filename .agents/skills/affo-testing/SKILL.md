@@ -52,6 +52,29 @@ For direct ADB commands, substitute the verified literal serial and run one oper
 
 For ordinary Nightly resets, leave **Site settings → Always request desktop site** off. The [normal-profile restoration](references/android-profile-restoration.md) sets this directly. Check the reported Android user agent after restart, especially on tablets. Do not reset an existing session to change its layout.
 
+## Exploratory and intermittent regressions
+
+For multi-step investigations use the `agent-device` skill's exploratory workflow. Keep a short evolving plan in `ztemp/` with the reported path, expected page effect, evidence, run budget and open questions. Start with the affected build and entry point. Choose the next variation from observed evidence.
+
+| Scenario | Preserve the native action | Independent check |
+|---|---|---|
+| Reload stall | Repeat the reported menu refresh or pull gesture on the same article | Verify visible tab URL, loaded faces and computed family on visible paragraphs. Record elapsed observation time and connectivity. |
+| Popup or grip regression | Open from the reported menu, drag and dismiss as reported | Compare device screenshot with viewport and control bounds. Reopen and read the retained value where persistence is expected. |
+| Apply or line selection | Use the real Apply or line control | Verify the intended tab and frame, computed style and relevant highlight ranges. Check an unaffected element for unintended changes. |
+
+For background repetitions prefer a focused harness that checks the page effect on every attempt. Keep native-only replay results separate. Use a single driver and a fixed build per target. Avoid concurrent rebuilds or profile changes. In custom runners, save the first failed iteration's screenshot, URL, page measurements and relevant logs before teardown. Bound reads from a stalled document and follow [native profiling](references/android-native-profiling.md) for sampling.
+
+Review evidence against the original symptom independently of the runner's verdict. Report the exact path, build, attempted and planned counts, observed failures, blocked checks, recoveries and evidence paths. Verify fixes from the original start state. A successful retry does not erase a failure.
+
+## Optional Android native checks with agent-device
+
+Use the `agent-device` skill and its Android reference for command examples. Apply the Android authorization rules above. Saved-image comparison works with existing ADB captures. For live failures preserve the browser and debugging connection. Android `agent-device close` force-stops the package. Use a verified serial and dedicated session for controlled runs, with `--no-test-ime` for real keyboard and viewport tests.
+
+- **Popup clipping or toolbar visibility** — capture the same native entry point, page, orientation, toolbar and keyboard state before and after the change. Compare clean device PNGs with `agent-device diff screenshot --baseline ztemp/before.png ztemp/after.png --out ztemp/delta.png --threshold 0 --json`. Check `data.match` even on exit 0. Relate changed regions to popup and viewport measurements. Keep an overlay of refs separate.
+- **Slider and panel grips** — locate the control from a fresh screenshot, use a measured pan or alternating swipes, then verify the final control value, computed page style and visible highlights where applicable. Validate each orientation independently. Use native video for transient problems.
+- **Repeated menu paths** — record the exact reported entry and return sequence with a positive destination wait. Confirm tab identity and page state with the browser inspector after replay. Preserve the first divergence before retrying or repairing a selector.
+- **Jank** — compare frame health or capture Perfetto around a bounded interaction. Use the [Firefox profiling workflow](references/android-native-profiling.md) for Gecko stacks and font settlement. CLI action latency and a quiet accessibility tree cannot establish Apply timing.
+
 ## Chromium Android MV3
 
 Use `npm run build:chromium` for shared MV3 source. Follow [Vivaldi Snapshot](references/vivaldi-snapshot.md) for unpacked installs or [Edge Canary](references/edge-canary.md) for CRX installation and WebDAV. Preserve existing sessions for iteration. Never use the Firefox harness with Chromium packages.
