@@ -2386,6 +2386,23 @@ describe('Google Drive first-sync behavior', () => {
         assert.ok(JSON.parse(favoritesPush.content).affoFavorites.LocalOnly);
     });
 
+    it('pulls Quick Pick order and custom tags without orphaned memberships', async () => {
+        const harness = createHarness({
+            localSeed: { affoApplyMap: {}, affoSyncMeta: { lastSync: 0, items: {} } },
+            remoteManifest: null,
+            remoteAppFiles: {
+                'favorites.json': {
+                    affoFavorites: { A: { fontName: 'Inter' }, B: { fontName: 'Rubik' } },
+                    affoFavoritesOrder: ['A', 'B'],
+                    affoFavoriteTags: { quickPick: ['B', 'A'], custom: { Reading: ['B', 'Gone'], Empty: [] } }
+                }
+            }
+        });
+        assert.equal((await harness.runSync()).ok, true);
+        assert.deepEqual(JSON.parse(JSON.stringify(harness.storageData.affoFavoriteTags)),
+            { quickPick: ['B', 'A'], custom: { Reading: ['B'], Empty: [] } });
+    });
+
     it('strips legacy fontFaceRule from favorites pulled from remote', async () => {
         const harness = createHarness({
             localSeed: {

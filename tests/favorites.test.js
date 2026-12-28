@@ -175,3 +175,30 @@ test('popup setup, picker and pool queries share a single favorites read', async
         else global.browser = previousBrowser;
     }
 });
+
+test('tag membership preserves existing pools and seeds only legacy Quick Picks', () => {
+    const { readTags } = require('../src/favorites.js');
+    const order = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const data = { affoSubstackRouletteSerif: ['A', 'F', 'Missing'], affoSubstackRouletteSans: ['A'] };
+    const legacy = readTags(data, order);
+    assert.deepEqual([...legacy.get('Quick Pick')], order.slice(0, 5));
+    assert.deepEqual([...legacy.get('Sroulette Serif')], ['A', 'F']);
+    assert.deepEqual([...legacy.get('Sroulette Sans')], ['A']);
+    data.affoFavoriteTags = { quickPick: [], custom: { Reading: ['F', 'F', 'Missing'], Empty: [] } };
+    const tags = readTags(data, order);
+    assert.deepEqual([...tags.get('Quick Pick')], []);
+    assert.deepEqual([...tags.get('Reading')], ['F']);
+    assert.equal(tags.get('Empty').size, 0);
+    data.affoFavoriteTags.quickPick = [...order].reverse();
+    assert.deepEqual([...readTags(data, order).get('Quick Pick')], [...order].reverse());
+});
+
+test('custom tags reserve built-ins and filters and accept case-only renames', () => {
+    const { validTag } = require('../src/favorites.js');
+    const tags = new Set(['Reading']);
+    for (const name of ['', 'QUICK PICK', 'sroulette sans', 'Sroulette Serif', 'all', 'Untagged', 'reading']) {
+        assert.equal(validTag(name, tags), false);
+    }
+    assert.equal(validTag('READING', tags, 'Reading'), true);
+    assert.equal(validTag('E-ink', tags), true);
+});

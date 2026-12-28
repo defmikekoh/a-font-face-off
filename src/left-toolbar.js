@@ -831,7 +831,33 @@
         updateToolbarAvailability();
     }
 
-    // Create quick-pick menu in page context (not iframe)
+    function styleQuickPickButton(btn) {
+        btn.style.cssText = `
+            padding: 0 !important;
+            font-size: inherit !important;
+            font-family: inherit !important;
+            background: #f8f9fa !important;
+            border: 1px solid #dee2e6 !important;
+            border-radius: 4px !important;
+            color: #495057 !important;
+            cursor: pointer !important;
+            display: none;
+            font-weight: 500 !important;
+            transition: all 150ms ease !important;
+            text-align: left !important;
+            line-height: 1.4 !important;
+            letter-spacing: normal !important;
+            text-transform: none !important;
+            flex-shrink: 0 !important;
+            min-height: 40px !important;
+            box-sizing: border-box !important;
+        `;
+        btn.onmouseover = function() { if (!this.disabled) { this.style.setProperty('background', '#e9ecef', 'important'); this.style.setProperty('border-color', '#495057', 'important'); } };
+        btn.onmouseout = function() { if (!this.disabled) { this.style.setProperty('background', '#f8f9fa', 'important'); this.style.setProperty('border-color', '#dee2e6', 'important'); } };
+        btn.onmousedown = function() { if (!this.disabled) this.style.setProperty('background', '#dee2e6', 'important'); };
+        btn.onmouseup = function() { if (!this.disabled) this.style.setProperty('background', '#e9ecef', 'important'); };
+    }
+
     function createQuickPickMenuIfNeeded() {
         if (quickPickMenu) return quickPickMenu;
 
@@ -971,43 +997,17 @@
         body.appendChild(message);
 
         // Create Sroulette and favorite buttons (matching Load Favorites modal button styling)
-        const buttonStyleFn = function(btn) {
-            btn.style.cssText = `
-                padding: 0 !important;
-                font-size: inherit !important;
-                font-family: inherit !important;
-                background: #f8f9fa !important;
-                border: 1px solid #dee2e6 !important;
-                border-radius: 4px !important;
-                color: #495057 !important;
-                cursor: pointer !important;
-                display: none;
-                font-weight: 500 !important;
-                transition: all 150ms ease !important;
-                text-align: left !important;
-                line-height: 1.4 !important;
-                letter-spacing: normal !important;
-                text-transform: none !important;
-                min-height: 40px !important;
-                box-sizing: border-box !important;
-            `;
-            btn.onmouseover = function() { if (!this.disabled) { this.style.setProperty('background', '#e9ecef', 'important'); this.style.setProperty('border-color', '#495057', 'important'); } };
-            btn.onmouseout = function() { if (!this.disabled) { this.style.setProperty('background', '#f8f9fa', 'important'); this.style.setProperty('border-color', '#dee2e6', 'important'); } };
-            btn.onmousedown = function() { if (!this.disabled) this.style.setProperty('background', '#dee2e6', 'important'); };
-            btn.onmouseup = function() { if (!this.disabled) this.style.setProperty('background', '#e9ecef', 'important'); };
-        };
-
         SROULETTE_POOLS.forEach(pool => {
             const btn = document.createElement('button');
             btn.id = `affo-quick-pick-sroulette-${pool}`;
-            buttonStyleFn(btn);
+            styleQuickPickButton(btn);
             body.appendChild(btn);
         });
 
         for (let i = 1; i <= 5; i++) {
             const btn = document.createElement('button');
             btn.id = `affo-quick-pick-font-${i}`;
-            buttonStyleFn(btn);
+            styleQuickPickButton(btn);
             body.appendChild(btn);
         }
 
@@ -1112,13 +1112,13 @@
             // Fetch favorites and domain lists
             const origin = location.hostname;
             const data = await browserAPI.storage.local.get([
-                'affoFavorites', 'affoFavoritesOrder',
+                'affoFavorites', 'affoFavoritesOrder', 'affoFavoriteTags',
                 'affoInlineApplyDomains', 'affoApplyAfterParsingDomains', 'affoWaitForItDomains', 'affoIgnoreCommentsDomains', 'affoSubstackRouletteBeigeDisabledDomains',
                 'affoSubstackRoulette', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans',
                 'affoSyncBackend'
             ]);
             const favorites = data.affoFavorites || {};
-            const order = data.affoFavoritesOrder || [];
+            const order = data.affoFavoritesOrder || Object.keys(favorites);
 
             const domainLists = {
                 inline: data.affoInlineApplyDomains || [],
@@ -1127,8 +1127,7 @@
                 substackbeigedisabled: data.affoSubstackRouletteBeigeDisabledDomains || [],
             };
 
-            // Get top 5 favorites (preserve both name and config like Load Favorites modal)
-            const top5 = order.slice(0, 5)
+            const picks = (data.affoFavoriteTags?.quickPick ?? order.slice(0, 5))
                 .filter(id => favorites[id])
                 .map(id => ({
                     name: id,  // Favorite name/ID (like "Atiza Text")
@@ -1141,8 +1140,8 @@
             });
 
             populateQuickPickMenuInPage({
-                favorites: top5,
-                noFavorites: top5.length === 0,
+                favorites: picks,
+                noFavorites: picks.length === 0,
                 origin,
                 domainLists,
                 sroulettePools,
@@ -1210,7 +1209,7 @@
         const allBtns = [
             document.getElementById('affo-quick-pick-sroulette-serif'),
             document.getElementById('affo-quick-pick-sroulette-sans'),
-            ...Array.from({length: 5}, (_, i) => document.getElementById(`affo-quick-pick-font-${i + 1}`))
+            ...document.querySelectorAll('#affo-quick-pick-content [id^="affo-quick-pick-font-"]')
         ];
         allBtns.forEach(b => {
             if (b && b.style.display !== 'none') {
@@ -1369,10 +1368,16 @@
             const btn = getQuickPickSrouletteButton(pool);
             if (btn) btn.style.setProperty('display', 'none', 'important');
         });
-        for (let i = 1; i <= 5; i++) {
-            const btn = document.getElementById(`affo-quick-pick-font-${i}`);
-            if (btn) btn.style.setProperty('display', 'none', 'important');
+        const buttons = [...message.parentElement.querySelectorAll('[id^="affo-quick-pick-font-"]')];
+        buttons.forEach(btn => btn.style.setProperty('display', 'none', 'important'));
+        while (buttons.length < favorites.length) {
+            const btn = document.createElement('button');
+            btn.id = `affo-quick-pick-font-${buttons.length + 1}`;
+            styleQuickPickButton(btn);
+            buttons.at(-1).after(btn);
+            buttons.push(btn);
         }
+        message.parentElement.scrollTop = 0;
 
         let visibleSrouletteCount = 0;
         SROULETTE_POOLS.forEach(pool => {
@@ -1450,14 +1455,14 @@
         });
 
         if (noFavorites && visibleSrouletteCount === 0) {
-            setQuickPickMessage(message, 'No favorites saved. Add favorites in the popup.');
+            setQuickPickMessage(message, 'Tag favorites with Quick Pick to show them here.');
             return;
         }
 
         setQuickPickMessage(message, '', { visible: false });
 
         // Show favorite buttons and set up click handlers
-        for (let i = 0; i < Math.min(favorites.length, 5); i++) {
+        for (let i = 0; i < favorites.length; i++) {
             const fav = favorites[i];
             const btn = document.getElementById(`affo-quick-pick-font-${i + 1}`);
             if (!btn) continue;
@@ -1852,6 +1857,7 @@
                     changes.affoApplyMap ||
                     changes.affoCurrentView ||
                     changes.affoFavorites ||
+                    changes.affoFavoriteTags ||
                     changes.affoSubstackRoulette ||
                     changes.affoSubstackRouletteSerif ||
                     changes.affoSubstackRouletteSans ||

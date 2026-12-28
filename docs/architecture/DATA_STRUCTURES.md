@@ -142,8 +142,9 @@ Restoring a comparison or switching tabs does not publish a new pair.
 | `affoKnownSans` | User-defined sans-serif font families | `["Inter", "Arial"]` |
 | `affoInlineApplyDomains` | Domains opting into inline style application; absent-setting default shown | `[]` |
 | `affoInlineApplyDomainsMeta` | Per-origin sync metadata for inline-apply domains | `{ version: 1, byOrigin: { "x.com": { modified: 1700000000000 } } }` |
-| `affoFavorites` | User's favorite font configurations | `[{fontName: "Inter", fontSize: 16}]` |
-| `affoFavoritesOrder` | Order of favorite configurations | `[0, 2, 1]` |
+| `affoFavorites` | Favorite name to configuration | `{"Article": {fontName: "Inter", fontSize: 16}}` |
+| `affoFavoritesOrder` | Manual order by favorite name | `["Article", "Code"]` |
+| `affoFavoriteTags` | Ordered Quick Pick names and custom tag memberships by name | `{"quickPick":["Code"],"custom":{"Reading":["Article"]}}` |
 | `affoFontCacheLastMaintenance` | Local timestamp of the last background IndexedDB expiry scan; throttles maintenance to once per 24 hours and is not synced | `1700000000000` |
 | `gfMetadataCache` | Cached Google Fonts metadata (from remote/local fetch) | `{ familyMetadataList: [...] }` |
 | `gfMetadataTimestamp` | Timestamp for metadata cache age checks | `1699999999999` |
@@ -222,7 +223,7 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 }
 ```
 
-- `favoritesBaseline` (optional, local-only) holds the sanitized WebDAV favorites map and order under `affoFavorites` and `affoFavoritesOrder`. It records the common ancestor for three-way merges. An existing installation can reconstruct it when the local payload matches the acknowledged hash at the same manifest timestamp.
+- `favoritesBaseline` (optional, local-only) holds the sanitized WebDAV favorites map, order and optional tags under `affoFavorites`, `affoFavoritesOrder` and `affoFavoriteTags`. It records the common ancestor for three-way merges. An existing installation can reconstruct it when the local payload matches the acknowledged hash at the same manifest timestamp.
 - `lastError` (optional, local-only) holds `{ at, message }` for the most recent failed sync. The timestamp is in milliseconds and the diagnostic is limited to 1,500 characters. A successful sync retains the previous diagnostic. Resetting the destination clears it and the favorites baseline.
 - `remoteScope` (local-only): JSON-encoded destination identity: `["gdrive", folderId]` or `["webdav", folderUrl, username]` (empty username for anonymous access). Never includes a password. A destination change clears revision/content baselines and `lastSync`, while preserving local modification timestamps and settings. Legacy metadata without a scope is adopted on the first run; revisions from the other provider are discarded.
 - `modified`: last known write time for the item. Whole-file local edits advance this monotonically, including multiple edits within the same millisecond.
@@ -237,7 +238,7 @@ The cache keeps the existing 1-year TTL and 80MB cap. Expiry maintenance is defe
 | `sync-manifest.json` | — | Bidirectional merge timestamps |
 | `domains.json` | `affoApplyMap` | All domain font configs and per-domain Sroulette intent |
 | `domains-meta.json` | `affoApplyMapMeta` | Per-origin modified/deleted timestamps for domain merge |
-| `favorites.json` | `affoFavorites` + `affoFavoritesOrder` | Saved favorites |
+| `favorites.json` | `affoFavorites` + `affoFavoritesOrder` + optional `affoFavoriteTags` | Saved favorites, custom tags and Quick Pick |
 | `custom-fonts.css` | `affoCustomFontsCss` | Custom @font-face rules |
 | `known-serif.json` | `affoKnownSerif` | User serif classification |
 | `known-sans.json` | `affoKnownSans` | User sans classification |

@@ -29,6 +29,7 @@
                 </div>
             </div>
             <div class="save-modal-footer">
+                <button id="save-tags" class="save-modal-btn">Tags…</button>
                 <button id="save-modal-cancel" class="save-modal-btn cancel-btn">Cancel</button>
                 <button id="save-modal-save" class="save-modal-btn save-btn">Save</button>
             </div>
@@ -45,6 +46,7 @@
             <div class="favorites-search-toolbar">
                 <input type="text" id="favorites-search" class="favorites-search" placeholder="Search favorites..." aria-label="Search favorites">
             </div>
+            <div id="favorite-filters" aria-label="Filter favorites"></div>
             <div class="favorites-popup-body">
                 <div id="favorites-popup-list" class="favorites-list-container">
                     <!-- Favorites will be populated here -->
@@ -66,6 +68,15 @@
             <div class="favorites-search-toolbar">
                 <input type="text" id="edit-favorites-search" class="favorites-search" placeholder="Search favorites..." aria-label="Search favorites">
             </div>
+            <div class="tag-tools">
+                <select id="manage-tag" aria-label="Manage tag"></select>
+                <button id="add-tag">＋ New tag</button>
+            </div>
+            <div class="tag-tools" id="tag-options" hidden>
+                <label><input type="checkbox" id="members-only"> Members only</label>
+                <button id="rename-tag">Rename</button>
+                <button id="delete-tag">Delete tag</button>
+            </div>
             <div class="edit-modal-body">
                 <div id="edit-favorites-list" class="edit-favorites-container">
                     <!-- Editable favorites will be populated here -->
@@ -76,6 +87,20 @@
             </div>
         </div>
     </div>
+
+    <dialog id="favorite-tag-sheet" aria-labelledby="tag-sheet-title">
+        <h3 id="tag-sheet-title"></h3>
+        <div id="favorite-tag-choices"></div>
+        <div class="tag-tools" id="sheet-new-tag"></div>
+        <div class="tag-tools">
+            <button id="tag-sheet-cancel" autofocus>Cancel</button>
+            <button id="tag-sheet-done">Done</button>
+        </div>
+    </dialog>
+    <dialog id="tag-name-dialog" aria-label="Manage tag name">
+        <div class="tag-tools" id="tag-name-form"></div>
+        <button id="tag-name-cancel">Cancel</button>
+    </dialog>
 
     <!-- Custom Alert Modal -->
     <div id="custom-alert" class="custom-alert">

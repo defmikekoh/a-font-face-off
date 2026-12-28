@@ -1204,6 +1204,7 @@
       const cbSerif = document.createElement('input');
       cbSerif.type = 'checkbox';
       cbSerif.checked = checkedSerif.indexOf(name) !== -1;
+      cbSerif.defaultChecked = cbSerif.checked;
       cbSerif.dataset.favName = name;
       cbSerif.dataset.fontType = 'serif';
       tdSerif.appendChild(cbSerif);
@@ -1216,6 +1217,7 @@
       const cbSans = document.createElement('input');
       cbSans.type = 'checkbox';
       cbSans.checked = checkedSans.indexOf(name) !== -1;
+      cbSans.defaultChecked = cbSans.checked;
       cbSans.dataset.favName = name;
       cbSans.dataset.fontType = 'sans';
       tdSans.appendChild(cbSans);
@@ -2218,6 +2220,22 @@
     if (browser.storage && browser.storage.onChanged && typeof browser.storage.onChanged.addListener === 'function') {
       browser.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
+        if (changes.affoFavorites || changes.affoFavoritesOrder || changes.affoSubstackRouletteSerif || changes.affoSubstackRouletteSans) {
+          const keys = ['affoFavorites', 'affoFavoritesOrder', 'affoSubstackRouletteSerif', 'affoSubstackRouletteSans'];
+          browser.storage.local.get(keys).then(data => {
+            // Preserve unsaved edits to other rows while the popup changes membership.
+            const pools = { serif: new Set(data.affoSubstackRouletteSerif), sans: new Set(data.affoSubstackRouletteSans) };
+            const pending = [];
+            for (const box of document.querySelectorAll('#substack-roulette-tbody input')) {
+              if (box.checked !== box.defaultChecked) pending.push([box.dataset.fontType, box.dataset.favName, box.checked]);
+            }
+            renderSubstackRouletteTable(data.affoFavorites || {}, data.affoFavoritesOrder || [], [...pools.serif], [...pools.sans]);
+            for (const box of document.querySelectorAll('#substack-roulette-tbody input')) {
+              const edit = pending.find(([type, name]) => type === box.dataset.fontType && name === box.dataset.favName);
+              if (edit) box.checked = edit[2];
+            }
+          });
+        }
         if (
           changes.affoSyncBackend ||
           changes.affoGDriveTokens ||

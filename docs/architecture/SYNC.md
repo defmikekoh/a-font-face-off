@@ -2,7 +2,7 @@
 
 ## Overview
 
-Cloud sync covers `custom-fonts.css`, domain settings (`affoApplyMap` + per-origin metadata, including per-domain Sroulette on/off intent), favorites (`affoFavorites`, `affoFavoritesOrder`), ignore-comments domains, Block JavaScript domains, Substack Roulette beige disabled domains, preserved fonts, the font detection skip list, and Substack roulette settings (enabled flag, serif/sans pools, optional Line Change rules, brightness/beige behavior).
+Cloud sync covers `custom-fonts.css`, domain settings (`affoApplyMap` + per-origin metadata, including per-domain Sroulette on/off intent), favorites (`affoFavorites`, `affoFavoritesOrder`, optional `affoFavoriteTags`), ignore-comments domains, Block JavaScript domains, Substack Roulette beige disabled domains, preserved fonts, the font detection skip list, and Substack roulette settings (enabled flag, serif/sans pools, optional Line Change rules, brightness/beige behavior).
 
 ## Backend Interface
 
@@ -52,7 +52,7 @@ Cloud sync covers `custom-fonts.css`, domain settings (`affoApplyMap` + per-orig
 
 - Domain settings auto-sync from `background.js` when `affoApplyMap` changes; listener updates per-origin metadata in `affoApplyMapMeta` and marks both `domains.json` and `domains-meta.json` modified.
 - Domain-list settings auto-sync on list changes by updating per-origin local metadata keys and marking both list file and sidecar metadata file modified.
-- Favorites auto-sync when `affoFavorites` or `affoFavoritesOrder` changes. All other synced settings auto-sync on storage change.
+- Favorites auto-sync when `affoFavorites`, `affoFavoritesOrder` or `affoFavoriteTags` changes. WebDAV treats the custom tags and Quick Pick order as one value during three-way merges. Divergent edits to this value raise a conflict. Sroulette memberships still sync with roulette settings. All other synced settings auto-sync on storage change.
 - Storage change listener compares `oldValue` vs `newValue` before marking modified (avoids unnecessary syncs).
 - Sync's own writes go through `setStorageDuringSync`, which records each changed key's value signature in `syncWrittenSignatures`. The `storage.onChanged` listener consumes matching signatures (`consumeSyncWrite`) and skips those keys, so sync writes are never echoed back as user edits. This is value-matching rather than a "currently writing" flag because the ordering between `storage.local.set()` resolving and `onChanged` firing is not guaranteed.
 - Manual sync actions in Advanced Options are `Sync` (normal merge), `Push once to remote` (local wins for one run), and `Pull once to local` (remote wins for one run). The sync source selector can disable sync without deleting stored backend configuration; Google Drive additionally exposes explicit `Authorize` and `Revoke` buttons, while WebDAV is saved/edited through its config form.

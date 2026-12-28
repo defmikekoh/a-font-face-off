@@ -2,6 +2,29 @@
 (function(root) {
 'use strict';
 
+const QUICK = 'Quick Pick';
+const UNTAGGED = 'Untagged';
+const POOLS = new Map([['Sroulette Serif', 'affoSubstackRouletteSerif'], ['Sroulette Sans', 'affoSubstackRouletteSans']]);
+const BUILTINS = [...POOLS.keys(), QUICK];
+
+function validTag(value, existing, initial = '') {
+    return !!value && !['All', UNTAGGED, ...BUILTINS, ...existing.keys()]
+        .some(tag => tag !== initial && tag.toLowerCase() === value.toLowerCase());
+}
+
+function readTags(data, order) {
+    const valid = new Set(order);
+    const members = names => new Set(Array.isArray(names) ? names.filter(name => valid.has(name)) : []);
+    const result = new Map();
+    for (const [tag, key] of POOLS) result.set(tag, members(data[key]));
+    const stored = data.affoFavoriteTags;
+    result.set(QUICK, members(stored?.quickPick ?? order.slice(0, 5)));
+    for (const [tag, names] of Object.entries(stored?.custom || {})) {
+        if (validTag(tag, result)) result.set(tag, members(names));
+    }
+    return result;
+}
+
 function create(popup) {
     let savedFavorites = {};
     let savedFavoritesOrder = [];
@@ -12,6 +35,235 @@ function create(popup) {
 
     function affoDebugWarn() {
         if (globalThis.AFFO_DEBUG === true) console.warn.apply(console, arguments);
+    }
+
+    // The same membership sets drive the sheet, list filters and bulk editor.
+    let tags = readTags({}, []);
+    let loadFilter = '';
+    let editTag = '';
+    let membersOnly = false;
+    let saveDraft;
+    const element = id => document.getElementById(id);
+
+    function tagValues(changed) {
+        const values = {
+            affoFavoriteTags: {
+                quickPick: [...tags.get(QUICK)],
+                custom: Object.fromEntries([...tags].filter(([tag]) => !BUILTINS.includes(tag))
+                    .map(([tag, members]) => [tag, [...members]]))
+            }
+        };
+
+        for (const tag of changed) {
+            if (POOLS.has(tag)) values[POOLS.get(tag)] = [...tags.get(tag)];
+        }
+        return values;
+    }
+
+    function storeTags(changed = []) {
+        return browser.storage.local.set(tagValues(changed)).catch(error => {
+            favoritesReady = null;
+            console.error('Error saving tags:', error);
+            popup.showCustomAlert('Could not save tags. Reopen Favorites to reload.');
+        });
+    }
+
+    function memberships(name) {
+        return [...tags.keys()].filter(tag => tags.get(tag).has(name));
+    }
+
+    function tagButton(text, action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = text;
+        button.onclick = action;
+        return button;
+    }
+
+    function renderFilters(position) {
+        const bar = element('favorite-filters');
+        if (loadFilter !== UNTAGGED && !tags.has(loadFilter)) loadFilter = '';
+        bar.replaceChildren();
+        for (const tag of ['', QUICK, ...POOLS.keys(), UNTAGGED, ...[...tags.keys()].filter(t => !BUILTINS.includes(t))]) {
+            const button = tagButton(tag || 'All', () => {
+                loadFilter = tag;
+                for (const chip of bar.children) chip.setAttribute('aria-pressed', String(chip === button));
+                renderFavoritesPopupList(position, element('favorites-search').value);
+                element('favorites-popup-list').parentElement.scrollTop = 0;
+            });
+            button.setAttribute('aria-pressed', String(tag === loadFilter));
+            bar.append(button);
+        }
+    }
+
+    function renderTagControls() {
+        const select = element('manage-tag');
+        if (!tags.has(editTag)) {
+            editTag = '';
+            membersOnly = false;
+        }
+        select.replaceChildren();
+        for (const tag of ['', ...tags.keys()]) {
+            const option = document.createElement('option');
+            option.value = tag;
+            option.textContent = tag ? tag + ' (' + tags.get(tag).size + ')' : 'All favorites';
+            select.append(option);
+        }
+        select.value = editTag;
+        element('tag-options').hidden = !editTag;
+        element('members-only').checked = membersOnly;
+        element('rename-tag').hidden = element('delete-tag').hidden = BUILTINS.includes(editTag);
+    }
+
+    function refreshEditor() {
+        renderTagControls();
+        renderEditFavoritesList(element('edit-favorites-search').value);
+    }
+
+    function newTagInput(container, existing, submit, initial = '') {
+        const input = document.createElement('input');
+        input.placeholder = 'Tag name';
+        input.setAttribute('aria-label', 'Tag name');
+        input.value = initial;
+        const button = tagButton(initial ? 'Rename' : 'Add', () => {
+            const value = input.value.trim();
+            if (!validTag(value, existing, initial)) {
+                input.setCustomValidity('Enter a unique tag name.');
+                input.reportValidity();
+                return;
+            }
+            submit(value);
+            input.value = '';
+        });
+        input.oninput = () => input.setCustomValidity('');
+        input.onkeydown = event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                button.click();
+            }
+        };
+        container.replaceChildren(input, button);
+        return input;
+    }
+
+    function manageTagName(initial = '') {
+        const dialog = element('tag-name-dialog');
+        const input = newTagInput(element('tag-name-form'), tags, value => {
+            const members = tags.get(initial) || new Set();
+            tags.delete(initial);
+            tags.set(value, members);
+            editTag = value;
+            membersOnly = false;
+            storeTags();
+            dialog.close();
+            refreshEditor();
+        }, initial);
+        dialog.showModal();
+        input.focus();
+    }
+
+    function openTags(name, saving, onDone) {
+        const sheet = element('favorite-tag-sheet');
+        const selected = saving && saveDraft ? new Set(saveDraft.selected) : new Set(memberships(name));
+        const choices = new Set([...tags.keys(), ...(saving && saveDraft ? saveDraft.created : [])]);
+        element('tag-sheet-title').textContent = name || 'New favorite';
+        const list = element('favorite-tag-choices');
+        list.replaceChildren();
+        function addChoice(tag) {
+            const label = document.createElement('label');
+            const check = document.createElement('input');
+            check.type = 'checkbox';
+            check.checked = selected.has(tag);
+            check.onchange = () => check.checked ? selected.add(tag) : selected.delete(tag);
+            label.append(check, tag);
+            list.append(label);
+        }
+        choices.forEach(addChoice);
+        newTagInput(element('sheet-new-tag'), choices, value => {
+            choices.add(value);
+            selected.add(value);
+            addChoice(value);
+            list.scrollTop = list.scrollHeight;
+        });
+        element('tag-sheet-done').onclick = async () => {
+            const created = [...choices].filter(tag => !tags.has(tag));
+            sheet.close();
+            if (saving) {
+                saveDraft = { selected, created };
+                element('save-tags').textContent = 'Tags (' + selected.size + ')';
+                return;
+            }
+            const changed = applyTags(name, { selected, created });
+            await storeTags(changed);
+            onDone();
+        };
+        sheet.showModal();
+    }
+
+    function applyTags(name, draft) {
+        for (const tag of draft.created) tags.set(tag, new Set());
+        const changed = [];
+        for (const [tag, members] of tags) {
+            if (members.has(name) === draft.selected.has(tag)) continue;
+            if (draft.selected.has(tag)) members.add(name);
+            else members.delete(name);
+            changed.push(tag);
+        }
+        return changed;
+    }
+
+    function bindTagHold(node, open) {
+        let timer, start, held;
+        const cancel = () => globalThis.clearTimeout(timer);
+        node.onpointerdown = event => {
+            held = false;
+            if (event.button !== 0 || event.target.closest('button')) return;
+            start = event;
+            timer = globalThis.setTimeout(() => {
+                held = true;
+                open();
+            }, 450);
+        };
+        node.onpointermove = event => {
+            if (start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10) cancel();
+        };
+        node.onpointerup = node.onpointercancel = node.onpointerleave = cancel;
+        node.oncontextmenu = event => {
+            event.preventDefault();
+            cancel();
+            if (!held) {
+                held = true;
+                open();
+            }
+        };
+        node.addEventListener('click', event => {
+            if (held) event.stopImmediatePropagation();
+            held = false;
+        }, true);
+    }
+
+    function setupTags() {
+        element('save-tags').onclick = () => openTags(element('save-modal-name').value.trim(), true);
+        element('tag-sheet-cancel').onclick = () => element('favorite-tag-sheet').close();
+        element('tag-name-cancel').onclick = () => element('tag-name-dialog').close();
+        element('manage-tag').onchange = event => {
+            editTag = event.target.value;
+            membersOnly = false;
+            refreshEditor();
+        };
+        element('members-only').onchange = event => {
+            membersOnly = event.target.checked;
+            refreshEditor();
+        };
+        element('add-tag').onclick = () => manageTagName();
+        element('rename-tag').onclick = () => manageTagName(editTag);
+        element('delete-tag').onclick = async () => {
+            if (!await popup.showCustomConfirm('Delete tag “' + editTag + '”? Favorites will be kept.')) return;
+            tags.delete(editTag);
+            membersOnly = false;
+            storeTags();
+            refreshEditor();
+        };
     }
 
     // ── Storage ─────────────────────────────────────────────────────────────────
@@ -31,8 +283,9 @@ function create(popup) {
     }
 
     function readFavorites() {
-        return browser.storage.local.get(['affoFavorites', 'affoFavoritesOrder']).then(result => {
+        return browser.storage.local.get(['affoFavorites', 'affoFavoritesOrder', 'affoFavoriteTags', ...POOLS.values()]).then(result => {
             if (!result.affoFavorites) {
+                tags = readTags(result, []);
                 savedFavorites = {};
                 savedFavoritesOrder = [];
                 return;
@@ -41,10 +294,11 @@ function create(popup) {
             const rawFavorites = result.affoFavorites || {};
             const rawOrder = Array.isArray(result.affoFavoritesOrder) ? result.affoFavoritesOrder : Object.keys(rawFavorites);
             const sanitized = sanitizeFavoritesMapForStorage(rawFavorites);
-            const cleanedOrder = rawOrder.filter(name => sanitized.favorites[name] !== undefined);
+            const cleanedOrder = [...new Set([...rawOrder, ...Object.keys(sanitized.favorites)])].filter(name => Object.hasOwn(sanitized.favorites, name));
 
             savedFavorites = sanitized.favorites;
             savedFavoritesOrder = cleanedOrder;
+            tags = readTags(result, cleanedOrder);
 
             if (sanitized.changed || !arraysEqual(rawOrder, cleanedOrder)) {
                 return browser.storage.local.set({
@@ -60,7 +314,7 @@ function create(popup) {
         });
     }
 
-    function saveFavoritesToStorage() {
+    function saveFavoritesToStorage(changed = []) {
         const sanitized = sanitizeFavoritesMapForStorage(savedFavorites);
         savedFavorites = sanitized.favorites;
 
@@ -69,7 +323,8 @@ function create(popup) {
         savedFavoritesOrder = cleaned;
         return browser.storage.local.set({
             affoFavorites: savedFavorites,
-            affoFavoritesOrder: cleaned
+            affoFavoritesOrder: cleaned,
+            ...tagValues(changed)
         }).catch(error => {
             console.error('Error saving favorites:', error);
         });
@@ -390,6 +645,8 @@ function create(popup) {
         const suggestedName = generateFontConfigName(position);
         const preview = generateConfigPreview(position);
 
+        saveDraft = null;
+        element('save-tags').textContent = 'Tags…';
         nameInput.value = suggestedName;
         configPreview.textContent = preview;
 
@@ -453,9 +710,19 @@ function create(popup) {
             srouletteFavoritesPopupEntries = [];
         }
 
+        await loadFavoritesFromStorage();
+        loadFilter = '';
+        popupElement.dataset.position = position;
+        renderFilters(position);
         renderFavoritesPopupList(position, '');
 
         popupElement.classList.add('visible');
+    }
+
+    async function refreshLoadList(position) {
+        srouletteFavoritesPopupEntries = await loadSrouletteFavoritesForPopup(position);
+        renderFilters(position);
+        renderFavoritesPopupList(position, element('favorites-search').value);
     }
 
     function renderFavoritesPopupList(position, query) {
@@ -465,8 +732,13 @@ function create(popup) {
 
         // Check if there are any favorites
         const names = getOrderedFavoriteNames();
-        const filteredSrouletteEntries = srouletteFavoritesPopupEntries.filter(entry => srouletteFavoriteMatchesSearch(entry, query));
-        const filteredNames = names.filter(name => favoriteMatchesSearch(name, savedFavorites[name], query));
+        const filteredSrouletteEntries = loadFilter ? [] : srouletteFavoritesPopupEntries.filter(entry => srouletteFavoriteMatchesSearch(entry, query));
+        const candidates = loadFilter === QUICK ? [...tags.get(QUICK)] : names;
+        const filteredNames = candidates.filter(name => {
+            if (loadFilter === UNTAGGED && memberships(name).length) return false;
+            if (tags.has(loadFilter) && !tags.get(loadFilter).has(name)) return false;
+            return favoriteMatchesSearch(name, savedFavorites[name], query);
+        });
         affoDebugLog('savedFavorites:', savedFavorites);
         affoDebugLog('savedFavoritesOrder:', savedFavoritesOrder);
         affoDebugLog('Favorite names to show:', filteredNames);
@@ -554,6 +826,8 @@ function create(popup) {
                 info.appendChild(previewDiv);
                 item.appendChild(info);
 
+                bindTagHold(item, () => openTags(name, false, () => refreshLoadList(position)));
+
                 // Click to load
                 item.addEventListener('click', async function() {
                     const position = this.getAttribute('data-position');
@@ -606,7 +880,11 @@ function create(popup) {
 
     // ── Edit Favorites Modal ────────────────────────────────────────────────────
 
-    function showEditFavoritesModal() {
+    async function showEditFavoritesModal() {
+        await loadFavoritesFromStorage();
+        editTag = '';
+        membersOnly = false;
+        renderTagControls();
         const modal = document.getElementById('edit-favorites-modal');
         const searchInput = document.getElementById('edit-favorites-search');
 
@@ -627,11 +905,15 @@ function create(popup) {
 
         // Clear existing content
         listContainer.innerHTML = '';
+        listContainer.ondrop = listContainer.ondragover = null;
 
         // Check if there are any favorites
         const names = getOrderedFavoriteNames();
-        const filteredNames = names.filter(name => favoriteMatchesSearch(name, savedFavorites[name], query));
-        const isFiltering = normalizeFavoriteSearch(query).length > 0;
+        const quickOrder = editTag === QUICK && membersOnly;
+        const candidates = quickOrder ? [...tags.get(QUICK)] : names;
+        const filteredNames = candidates.filter(name => (!membersOnly || tags.get(editTag).has(name))
+            && favoriteMatchesSearch(name, savedFavorites[name], query));
+        const isFiltering = normalizeFavoriteSearch(query).length > 0 || (editTag && !quickOrder);
 
         if (names.length === 0) {
             noFavorites.textContent = 'No saved favorites to edit.';
@@ -682,7 +964,26 @@ function create(popup) {
                 previewDiv.className = 'edit-favorite-preview';
                 previewDiv.textContent = generateDetailedFavoritePreview(config);
 
-                item.appendChild(drag);
+                if (!editTag || quickOrder) item.appendChild(drag);
+                if (editTag) {
+                    const check = document.createElement('input');
+                    check.type = 'checkbox';
+                    check.checked = tags.get(editTag).has(name);
+                    check.setAttribute('aria-label', editTag + ' · ' + name);
+                    check.onchange = () => {
+                        const members = tags.get(editTag);
+                        if (check.checked) members.add(name);
+                        else members.delete(name);
+                        storeTags([editTag]);
+                        if (membersOnly) refreshEditor();
+                        else renderTagControls();
+                    };
+                    item.append(check);
+                    info.onclick = () => check.click();
+                    previewDiv.textContent = generateFavoritePreview(config);
+                }
+                const edit = () => openTags(name, false, refreshEditor);
+                bindTagHold(info, edit);
                 info.appendChild(nameDiv);
                 info.appendChild(previewDiv);
 
@@ -701,14 +1002,33 @@ function create(popup) {
                                 const i = savedFavoritesOrder.indexOf(name);
                                 if (i !== -1) savedFavoritesOrder.splice(i, 1);
                             }
-                            saveFavoritesToStorage();
+                            const changed = memberships(name);
+                            changed.forEach(tag => tags.get(tag).delete(name));
+                            saveFavoritesToStorage(changed);
+                            renderTagControls();
                             const searchInput = document.getElementById('edit-favorites-search');
                             renderEditFavoritesList(searchInput ? searchInput.value : '');
                         }
                     });
                 });
 
-                actions.appendChild(deleteBtn);
+                if (!editTag) {
+                    const chips = document.createElement('div');
+                    chips.className = 'assigned-tags';
+                    for (const tag of memberships(name)) {
+                        const chip = tagButton(tag + ' ×', () => {
+                            tags.get(tag).delete(name);
+                            storeTags([tag]);
+                            refreshEditor();
+                        });
+                        chip.setAttribute('aria-label', 'Remove ' + tag + ' from ' + name);
+                        chips.append(chip);
+                    }
+                    info.append(chips);
+                    const add = tagButton('Tags', edit);
+                    add.setAttribute('aria-label', 'Edit tags for ' + name);
+                    actions.append(add, deleteBtn);
+                }
 
                 item.appendChild(info);
                 item.appendChild(actions);
@@ -823,7 +1143,7 @@ function create(popup) {
                 stopAutoScroll();
             });
         });
-        container.addEventListener('dragover', (e) => {
+        container.ondragover = (e) => {
             e.preventDefault();
             const after = getDragAfterElement(container, e.clientY);
             const dragging = container.querySelector('.dragging');
@@ -855,9 +1175,9 @@ function create(popup) {
                 topPx = (arect.top - crect.top + container.scrollTop);
             }
             ind.style.top = `${Math.max(0, topPx)}px`;
-        });
+        };
 
-        container.addEventListener('drop', (e) => {
+        container.ondrop = (e) => {
             e.preventDefault();
             const dragging = container.querySelector('.dragging');
             if (!dragging) return;
@@ -869,7 +1189,7 @@ function create(popup) {
                 container.appendChild(dragging);
             } else {
                 // Drop before the specified item
-                const after = container.querySelector(`[data-name="${dropAfterName}"]`);
+                const after = childNamed(container, dropAfterName);
                 if (after) {
                     container.insertBefore(dragging, after);
                 }
@@ -877,7 +1197,7 @@ function create(popup) {
 
             // Clean up
             delete dragging.dataset.dropAfter;
-        });
+        };
 
         // Pointer/touch fallback (works on mobile)
         let ptr = { active: false, item: null, container: null };
@@ -934,7 +1254,7 @@ function create(popup) {
                     ptr.container.appendChild(dragging);
                 } else {
                     // Drop before the specified item
-                    const after = ptr.container.querySelector(`[data-name="${dropAfterName}"]`);
+                    const after = childNamed(ptr.container, dropAfterName);
                     if (after) {
                         ptr.container.insertBefore(dragging, after);
                     }
@@ -986,6 +1306,10 @@ function create(popup) {
         });
     }
 
+    function childNamed(container, name) {
+        return [...container.children].find(row => row.dataset.name === name);
+    }
+
     function getDragAfterElement(container, y) {
         const els = [...container.querySelectorAll('.edit-favorite-item:not(.dragging)')];
         let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
@@ -1003,13 +1327,32 @@ function create(popup) {
         const names = Array.from(container.querySelectorAll('.edit-favorite-item'))
             .map(el => el.getAttribute('data-name'))
             .filter(Boolean);
+        if (editTag === QUICK && membersOnly) {
+            tags.set(QUICK, new Set(names));
+            storeTags();
+            return;
+        }
         savedFavoritesOrder = names;
         saveFavoritesToStorage();
     }
 
     function setupEventListeners() {
-        browser.storage.onChanged.addListener((changes, area) => {
-            if (area === 'local' && (changes.affoFavorites || changes.affoFavoritesOrder)) favoritesReady = null;
+        setupTags();
+        browser.storage.onChanged.addListener(async (changes, area) => {
+            if (area !== 'local') return;
+            const libraryChanged = changes.affoFavorites || changes.affoFavoritesOrder;
+            if (!libraryChanged && !changes.affoFavoriteTags && ![...POOLS.values()].some(key => changes[key])) return;
+            // The popup already applied its own edits. Avoid rebuilding a long list
+            // under a finger while checking several rows in succession.
+            const current = { ...tagValues(POOLS.keys()), affoFavorites: savedFavorites, affoFavoritesOrder: savedFavoritesOrder };
+            if (!Object.keys(current).some(key => changes[key] &&
+                JSON.stringify(changes[key].newValue) !== JSON.stringify(current[key]))) return;
+
+            favoritesReady = null;
+            await loadFavoritesFromStorage();
+            if (element('edit-favorites-modal').classList.contains('visible')) refreshEditor();
+            const load = element('favorites-popup');
+            if (load.classList.contains('visible')) await refreshLoadList(load.dataset.position);
         });
         // Initialize favorites system
         loadFavoritesFromStorage();
@@ -1082,7 +1425,8 @@ function create(popup) {
             savedFavorites[name] = config;
             if (!Array.isArray(savedFavoritesOrder)) savedFavoritesOrder = [];
             if (savedFavoritesOrder.indexOf(name) === -1) savedFavoritesOrder.push(name);
-            saveFavoritesToStorage();
+            const changed = saveDraft ? applyTags(name, saveDraft) : [];
+            saveFavoritesToStorage(changed);
 
             hideSaveModal();
             popup.showCustomAlert(`Saved "${name}" to favorites!`);
@@ -1145,7 +1489,7 @@ function create(popup) {
 
         // Close popups/modals on Escape key
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !element('favorite-tag-sheet').open && !element('tag-name-dialog').open) {
                 if (saveModal.classList.contains('visible')) {
                     hideSaveModal();
                 }
@@ -1194,7 +1538,7 @@ function create(popup) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { create, ...create({}) };
+    module.exports = { create, readTags, validTag, ...create({}) };
 } else {
     root.AFFOFavorites = { create };
 }

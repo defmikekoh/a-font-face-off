@@ -38,6 +38,10 @@ matches the metadata timestamp and the cache is fresh. Otherwise it opens with
 the bundled names. Loading the variable filter reconciles the open picker with
 the full registry and keeps existing rows when only the order differs.
 
+The tag sheet edits one favorite, including an unsaved draft in Save. Long-press a saved row in Load or use Tags in Edit. Selecting a tag in Edit enables bulk membership checkboxes. Members only enables independent drag ordering for Quick Pick when search is empty. Load filters combine with search, with synthetic Sroulette choices shown only under All.
+
+Sroulette Serif and Sans share `affoSubstackRouletteSerif` and `affoSubstackRouletteSans` with Options. Membership may overlap. Quick Pick uses the first five favorites until the first write of `affoFavoriteTags`. An explicit empty list stays empty. New members append without a limit. Deleting a favorite removes all memberships. Untagged means no built-in or custom membership.
+
 Favorites initialization, the picker and Sroulette share a single favorites read per popup until favorites or their order change in storage.
 
 The picker builds rows, section headings, and alphabet links once per catalog/favorites change. Opening it awaits current favorites and checks a catalog signature, so changed favorites/custom/local fonts invalidate the cached rows. Search trims the query and compares it with lowercased family names. The picker displays a flat list of exact matches, then prefixes, then other substring matches. Each group preserves catalog order. Clearing the query restores section headings and alphabet links. Both views respect the axis filter and reuse the cached row nodes.

@@ -12,6 +12,7 @@ const CUSTOM_FONTS_CSS_KEY = 'affoCustomFontsCss';
 const APPLY_MAP_KEY = 'affoApplyMap';
 const APPLY_MAP_META_KEY = 'affoApplyMapMeta';
 const FAVORITES_KEY = 'affoFavorites';
+const FAVORITE_TAGS_KEY = 'affoFavoriteTags';
 const FAVORITES_ORDER_KEY = 'affoFavoritesOrder';
 const FACEOFF_PAGE_FONT_DRAFT_KEY = 'affoFaceoffPageFontDraft';
 const PAGE_FONT_STYLESHEET_FETCH_LIMIT = 12;
@@ -887,6 +888,10 @@ function syncRetryError(message) {
 }
 
 async function setStorageDuringSync(values, expectedValues, expectedScope, retryLocalChanges = true) {
+  // Pulling a legacy file restores implicit first-five membership.
+  if (values[FAVORITES_KEY] && !values[FAVORITE_TAGS_KEY] && expectedValues?.[FAVORITE_TAGS_KEY]) {
+    values = { ...values, [FAVORITE_TAGS_KEY]: {} };
+  }
   const keys = Object.keys(values);
   // Only record keys whose value actually changes: those are exactly the ones
   // that emit onChanged. Recording an unchanged key would leak a signature that
@@ -1886,13 +1891,16 @@ function mergeFavoriteChanges(base, local, remote) {
       `Conflicting edits to “${name}”`);
     if (value !== undefined) favorites[name] = value;
   }
+  const tags = choose(...[base, local, remote].map(values => values[FAVORITE_TAGS_KEY]),
+    'Conflicting changes to favorite tags');
+  const metadata = tags ? { [FAVORITE_TAGS_KEY]: tags } : {};
   const orders = [base, local, remote].map(values =>
     values[FAVORITES_ORDER_KEY].filter(name => Object.hasOwn(favorites, name)));
   // New favorites are appended by the popup. Preserve a one-sided reorder,
   // keeping remote additions first when both devices appended favorites.
   if (equal(orders[1], orders[2]) || equal(orders[0], orders[2]) || equal(orders[0], orders[1])) {
     const order = equal(orders[0], orders[1]) ? orders[2] : orders[1];
-    return { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: order };
+    return { ...metadata, [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: order };
   }
   const existing = orders.map(order => order.filter(name => Object.hasOwn(maps[0], name)));
   const order = choose(...existing, 'Conflicting changes to favorite order');
@@ -1903,7 +1911,7 @@ function mergeFavoriteChanges(base, local, remote) {
       throw wholeFileConflict(SYNC_FAVORITES_NAME, 'Conflicting changes to favorite order');
     }
   }
-  return { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: combined };
+  return { ...metadata, [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: combined };
 }
 
 async function pushWholeSyncFile(backend, state, filename, content, contentType, force, recordBaseline) {
@@ -2414,12 +2422,22 @@ async function runSyncAttempt(options = {}) {
   });
   const favoriteValues = (stored) => {
     const { favorites, favoritesOrder } = sanitizeFavoritesForSync(stored[FAVORITES_KEY], stored[FAVORITES_ORDER_KEY]);
-    return { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: favoritesOrder };
+    const values = { [FAVORITES_KEY]: favorites, [FAVORITES_ORDER_KEY]: favoritesOrder };
+    const tags = stored[FAVORITE_TAGS_KEY];
+    if (Array.isArray(tags?.quickPick)) {
+      const valid = list => [...new Set(list.filter(name => typeof name === 'string' && Object.hasOwn(favorites, name)))];
+      values[FAVORITE_TAGS_KEY] = {
+        quickPick: valid(tags.quickPick),
+        custom: Object.fromEntries(Object.entries(tags.custom || {}).filter(([, names]) => Array.isArray(names))
+          .map(([tag, names]) => [tag, valid(names)]))
+      };
+    }
+    return values;
   };
   const wholeFileItems = [
     {
       filename: SYNC_FAVORITES_NAME,
-      keys: [FAVORITES_KEY, FAVORITES_ORDER_KEY],
+      keys: [FAVORITES_KEY, FAVORITES_ORDER_KEY, FAVORITE_TAGS_KEY],
       encode: (stored) => JSON.stringify(favoriteValues(stored), null, 2),
       decode: (text) => {
         const data = JSON.parse(text);
@@ -3977,7 +3995,8 @@ browser.storage.onChanged.addListener(async (changes, area) => {
   {
     const favChanged = changes[FAVORITES_KEY] && isUserChange(FAVORITES_KEY) && storageValueChanged(changes[FAVORITES_KEY]);
     const orderChanged = changes[FAVORITES_ORDER_KEY] && isUserChange(FAVORITES_ORDER_KEY) && storageValueChanged(changes[FAVORITES_ORDER_KEY]);
-    if (favChanged || orderChanged) {
+    const tagsChanged = changes[FAVORITE_TAGS_KEY] && isUserChange(FAVORITE_TAGS_KEY) && storageValueChanged(changes[FAVORITE_TAGS_KEY]);
+    if (favChanged || orderChanged || tagsChanged) {
       markLocalItemModified(SYNC_FAVORITES_NAME).then(() => scheduleAutoSync());
     }
   }
