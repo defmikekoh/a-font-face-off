@@ -140,6 +140,11 @@
     "note": "Mobile and desktop use different first families. Inspect the mobile stack before creating a Line Change rule."
   },
   {
+    "title": "X — translated multiline post",
+    "url": "https://x.com/midudev/status/2137530204381659328",
+    "note": "With automatic Spanish-to-English translation and Line Change replacing TwitterChirp, check that “With Linux in 1991 and Git in 2005” keeps the replacement while scrolling. Also check the profile timeline where the translated wrapper can lack lang and tweetText."
+  },
+  {
     "title": "X — multiline video post and reply",
     "url": "https://x.com/andreysuperior/status/2133696486382649505",
     "note": "Use Line Change to replace TwitterChirp with Andika at 20px and 1.45 line height. Scroll between “grainy broadcast footage” and “analyze these sequential video frames” in mobile and desktop modes and verify the interior lines visually at 29px spacing, even when computed styles look correct."

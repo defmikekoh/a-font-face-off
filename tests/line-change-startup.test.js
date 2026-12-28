@@ -379,6 +379,14 @@ test('Firefox X flattens only multiline text spans sharing their post line box t
     }
     assert.equal(render().props.display, 'contents');
     assert.equal(render().guard.display, 'contents');
+    // X's translated post has neither lang nor data-testid="tweetText".
+    const article = { tagName: 'ARTICLE' };
+    const wrapper = { parentElement: block, matches: selector => selector.split(',').includes('span') };
+    const translated = render({
+        parentElement: wrapper,
+        closest: selector => selector.split(',').includes('div.whitespace-pre-wrap.letterforms-chirp') ? block : article
+    });
+    assert.equal(translated.props.display, 'contents');
     for (const option of [{ childElementCount: 1 }, { textContent: 'one line' }, { boxTarget: {} }, { geckoX: false }]) {
         assert.equal(render(option).props.display, undefined);
     }

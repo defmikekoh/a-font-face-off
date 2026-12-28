@@ -65,7 +65,9 @@ does not couple post text to video controls. Detached controls within a
 video group follow the same cleanup rules as detached articles.
 
 Line Change matches the post text container and intermediate inline wrappers
-as line boxes. In Firefox a single inline span can report the replacement
+as line boxes. Auto-translated posts may omit both `lang` and
+`data-testid="tweetText"`, so also match `div.whitespace-pre-wrap.letterforms-chirp`.
+In Firefox a single inline span can report the replacement
 while interior lines between newlines still use the original glyphs.
 For multiline text-only inline spans with the same target as their post
 container, a tracked `display: contents` declaration lets the surrounding

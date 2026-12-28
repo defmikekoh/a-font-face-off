@@ -928,7 +928,10 @@
                 // their line boxes, so player edits must not repaint the post.
                 // Firefox can keep the original glyphs on interior lines
                 // of a pre-wrapped span unless its line box also matches.
-                const block = el.closest(isX ? 'p,li,article,div[lang].whitespace-pre-wrap,[data-testid="tweetText"]' : 'p,li');
+                // Auto-translated posts can omit both lang and tweetText.
+                const block = el.closest(isX
+                    ? 'p,li,article,div[lang].whitespace-pre-wrap,div.whitespace-pre-wrap.letterforms-chirp,[data-testid="tweetText"]'
+                    : 'p,li');
                 if (!block || el === block || block.tagName === 'ARTICLE') continue;
                 if (geckoX && block.tagName === 'DIV' && el.tagName === 'SPAN' &&
                     !el.childElementCount && el.textContent.includes('\n') && getComputedStyle(el).display === 'inline') {
