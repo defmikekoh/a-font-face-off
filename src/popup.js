@@ -3574,11 +3574,15 @@ const isAndroidEditor = /Android/i.test(navigator.userAgent) && /Firefox\//i.tes
     && new URLSearchParams(location.search).has('sourceTabId');
 let editorSourceUrl;
 
-function setupAndroidEditor() {
-    const returnToSource = close => browser.runtime.sendMessage({ type: 'affoReturnToSource', close });
+function showCloseButton(onClose) {
     const closeButton = document.getElementById('close-editor-button');
     closeButton.hidden = false;
-    closeButton.onclick = () => returnToSource(true);
+    closeButton.onclick = onClose;
+}
+
+function setupAndroidEditor() {
+    const returnToSource = close => browser.runtime.sendMessage({ type: 'affoReturnToSource', close });
+    showCloseButton(() => returnToSource(true));
     const goal = document.querySelector('.domain-goal');
     goal.setAttribute('role', 'button');
     goal.title = 'Return to page and keep editor open';
@@ -3620,6 +3624,9 @@ function setupAndroidEditor() {
 
 async function initializePopup() {
     if (isAndroidEditor) setupAndroidEditor();
+    else if (document.documentElement.matches('.affo-popup-panel:not(.affo-edge-panel)')) {
+        showCloseButton(() => window.close());
+    }
     affoDebugLog('DOMContentLoaded fired, starting popup initialization');
 
     document.getElementById('manage-axes').addEventListener('click', event => {

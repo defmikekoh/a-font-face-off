@@ -65,9 +65,26 @@ The script attaches to these existing test pages and records assertions. It does
 
 ## Updating a loaded extension
 
-Rebuild and push the folder contents. Reload AFFO through its Extensions page (or `chrome.developerPrivate.reload` in that page), reopen extension views, then reload the test web page after the extension has finished starting. Reloading the extension invalidates old extension contexts and may close popup tabs. Reusing the page's old content script can test stale code; check the new content marker and APIs before asserting behavior.
+For routine updates to an existing unpacked AFFO installation, use this
+workflow. The folder picker is needed only for initial setup. Skip CRX packaging.
 
-The unpacked path is a SAF folder (`/SAF/com.android.externalstorage.documents/tree/...`). Changes pushed into the authorized folder are picked up on extension reload. Inspect current packaged code when verifying an update; a copied directory's existence alone does not prove which version is running.
+1. **Build.** Run `npm run build:chromium` to generate `ztemp/chromium-mv3-src/`.
+2. **Push over ADB.** Run `npm run update:vivaldi` for the configured Note10 or
+   `npm run update:vivaldi -- --target ALIAS` for another authorized Snapshot
+   target. The command discovers the installed AFFO folder under Download
+   from Snapshot's extension manager and pushes the build contents there.
+3. **Reload AFFO through CDP.** The same command handles this step automatically.
+   It calls `chrome.developerPrivate.reload` and checks the extension ID, folder,
+   version, enabled state and manifest errors. Wait for success. The command
+   closes its temporary manager tab and removes its ADB forward.
+4. **Refresh the affected web page through CDP.** This step is separate.
+   [Connect to Snapshot](#identify-the-correct-debugging-socket), rediscover
+   the intended test tab in `/json` by URL and use its `webSocketDebuggerUrl`
+   to send `Page.reload` with `{ignoreCache: true}`. Wait for the new content
+   script marker and APIs before testing. Reopen any extension views you need
+   because the reload invalidates old extension contexts.
+
+For steps 1–3 on the Note10, run `npm run build:chromium && npm run update:vivaldi`.
 
 ## Verified results and pitfalls
 

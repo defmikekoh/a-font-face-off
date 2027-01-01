@@ -77,7 +77,7 @@ Use the `agent-device` skill and its Android reference for command examples. App
 
 ## Chromium Android MV3
 
-Use `npm run build:chromium` for shared MV3 source. Follow [Vivaldi Snapshot](references/vivaldi-snapshot.md) for unpacked installs or [Edge Canary](references/edge-canary.md) for CRX installation and WebDAV. Preserve existing sessions for iteration. Never use the Firefox harness with Chromium packages.
+Use `npm run build:chromium` for shared MV3 source. Follow [Vivaldi Snapshot](references/vivaldi-snapshot.md) for unpacked installs or [Edge Canary](references/edge-canary.md) for CRX installation and WebDAV. Preserve existing sessions for iteration. For an installed Vivaldi Snapshot build, follow the [four-step update workflow](references/vivaldi-snapshot.md#updating-a-loaded-extension). Never use the Firefox harness with Chromium packages.
 
 ## Content Script Testing
 

@@ -24,6 +24,7 @@
     "test:integration": "npm run build:latest && node --test --test-concurrency=1 'tests/**/*.itest.js'",
     "test:chrome": "npm run build:chromium && node scripts/test-desktop-chromium.js",
     "build:chromium": "node scripts/build-chromium-mv3.js",
+    "update:vivaldi": "node scripts/update-vivaldi.js",
     "lint:workflows": "node .github/scripts/lint-workflows.cjs"
   },
   "devDependencies": {

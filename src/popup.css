@@ -44,11 +44,24 @@ html.affo-mobile body {
     height: calc(100dvh + env(safe-area-inset-bottom));
 }
 
-/* Chromium Android native popups size to content. Viewport height here would
-   feed the panel's initial small size back into the flex column and collapse
-   the previews. Keep the mobile width and use the desktop panel height. */
-html.affo-mobile.affo-popup-panel body {
-    height: 600px;
+/* The root requests a definite native window size. Vivaldi may grant less
+   space after default zoom and browser bars. Fit the flex column to the
+   actual CSS viewport without feeding its initial size back to the window. */
+html.affo-mobile.affo-popup-panel:not(.affo-edge-panel) {
+    --panel-grips-h: 56px;
+    width: var(--panel-width);
+    height: var(--panel-height);
+    overflow: hidden;
+}
+
+html.affo-mobile.affo-popup-panel:not(.affo-edge-panel) body {
+    width: min(100%, 100vw);
+    height: min(100%, 100dvh);
+}
+
+/* Preserve preview space within Vivaldi's native height limit. */
+html.affo-mobile.affo-popup-panel:not(.affo-edge-panel) #mode-tabs {
+    height: 52px;
 }
 
 /* Edge Android clips native action popups to the available WebView viewport

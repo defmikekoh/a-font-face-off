@@ -321,7 +321,8 @@ test('binary font replies survive Chromium JSON messaging without changing cache
 });
 
 test('popup sizing distinguishes Chromium Android panels from Firefox and explicit tabs', () => {
-    for (const [android, chromium, search, expected] of [
+    for (const [android, chromium, search, expected, agent] of [
+        [true, true, '', ['affo-mobile', 'affo-popup-panel', 'affo-edge-panel'], 'Android EdgA/160'],
         [true, true, '', ['affo-mobile', 'affo-popup-panel']],
         [true, true, '?sourceTabId=7', ['affo-mobile']],
         [true, false, '', ['affo-mobile']],
@@ -330,14 +331,30 @@ test('popup sizing distinguishes Chromium Android panels from Firefox and explic
         [false, false, '', []]
     ]) {
         const classes = [];
+        const properties = {};
+        const screen = {availWidth:384, availHeight:824};
+        const listeners = {};
         const context = vm.createContext({
-            navigator: {userAgent:android ? 'Android' : 'Macintosh'},
+            window:{screen, addEventListener:(type,fn)=>{listeners[type]=fn;}},
+            navigator: {userAgent:agent || (android ? 'Android' : 'Macintosh')},
             browser: {runtime:{getManifest:()=>({background:chromium ? {service_worker:'worker.js'} : {scripts:['background.js']}})}},
             location:{search}, URLSearchParams,
-            document:{documentElement:{classList:{add:name=>classes.push(name)}}}
+            document:{documentElement:{
+                classList:{add:name=>classes.push(name)},
+                style:{setProperty:(key,value)=>{properties[key]=value;}}
+            }}
         });
         vm.runInContext(read('popup-context.js'),context);
         assert.deepEqual(classes,expected);
+        if (expected.includes('affo-popup-panel') && !expected.includes('affo-edge-panel')) {
+            assert.deepEqual(properties, {'--panel-width':'360px','--panel-height':'560px'});
+            Object.assign(screen, {availWidth:824, availHeight:384});
+            listeners.resize();
+            assert.deepEqual(properties, {'--panel-width':'480px','--panel-height':'261px'});
+        } else {
+            assert.deepEqual(properties, {});
+            assert.equal(listeners.resize, undefined);
+        }
     }
 });
 
