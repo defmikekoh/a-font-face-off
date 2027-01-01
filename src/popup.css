@@ -2652,6 +2652,13 @@ body.view-faceoff .favorites-container {
 
 .font-picker-modal.visible { display: flex; }
 
+/* Keep search and the first match stationary as the Android list shrinks. */
+html.affo-mobile .favorites-popup,
+html.affo-mobile .font-picker-modal {
+    align-items: flex-start;
+    padding-top: 12px;
+}
+
 .font-picker-content {
     background: #ffffff;
     color: #222222;
